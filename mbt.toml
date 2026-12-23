@@ -81,6 +81,13 @@ sources = ["test/tstadr.c", "src/ftpd#adr.c"]
 [test.TSTUER]
 sources = ["test/tstuer.c", "src/ftpd#urc.c"]
 
+# ftpd_line_feed() -- the command line assembly behind ftpd_session_getline():
+# a line that does not fit is dropped to its LF and answered once, never cut
+# (#458).  ftpd#lin.c is free of project and MVS headers, so this is DUAL like
+# TSTADR.
+[test.TSTLIN]
+sources = ["test/tstlin.c", "src/ftpd#lin.c"]
+
 # ftpd_ufs_path_resolve() -- the UFS path resolver behind ftpd_ufs_resolve():
 # a path of 256 or more characters is refused, never shortened (#456).
 # ftpd#upr.c is free of ftpd.h and of MVS services, so this is DUAL like TSTADR.
