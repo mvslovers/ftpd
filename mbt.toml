@@ -278,7 +278,7 @@ sources = ["test/tstrcl.c", "src/ftpd#log.c",
 [test.TSTUFR]
 host = false
 sources = ["test/tstufr.c", "src/ftpd#log.c", "src/ftpd#xlt.c",
-           "src/ftpd#urc.c"]
+           "src/ftpd#urc.c", "src/ftpd#upr.c"]
 
 # ── Dependencies ─────────────────────────────────────────
 # Only ufsd is a declared dependency: libufs.h / libufs.a are ufsd-specific.
