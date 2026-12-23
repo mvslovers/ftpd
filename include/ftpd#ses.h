@@ -5,6 +5,7 @@
 */
 #include "ftpd#xlt.h"
 #include "ftpd#jwn.h"
+#include "ftpd#lin.h"
 
 /* Forward declaration — full definition in libufs.h */
 struct libufs_ufs;
@@ -73,7 +74,7 @@ struct ftpd_session {
 
     /* Command buffer */
     char            cmd[FTPD_MAX_CMD_LEN]; /* current command line   */
-    int             cmdlen;         /* command length                 */
+    ftpd_line_t     line;           /* command line being assembled   */
     int             dispatch_rc;    /* rc stashed by the try()-wrapped
                                     ** command dispatch (try() itself
                                     ** returns the ABEND code, not the

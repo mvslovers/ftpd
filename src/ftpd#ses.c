@@ -6,6 +6,7 @@
 */
 #include "ftpd.h"
 #include "ftpd#ses.h"
+#include "ftpd#lin.h"               /* command line assembly           */
 #include "ftpd#aut.h"               /* identity window for the scratch */
 #include "ftpd#mvs.h"               /* ftpd_mvs_scratch()              */
 #include "ftpd#cmd.h"
@@ -226,6 +227,10 @@ ftpd_session_reply_multi(ftpd_session_t *sess, int code,
 ** Reads byte-by-byte, converts ASCII -> EBCDIC.
 ** Returns command length, or -1 on error/disconnect.
 **
+** A line of more than FTPD_MAX_CMD_LEN - 2 characters is dropped up to
+** its LF and answered with one 500; the loop then reads on, so the caller
+** never sees a cut line or the tail of one (#458).
+**
 ** Uses short select() timeout (5 seconds) and checks FTPD_QUIESCE
 ** on every timeout — matching HTTPD's ftpcgets.c pattern.  The real
 ** idle timeout is measured cumulatively across multiple 5s rounds.
@@ -242,7 +247,7 @@ ftpd_session_getline(ftpd_session_t *sess)
     fd_set rfds;
     struct timeval tv;
 
-    sess->cmdlen = 0;
+    ftpd_line_init(&sess->line);
     memset(sess->cmd, 0, sizeof(sess->cmd));
 
     idle_timeout = sess->server->config.idle_timeout;
@@ -254,7 +259,7 @@ ftpd_session_getline(ftpd_session_t *sess)
     */
     sess->idle_start = time(NULL);
 
-    while (sess->cmdlen < FTPD_MAX_CMD_LEN - 1) {
+    for (;;) {
         /* Short select timeout — poll every 5 seconds so we can
         ** check the shutdown flag.  The real idle timeout is
         ** measured cumulatively via idle_start/now.
@@ -287,24 +292,30 @@ ftpd_session_getline(ftpd_session_t *sess)
         if (rc <= 0)
             return -1;
 
-        /* Skip CR */
-        if (c == 0x0D)
-            continue;
+        /* CR is skipped, LF ends the command, the rest is translated
+        ** ASCII -> EBCDIC into sess->cmd. */
+        rc = ftpd_line_feed(&sess->line, sess->cmd, sizeof(sess->cmd),
+                            c, asc2ebc);
 
-        /* LF signals end of command */
-        if (c == 0x0A) {
-            sess->cmd[sess->cmdlen] = '\0';
+        if (rc == FTPD_LINE_DONE) {
             ftpd_trace("<<< %s", sess->cmd);
-            return sess->cmdlen;
+            return sess->line.len;
         }
 
-        /* ASCII -> EBCDIC */
-        sess->cmd[sess->cmdlen++] = asc2ebc[c];
-    }
+        if (rc == FTPD_LINE_LONG) {
+            /* A line that does not fit is answered once and dropped
+            ** whole, to its LF: cutting it would run the front as a
+            ** command and read the rest as the next one (#458). */
+            ftpd_trace("<<< (command line too long, discarded)");
+            if (ftpd_session_reply(sess, FTP_500,
+                                   "Command line too long") < 0)
+                return -1;
 
-    /* Command too long */
-    sess->cmd[sess->cmdlen] = '\0';
-    return sess->cmdlen;
+            /* The client is still there: it is an idle round again. */
+            ftpd_line_init(&sess->line);
+            sess->idle_start = time(NULL);
+        }
+    }
 }
 
 /* --------------------------------------------------------------------
