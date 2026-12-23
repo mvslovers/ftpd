@@ -59,7 +59,8 @@ texts that this book quotes are the ones of FTPD 1.3.4.
     [#cmd("452")], [UFS only: no space on the device for a command other than
       the write of a file. A retry later may work.],
     [#cmd("500")], [The command is unknown, or not available in the current
-      state of the session (@ref-cmd).],
+      state of the session (@ref-cmd). #cmd("500 Command line too long") is the
+      reply to a line of more than 510 bytes (@ref-cmd-line).],
     [#cmd("501")], [A parameter is missing or wrong (@ref-reply-501).],
     [#cmd("502")], [The command does not exist for this view: #cmd("SIZE") and
       #cmd("MDTM") for data sets, #cmd("APPE") and #cmd("RNTO") for UFS.],

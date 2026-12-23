@@ -1,0 +1,18 @@
+Trying 127.0.0.1:2121 ...
+Connected to localhost.
+220 MVS 3.8j FTPD Server
+Name (localhost:user): IBMUSER
+331 Send password please.
+Password: 
+230 IBMUSER is logged on.  Working directory is "IBMUSER.".
+Remote system type is MVS.
+ftp> quote NOOP [505 x]
+200 OK
+ftp> quote NOOP [506 x]
+500 Command line too long
+ftp> quote NOOP [506 x]QUIT
+500 Command line too long
+ftp> pwd
+Remote directory: 'IBMUSER.'
+ftp> quit
+221 Quit command received. Goodbye.

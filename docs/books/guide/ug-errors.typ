@@ -39,6 +39,35 @@ working directory that does not exist:
   prefix. The first command that uses it gets the reply, here
   #cmd("550 No data sets found.") for #cmd("ls").
 
+== A Command Line That Is Too Long <ug-errors-line>
+
+#idx("command line", "too long")#idx("500", "command line too long")
+FTPD reads one command line at a time. A line holds at most 510 bytes, the
+command word and the blank included. FTPD does not run a longer line. It
+throws the whole line away and answers it with one
+#cmd("500 Command line too long"). The session stays open, and the next
+command works. This is the same before and after the login.
+
+The session sends the longest line that FTPD takes, and then two lines that are
+one byte too long. #cmd("quote") sends the text after it as one line
+(@ug-site-case). #cmd("NOOP") does nothing. In the listing, a bracket such as
+#cmd("[505 x]") stands for that many letters #cmd("x"); the script that typed
+the session wrote them out.
+
+#screen(raw(read("../ex/ug-errors/e-longline.txt"), block: true))
+
+The first line is #cmd("NOOP") and a blank and 505 letters, 510 bytes, and
+FTPD takes it with #cmd("200 OK"). The second line has 511 bytes and gets the
+#cmd("500"). The third line also has 511 bytes before its last four letters,
+which are the command #cmd("QUIT"). FTPD does not run them: the connection
+stays open, and #cmd("pwd") works. FTPD 1.3.4 and earlier cut a long line at
+511 bytes and read the rest as the next command, so this line would have ended
+the session.
+
+A client that builds its command lines from a long name or a long pattern
+meets the limit. Shorten the name or work in the directory above it. A data
+set name has 44 characters at most (@ug-errors-names).
+
 == Errors by Task <ug-errors-table>
 
 The tables name the reply, the cause, and what the reader does about it. The
@@ -203,6 +232,9 @@ last column is the section with the session.
       #cmd("jesowner") that is no owner: its text is always
       #cmd("JESOWNER is not permitted").],
       [@ug-site-form],
+    [#cmd("500 Command line too long")],
+      [The command line has more than 510 bytes. FTPD ran nothing of it. Send a
+      shorter line.], [@ug-errors-line],
     [#cmd("?Invalid command.")],
       [Not a reply of FTPD. In #cmd("tnftp") the command is #cmd("site") in lower
       case.], [@ug-site-case],

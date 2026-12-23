@@ -14,6 +14,27 @@ with #cmd("500 unknown command WORD"), where WORD is the word as it was sent.
 That includes commands that other servers have, for example #cmd("REST"),
 #cmd("STOU") and #cmd("ALLO").
 
+== The Command Line <ref-cmd-line>
+
+#idx("command line", "length")#idx("500", "command line too long")
+FTPD reads the control connection one line at a time and applies the same rules
+before and after the login:
+
+- A line ends with LF. FTPD drops a CR wherever it stands, so a line that ends
+  with CR LF and a line that ends with LF alone are the same line, and the CR
+  does not count.
+- A line holds at most 510 bytes: the command word, the blank, and the
+  parameter. FTPD counts every byte as one character.
+- A longer line is discarded as a whole. FTPD reads on to its LF without
+  keeping a byte of it, runs no command, and sends one
+  #cmd("500 Command line too long") for the line, however long it is. The
+  session goes on, the idle time starts again, and the next line is read as a
+  new command.
+
+FTPD 1.3.4 and earlier cut a line at 511 bytes, ran the front as a command,
+and read the rest as the next command. FTPD 1.4.0 runs nothing of such a line.
+The _FTPD User's Guide_ shows a session in "A Command Line That Is Too Long".
+
 == Before and After the Login <ref-cmd-auth>
 
 Until a user is logged in, FTPD accepts only these commands: #cmd("USER"),
