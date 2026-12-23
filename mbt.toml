@@ -292,7 +292,10 @@ sources = ["test/tstufr.c", "src/ftpd#log.c", "src/ftpd#xlt.c",
 # The C runtime -- sockets, threads, JES2, RACF, dynalloc -- is libc370, the
 # cc370 sysroot, pinned in [toolchain] above rather than declared here.
 [dependencies]
-"mvslovers/ufsd" = ">=1.5.2"
+# Capped below UFSD 2.0: the 2.x line changes libufs and is not built against
+# yet. Lift the cap when this project is built against UFSD 2.0. The bound is
+# 2.0.0-dev, not 2.0.0: 2.0.0-dev and 2.0.0-rcN sort below 2.0.0.
+"mvslovers/ufsd" = ">=1.5.2, <2.0.0-dev"
 
 # ── Deploy (mbt deploy, the inner loop) ──────────────────
 # `mbt deploy` RECEIVEs the LINKLIB XMIT into FTPD.DEV.LINKLIB, mbt's default
