@@ -81,6 +81,12 @@ sources = ["test/tstadr.c", "src/ftpd#adr.c"]
 [test.TSTUER]
 sources = ["test/tstuer.c", "src/ftpd#urc.c"]
 
+# ftpd_ufs_path_resolve() -- the UFS path resolver behind ftpd_ufs_resolve():
+# a path of 256 or more characters is refused, never shortened (#456).
+# ftpd#upr.c is free of ftpd.h and of MVS services, so this is DUAL like TSTADR.
+[test.TSTUPR]
+sources = ["test/tstupr.c", "src/ftpd#upr.c"]
+
 # ftpd_acee_user_matches() -- does the ACEE racf_login() returned belong to the user
 # who logged in.  ftpd#anm.c is free of ftpd.h and of MVS services, so this is
 # DUAL like TSTADR.

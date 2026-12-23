@@ -14,6 +14,7 @@
 #include "ftpd#ses.h"
 #include "ftpd#dat.h"
 #include "ftpd#ufs.h"
+#include "ftpd#upr.h"
 #include "ftpd#urc.h"
 
 #include "libufs.h"
@@ -90,123 +91,13 @@ ftpd_ufs_free(ftpd_session_t *sess)
 /* --------------------------------------------------------------------
 ** Resolve path argument against session's UFS CWD.
 **
-** Rules:
-**   - Absolute path (/...) → use as-is
-**   - "." → current directory
-**   - ".." → parent directory
-**   - relative → append to cwd
-**   - Normalize: collapse "//", "/./" and "/../"
-**   - Prevent traversal above root "/"
-**
 ** Returns 0 on success, -1 on error (path too long, invalid).
 ** ----------------------------------------------------------------- */
 int
 ftpd_ufs_resolve(ftpd_session_t *sess, const char *arg,
                  char *out, int outlen)
 {
-    char work[FTPD_MAX_PATH_LEN];
-    char *src;
-    char *dst;
-    char *seg;
-    char *next;
-    int len;
-
-    if (!arg || !arg[0]) {
-        // No argument — return current directory
-        strncpy(out, sess->ufs_cwd, outlen - 1);
-        out[outlen - 1] = '\0';
-        return 0;
-    }
-
-    // Build absolute path in work buffer
-    if (arg[0] == '/') {
-        // Absolute path
-        strncpy(work, arg, sizeof(work) - 1);
-        work[sizeof(work) - 1] = '\0';
-    } else {
-        // Relative to CWD
-        len = snprintf(work, sizeof(work), "%s/%s", sess->ufs_cwd, arg);
-        if (len >= (int)sizeof(work))
-            return -1;
-    }
-
-    // Normalize: resolve . and .. components
-    // Output always starts with /
-    dst = out;
-    *dst = '\0';
-
-    src = work;
-    if (*src == '/')
-        src++;
-
-    // Start with root
-    if (outlen < 2)
-        return -1;
-    dst[0] = '/';
-    dst[1] = '\0';
-    len = 1;
-
-    // Process each path segment
-    seg = src;
-    while (*seg) {
-        // Find end of segment
-        next = seg;
-        while (*next && *next != '/')
-            next++;
-
-        // Temporarily null-terminate segment
-        if (*next == '/') {
-            *next = '\0';
-            next++;
-        }
-
-        // Skip empty segments and "."
-        if (seg[0] == '\0' || strcmp(seg, ".") == 0) {
-            seg = next;
-            continue;
-        }
-
-        // Handle ".." — go up one level
-        if (strcmp(seg, "..") == 0) {
-            // Find last slash (not the trailing one)
-            char *last = out + len - 1;
-            if (len > 1) {
-                // Remove trailing slash if present
-                if (*last == '/')
-                    last--;
-                // Find previous slash
-                while (last > out && *last != '/')
-                    last--;
-                len = last - out + 1;
-                out[len] = '\0';
-            }
-            // At root — stay at root (prevent traversal)
-            seg = next;
-            continue;
-        }
-
-        // Append segment
-        if (len > 1) {
-            // Need slash separator (unless we're at root "/")
-            if (len + 1 >= outlen)
-                return -1;
-            out[len++] = '/';
-        }
-        if (len + (int)strlen(seg) >= outlen)
-            return -1;
-        strcpy(out + len, seg);
-        len += strlen(seg);
-
-        seg = next;
-    }
-
-    // Ensure at least "/"
-    if (len == 0) {
-        out[0] = '/';
-        out[1] = '\0';
-    }
-
-    return 0;
+    return ftpd_ufs_path_resolve(sess->ufs_cwd, arg, out, outlen);
 }
 
 /* --------------------------------------------------------------------
