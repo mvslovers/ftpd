@@ -17,4 +17,12 @@ int ftpd_ufs_rc_to_ftp(int ufsd_rc)                        asm("FTPUFRC");
 */
 const char *ftpd_ufs_rc_message(int ufsd_rc)                asm("FTPUFMSG");
 
+/*
+** The text of the refusal when ufs_setuser() failed (#465).  rc is what it
+** returned: a UFSD return code, or -1 when the call did not get through.  The
+** text never says why the service is unreachable: a stopped UFSD and one of
+** another release look the same to the client.
+*/
+const char *ftpd_ufs_setuser_message(int setuser_rc)       asm("FTPUFSUM");
+
 #endif /* FTPD_URC_H */
