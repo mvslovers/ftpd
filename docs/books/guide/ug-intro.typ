@@ -94,8 +94,9 @@ FTPD runs on MVS 3.8j with these parts:
 - *RAKF* (or another security product with the same interface) for the
   logon and the data set checks (@ug-security).
 - *JES2*, if the JES view is used.
-- *UFSD*, if the UFS view is used. UFSD is a soft requirement: without it
-  every UFS request is answered with #cmd("550 UFS service not available").
+- *UFSD*, if the UFS view is used. UFSD is a soft requirement: when UFSD
+  does not answer (it is stopped, or of another release), every UFS request is
+  answered with #cmd("550 UFS service not available").
 
 FTPD 1.3.4 is built against LIBC/370 2.29.2, FTPD 1.3.0 to 1.3.3 against
 2.25.1. The load module is link-edited authorized (AC(1)). FTPD 1.3.1 to 1.3.4

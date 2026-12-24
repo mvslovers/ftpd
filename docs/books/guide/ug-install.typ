@@ -1203,8 +1203,9 @@ libraries are the way back until the banner says that the new release runs:
     [#cmd("451") on every JES command], [A #cmd("HASPCKPT") or #cmd("HASPACE1")
       DD in the procedure names the wrong data set or volume
       (@ug-install-jes).],
-    [#cmd("550 UFS service not available")], [The UFSD started task is not
-      running. Installed is not enough (@ug-install-ufsd).],
+    [#cmd("550 UFS service not available")], [UFSD does not answer: its
+      started task is not running, or UFSD is of another release. Installed is
+      not enough (@ug-install-ufsd).],
     [Every transfer waits about 30 seconds with some clients, and not with
       others], [The host is behind NAT, port forwarding or a container
       network, and #cmd("PASVADR") is still #cmd("ANY"). FTPD then puts the

@@ -54,6 +54,8 @@ texts that this book quotes are the ones of FTPD 1.3.4.
       after how many bytes and, for data sets and UFS files, that the target is
       incomplete. #cmd("RETR") from UFS sends it too: #cmd("426 Connection
       closed; transfer aborted after n bytes.")],
+    [#cmd("450")], [UFS only: the file is locked by another open file, and a
+      retry may work (#cmd("450 File is locked"), @ref-reply-ufs).],
     [#cmd("451")], [Local error. FTPD could not do the work, and a retry may
       work. See @ref-reply-451.],
     [#cmd("452")], [UFS only: no space on the device for a command other than
@@ -71,7 +73,7 @@ texts that this book quotes are the ones of FTPD 1.3.4.
     [#cmd("522")], [#cmd("EPRT") is not supported.],
     [#cmd("530")], [Not logged in, or the login failed (@ref-reply-530).],
     [#cmd("550")], [The action did not happen: the name does not exist, access
-      is denied, the name exists already, the data set is under retention
+      is denied (in UFS also: the session got no UFS access, @ref-reply-ufs), the name exists already, the data set is under retention
       (@ref-site-retained), a data set listing shows nothing
       (#cmd("550 No data sets found.")), or the view does not fit. A JOB statement
       that cannot take the credentials gets its own reply: @ref-reply-550-job.],
@@ -81,7 +83,8 @@ texts that this book quotes are the ones of FTPD 1.3.4.
   )
 ]
 
-FTPD sends no #cmd("450"). A login failure is always #cmd("530").
+FTPD sends #cmd("450") for one case only: #cmd("450 File is locked") in UFS
+(@ref-reply-ufs). A login failure is always #cmd("530").
 
 == The 425 Reply <ref-reply-425>
 
@@ -137,6 +140,68 @@ causes are:
     [the text of UFSD (#cmd("I/O error"), #cmd("Bad file descriptor"), #cmd("UFS error"))], [UFSD reported an error that has no code of its own.],
   )
 ]
+
+== The UFS Replies for UFSD Return Codes <ref-reply-ufs>
+
+#idx("UFSD", "return codes")#idx("reply codes", "UFS")#idx("ufs_setuser")
+FTPD 1.4.0 and later maps a return code of UFSD to a reply as follows. The
+number is the return code. It is the value that the log shows after
+#cmd("rc="). The text is the text after the reply code.
+
+#tab(caption: [UFSD return codes and the replies of FTPD])[
+  #table(columns: (0.5in, 1.7in, 0.5in, 1fr),
+    [RC], [Name], [Reply], [Text],
+    [28], [#cmd("UFSD_RC_NOFILE")], [#cmd("550")], [File or directory not found],
+    [32], [#cmd("UFSD_RC_EXIST")], [#cmd("550")], [File or directory already exists],
+    [36], [#cmd("UFSD_RC_NOTDIR")], [#cmd("550")], [Not a directory],
+    [40], [#cmd("UFSD_RC_ISDIR")], [#cmd("550")], [Is a directory],
+    [44], [#cmd("UFSD_RC_NOSPACE")], [#cmd("452")], [No space left on device],
+    [48], [#cmd("UFSD_RC_NOINODES")], [#cmd("552")], [No inodes available],
+    [52], [#cmd("UFSD_RC_IO")], [#cmd("451")], [I/O error],
+    [56], [#cmd("UFSD_RC_BADFD")], [#cmd("451")], [Bad file descriptor],
+    [60], [#cmd("UFSD_RC_NOTEMPTY")], [#cmd("550")], [Directory not empty],
+    [64], [#cmd("UFSD_RC_NAMETOOLONG")], [#cmd("553")], [Path name too long],
+    [68], [#cmd("UFSD_RC_ROFS")], [#cmd("550")], [Read-only file system],
+    [72], [#cmd("UFSD_RC_EACCES")], [#cmd("550")], [Permission denied],
+    [76], [#cmd("UFSD_RC_LOOP")], [#cmd("550")], [Too many symbolic links],
+    [80], [#cmd("UFSD_RC_XDEV")], [#cmd("550")], [Not on the same file system],
+    [84], [#cmd("UFSD_RC_PERM")], [#cmd("550")], [Operation not permitted],
+    [88], [#cmd("UFSD_RC_MLINK")], [#cmd("550")], [Too many links],
+    [92], [#cmd("UFSD_RC_BUSY")], [#cmd("550")], [Resource busy],
+    [96], [#cmd("UFSD_RC_WOULDBLOCK")], [#cmd("450")], [File is locked],
+    [other], [], [#cmd("451")], [UFS error],
+  )
+]
+
+The codes 76 to 96 come with UFSD 2.0. Before FTPD 1.4.0 they were answered
+with #cmd("451 UFS error"). #cmd("450") is the only reply in the table that a
+retry can help with. #cmd("452") is a lack of space that can pass,
+and #cmd("552") is a lack of inodes or of space that does not. Where a
+transfer has a text of its own for the failure, that text is the reply
+(see "When a File Cannot Be Written" and "When a File Cannot Be Read" in the
+_FTPD User's Guide_).
+
+When FTPD cannot give the UFS session the user ID of the user, the command is
+refused with one of these replies instead of the table above:
+
+#tab(caption: [Replies when the UFS session cannot be set up])[
+  #table(columns: (2.6in, 1fr),
+    [Reply], [When],
+    [#cmd("550 UFS access refused: Operation not permitted")],
+      [UFSD answered with return code 84, or the session has no ACEE of its
+      user.],
+    [#cmd("550 UFS access refused: Permission denied")],
+      [UFSD answered with return code 72.],
+    [#cmd("550 UFS access refused")], [UFSD answered with any other return
+      code.],
+    [#cmd("550 UFS service not available")],
+      [The call did not get through to UFSD: it is stopped, or of another
+      release. The reply does not say which.],
+  )
+]
+
+FTPD frees the UFS session and writes one line at the level WARN to the log.
+See "When UFS Access Is Refused" in the _FTPD User's Guide_.
 
 == The 501 Reply <ref-reply-501>
 

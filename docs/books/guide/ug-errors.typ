@@ -200,7 +200,15 @@ last column is the section with the session.
       [FTPD cannot read the JES2 checkpoint. Ask the operator.],
       [@ug-jes],
     [#cmd("550 UFS service not available")],
-      [UFSD is not running. Ask the operator.], [@ug-ufs],
+      [UFSD does not answer: it is stopped, or of another release. Ask the
+      operator.], [@ug-ufs, @ug-ufs-refused],
+    [#cmd("550 UFS access refused ...")],
+      [UFSD would not give the UFS session the user ID of the user. The text
+      after the colon says why. Ask the administrator of UFSD.],
+      [@ug-ufs-refused],
+    [#cmd("450 File is locked")],
+      [Another open file holds a lock on the UFS file. Try again later.],
+      [@ug-ufs-errors],
     [#cmd("550 File or directory not found")],
       [The UFS path does not exist.], [@ug-ufs-manage],
     [#cmd("502 Rename not supported for UFS")],
