@@ -33,22 +33,42 @@ ftpd_ufs_error(ftpd_session_t *sess, int ufsd_rc)
 ** Get per-session UFS handle (lazy init)
 **
 ** Pattern follows mvsMF uss_get_ufs():
-**   1. ufsnew() — creates UFSD session via SVC 34
+**   1. ufsnew() — creates UFSD session via SVC
 **   2. ufs_setuser() — sets owner from ACEE for permission checks
 **
-** Returns NULL if UFSD is not running (sends 550 reply).
-** Caches handle in sess->ufs for subsequent calls.
+** UFSD 2.0 gives a new session the identity of the calling task's ACEE, and
+** that is the started task's, not the user's: until ufs_setuser() has
+** succeeded the session is not the user's.  A session whose identity could
+** not be set is freed and the UFS access refused (#465).
+**
+** Returns NULL if UFSD does not answer or the identity could not be set
+** (sends 550 reply).  Caches handle in sess->ufs for subsequent calls.
 ** ----------------------------------------------------------------- */
 UFS *
 ftpd_ufs_get(ftpd_session_t *sess)
 {
     UFS *ufs;
+    ACEE *acee;
+    char userid[9];
+    char group[9];
+    unsigned char ulen;
+    unsigned char glen;
+    int rc;
 
     // Return cached handle if available
     if (sess->ufs)
         return sess->ufs;
 
-    // Try to connect to UFSD
+    // No ACEE, no identity to give the session: refuse before UFSD is asked
+    acee = sess->acee;
+    if (!acee) {
+        ftpd_session_reply(sess, FTP_550, "%s",
+                           ftpd_ufs_setuser_message(UFSD_RC_PERM));
+        return NULL;
+    }
+
+    // Try to connect to UFSD.  NULL says nothing about why: a UFSD that is
+    // stopped and one of another release answer alike.
     ufs = ufsnew();
     if (!ufs) {
         ftpd_session_reply(sess, FTP_550,
@@ -56,20 +76,23 @@ ftpd_ufs_get(ftpd_session_t *sess)
         return NULL;
     }
 
-    // Set session owner from ACEE (exactly like mvsMF uss_get_ufs)
-    if (sess->acee) {
-        ACEE *acee = sess->acee;
-        char userid[9];
-        char group[9];
-        unsigned char ulen = (unsigned char)acee->aceeuser[0];
-        unsigned char glen = (unsigned char)acee->aceegrp[0];
-        if (ulen > 8) ulen = 8;
-        if (glen > 8) glen = 8;
-        memset(userid, 0, sizeof(userid));
-        memset(group, 0, sizeof(group));
-        memcpy(userid, acee->aceeuser + 1, ulen);
-        memcpy(group, acee->aceegrp + 1, glen);
-        ufs_setuser(ufs, userid, group);
+    // Set session owner from the user's ACEE (exactly like mvsMF uss_get_ufs)
+    ulen = (unsigned char)acee->aceeuser[0];
+    glen = (unsigned char)acee->aceegrp[0];
+    if (ulen > 8) ulen = 8;
+    if (glen > 8) glen = 8;
+    memset(userid, 0, sizeof(userid));
+    memset(group, 0, sizeof(group));
+    memcpy(userid, acee->aceeuser + 1, ulen);
+    memcpy(group, acee->aceegrp + 1, glen);
+
+    rc = ufs_setuser(ufs, userid, group);
+    if (rc != UFSD_RC_OK) {
+        ftpd_log(LOG_WARN, "%s: ufs_setuser for %s failed, rc=%d, UFS access "
+                 "refused", __func__, userid, rc);
+        ufsfree(&ufs);
+        ftpd_session_reply(sess, FTP_550, "%s", ftpd_ufs_setuser_message(rc));
+        return NULL;
     }
 
     sess->ufs = ufs;

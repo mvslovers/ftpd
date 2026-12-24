@@ -4,8 +4,9 @@
 ** FTPD UFS Operations — UFSD Client Integration
 **
 ** Wrapper layer around the UFSD client library (libufs).
-** UFSD is a soft dependency: if not running, all UFS commands
-** return 550.  Availability is detected lazily per session.
+** UFSD is a soft dependency: if it does not answer (stopped, or of another
+** release), all UFS commands return 550.  Availability is detected lazily per
+** session.
 **
 ** Reference: mvsmf/src/ussapi.c (uss_get_ufs pattern)
 **
@@ -17,7 +18,8 @@
 /*
 ** Get per-session UFS handle (lazy init).
 ** On first call: ufsnew() + ufs_setuser().
-** Returns handle on success, NULL if UFSD not running.
+** Returns handle on success, NULL if UFSD does not answer or ufs_setuser()
+** failed (the session is freed, never used as another identity).
 ** Sends 550 reply on failure.
 */
 struct libufs_ufs *ftpd_ufs_get(ftpd_session_t *sess)      asm("FTPUFGET");

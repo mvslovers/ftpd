@@ -40,6 +40,13 @@ main(void)
           "NAMETOOLONG -> 553");
     CHECK(ftpd_ufs_rc_to_ftp(UFSD_RC_ROFS) == FTP_550, "ROFS -> 550");
     CHECK(ftpd_ufs_rc_to_ftp(UFSD_RC_EACCES) == FTP_550, "EACCES -> 550");
+    CHECK(ftpd_ufs_rc_to_ftp(UFSD_RC_PERM) == FTP_550, "PERM -> 550 (#465)");
+    CHECK(ftpd_ufs_rc_to_ftp(UFSD_RC_LOOP) == FTP_550, "LOOP -> 550 (#465)");
+    CHECK(ftpd_ufs_rc_to_ftp(UFSD_RC_XDEV) == FTP_550, "XDEV -> 550 (#465)");
+    CHECK(ftpd_ufs_rc_to_ftp(UFSD_RC_MLINK) == FTP_550, "MLINK -> 550 (#465)");
+    CHECK(ftpd_ufs_rc_to_ftp(UFSD_RC_BUSY) == FTP_550, "BUSY -> 550 (#465)");
+    CHECK(ftpd_ufs_rc_to_ftp(UFSD_RC_WOULDBLOCK) == FTP_450,
+          "WOULDBLOCK -> 450, the one a retry can help (#465)");
     CHECK(ftpd_ufs_rc_to_ftp(UFSD_RC_NOREQ) == FTP_451,
           "an unlisted code -> 451");
     CHECK(ftpd_ufs_rc_to_ftp(-1) == FTP_451, "an unknown code -> 451");
@@ -47,6 +54,33 @@ main(void)
     CHECK(strcmp(ftpd_ufs_rc_message(UFSD_RC_NOINODES),
                  "No inodes available") == 0,
           "NOINODES message is unchanged");
+
+    CHECK(strcmp(ftpd_ufs_rc_message(UFSD_RC_EACCES),
+                 "Permission denied") == 0, "EACCES message");
+    CHECK(strcmp(ftpd_ufs_rc_message(UFSD_RC_PERM),
+                 "Operation not permitted") == 0, "PERM message (#465)");
+    CHECK(strcmp(ftpd_ufs_rc_message(UFSD_RC_LOOP),
+                 "Too many symbolic links") == 0, "LOOP message (#465)");
+    CHECK(strcmp(ftpd_ufs_rc_message(UFSD_RC_XDEV),
+                 "Not on the same file system") == 0, "XDEV message (#465)");
+    CHECK(strcmp(ftpd_ufs_rc_message(UFSD_RC_MLINK),
+                 "Too many links") == 0, "MLINK message (#465)");
+    CHECK(strcmp(ftpd_ufs_rc_message(UFSD_RC_BUSY),
+                 "Resource busy") == 0, "BUSY message (#465)");
+    CHECK(strcmp(ftpd_ufs_rc_message(UFSD_RC_WOULDBLOCK),
+                 "File is locked") == 0, "WOULDBLOCK message (#465)");
+
+    /* A failed ufs_setuser(): -1 is the SVC call that did not get through,
+    ** anything else is UFSD's answer.  Neither may claim UFSD is stopped. */
+    CHECK(strcmp(ftpd_ufs_setuser_message(UFSD_RC_PERM),
+                 "UFS access refused: Operation not permitted") == 0,
+          "setuser PERM names the refusal (#465)");
+    CHECK(strcmp(ftpd_ufs_setuser_message(-1),
+                 "UFS service not available") == 0,
+          "setuser -1 is the neutral reply (#465)");
+    CHECK(strstr(ftpd_ufs_setuser_message(UFSD_RC_NOFILE),
+                 "UFS access refused") != NULL,
+          "any other setuser rc is a refusal too (#465)");
 
     return mbt_test_summary("TSTUER");
 }
