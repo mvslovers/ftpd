@@ -240,7 +240,7 @@ transfer reads it, so #cmd("STRU R") changes nothing.
     [#cmd("PWD"), in a PDS], [#cmd("257 \"'SYS1.MACLIB'\" partitioned data set is working directory.")],
     [#cmd("PWD"), UFS view], [#cmd("257 \"/u/ibmuser\" is the HFS working directory.")],
     [#cmd("CWD /path")], [Switches to the UFS view, or stays in the view
-      the session had if UFSD is not available (#cmd("550 UFS service not available")). The reply is #cmd("250 HFS directory /path is the current working directory").],
+      the session had if UFSD does not answer (#cmd("550 UFS service not available")) or refuses the session (@ref-reply-ufs). The reply is #cmd("250 HFS directory /path is the current working directory").],
     [#cmd("CWD 'NAME'") in UFS], [Switches back to the MVS view.],
     [#cmd("CWD name") in MVS], [@ref-cmd-cwd-mvs.],
     [#cmd("CWD name") in UFS], [Relative to the UFS directory. The path is

@@ -6,7 +6,8 @@
 UFS is the Unix-like file system of the UFSD (ufsd) address space. FTPD shows
 it to a client as a tree of directories and files, as an FTP server on Unix
 does. FTPD talks to UFSD for this. UFSD is optional: without it, FTPD works
-with data sets and JES. The first UFS command of a session then gets
+with data sets and JES. When UFSD does not answer (it is stopped, or of another
+release), the first UFS command of a session gets
 #cmd("550 UFS service not available"), and the session stays in the data set
 view.
 
@@ -44,7 +45,45 @@ sign of the UFS view. In the UFS view:
 
 FTPD tells UFSD the user ID and the group of the session, and UFSD applies the
 owners and permissions of the file system. A refusal is
-#cmd("550 Permission denied").
+#cmd("550 Permission denied"). FTPD does this once, before the first UFS
+command of a session. When UFSD refuses it, the session gets no UFS access
+(@ug-ufs-refused).
+
+== When UFS Access Is Refused <ug-ufs-refused>
+
+#idx("550", "UFS")#idx("UFS", "access refused")#idx("ufs_setuser")
+#idx("user ID", "UFS session")
+Before FTPD runs the first UFS command of a session, it asks UFSD to give the
+UFS session the user ID and the group of the user who is logged in. UFSD
+checks the owners and permissions of the file system against this user. When
+this step fails, FTPD frees the UFS session, writes one line at the level WARN
+to the log, and refuses the command. The reply says why:
+
+#tab(caption: [Replies when the UFS session cannot be set up])[
+  #table(columns: (1.6in, 1fr),
+    [Reply], [Cause],
+    [#cmd("550 UFS access refused: Operation not permitted")],
+      [UFSD refused the user ID (return code 84). FTPD sends the same reply
+      when the session has no ACEE of its user\; it does not ask UFSD then.],
+    [#cmd("550 UFS access refused: Permission denied")],
+      [UFSD answered with the code for a refused permission (return code 72).],
+    [#cmd("550 UFS access refused")],
+      [UFSD answered with any other return code.],
+    [#cmd("550 UFS service not available")],
+      [The call did not get through to UFSD: UFSD is stopped, or it is of
+      another release. The reply does not say which.],
+  )
+]
+
+The line in the log is
+#cmd("[WARN ] ftpd_ufs_get: ufs_setuser for USER failed, rc=RC, UFS access refused").
+#cmd("USER") is the user ID of the session. #cmd("RC") is the return code that
+UFSD gave, or #cmd("-1") when the call did not get through. FTPD writes no
+line when the session has no ACEE.
+
+FTPD keeps no UFS session after a refusal. The next UFS command asks UFSD
+again, and a #cmd("cd") to a path leaves the session in the view it was in.
+Before FTPD 1.4.0 FTPD ignored a failed step and went on with the session.
 
 == Listing, Reading and Writing Files <ug-ufs-files>
 
@@ -144,6 +183,31 @@ Other errors of UFSD map to these replies: #cmd("550") for a missing file or
 directory, a file that exists, a name that is not a directory or is one, a
 directory that is not empty, a file system that is read-only, and a refused
 permission. #cmd("451") is the reply for an I/O error and for any other code.
+
+UFSD 2.0 adds return codes, and FTPD 1.4.0 answers each with its own text.
+Before FTPD 1.4.0 all six got #cmd("451 UFS error"):
+
+#tab(caption: [Replies for the return codes that UFSD 2.0 adds])[
+  #table(columns: (1.6in, 1fr),
+    [Reply], [Cause],
+    [#cmd("550 Operation not permitted")],
+      [UFSD does not permit the operation for this user.],
+    [#cmd("550 Too many symbolic links")],
+      [A path leads through too many symbolic links.],
+    [#cmd("550 Not on the same file system")],
+      [The operation needs both names on the same file system.],
+    [#cmd("550 Too many links")], [The file has too many links.],
+    [#cmd("550 Resource busy")],
+      [The object is in use. A mount point is such an object.],
+    [#cmd("450 File is locked")],
+      [Another open file holds a lock on the file. A retry can work when that
+      file is closed.],
+  )
+]
+
+A retry of a #cmd("550") reply gets the same answer. #cmd("450") is the one
+that invites a retry. The codes with their numbers are in the
+_FTPD Reference_, "The UFS Replies for UFSD Return Codes".
 
 == When a File Cannot Be Read <ug-ufs-read-errors>
 
