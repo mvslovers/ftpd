@@ -32,9 +32,10 @@
 #          report 226, a new file must not exist afterwards and an existing
 #          one must keep its size.  Skipped, as such, when the mount is not
 #          there.
-# Round 3: an upload larger than a UFS file can be (about 4.06 MB at blksize
-#          4096) into /tmp.  The write fails after the open: the reply
-#          must be 552, never 226 and never 2xx.
+# Round 3: an upload larger than /tmp can hold (16 MB; the scratch file system
+#          is smaller, and a file of format 1 ends at about 4.06 MB at blksize
+#          4096 anyway).  The write fails after the open: the reply must be
+#          552, never 226 and never 2xx.
 #
 # Exit status: 0 = all checks passed, 1 = a check failed, 2 = setup error.
 # ============================================================
@@ -283,11 +284,11 @@ for mount in ("/www", "/u/mvsce01"):
 f.quit()
 
 # ---- Round 3 ---------------------------------------------------------------
-print("\n=== Round 3: upload beyond the UFS file size limit ===")
+print("\n=== Round 3: upload beyond what the file system can hold ===")
 f = login()
 big = "/tmp/%s_big.bin" % tag
 blk = payload(1, 4096)
-limit = 5 * 1024 * 1024
+limit = 16 * 1024 * 1024
 try:
     conn = f.transfercmd("STOR " + big)
     try:
