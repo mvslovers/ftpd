@@ -8,6 +8,30 @@
 */
 
 /*
+** The return codes UFSD 2.0 adds to ufsdrc.h.  A build against libufs 1.x
+** (the range of mbt.toml until a UFSD 2.0 pre-release is tagged) has headers
+** without them; the values are what UFSD puts on the wire and do not change.
+*/
+#ifndef UFSD_RC_LOOP
+#define UFSD_RC_LOOP        76
+#endif
+#ifndef UFSD_RC_XDEV
+#define UFSD_RC_XDEV        80
+#endif
+#ifndef UFSD_RC_PERM
+#define UFSD_RC_PERM        84
+#endif
+#ifndef UFSD_RC_MLINK
+#define UFSD_RC_MLINK       88
+#endif
+#ifndef UFSD_RC_BUSY
+#define UFSD_RC_BUSY        92
+#endif
+#ifndef UFSD_RC_WOULDBLOCK
+#define UFSD_RC_WOULDBLOCK  96
+#endif
+
+/*
 ** Map UFSD return code to FTP reply code.
 */
 int ftpd_ufs_rc_to_ftp(int ufsd_rc)                        asm("FTPUFRC");
