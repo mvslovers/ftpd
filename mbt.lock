@@ -1,6 +1,6 @@
 {
   "mvslovers/ufsd": {
-    "sha256": "430a5b3d496a1fd479cc2213d551f8e3f1c76e712f1cff623cff87db8c7766e9",
-    "version": "1.5.2"
+    "sha256": "afb5af8a5bf18a32db1d88555da240d9c754ed04caac95d8c3d1e76851157a81",
+    "version": "2.0.0-rc1"
   }
 }
