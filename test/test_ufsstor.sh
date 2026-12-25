@@ -32,9 +32,9 @@
 #          existing file.  Every one must be answered 5xx, none may
 #          report 226, a new file must not exist afterwards and an existing
 #          one must keep its size.  Skipped, as such, when the mount is not
-#          there, and for the existing file when the mount holds no file.  A
-#          directory does not count as one: a disk of format 2 always has
-#          /etc, and SIZE answers 213 for it.
+#          there, and for the existing file when the mount holds no regular
+#          file.  The type comes from LIST: a disk of format 2 always has the
+#          directory /etc, and SIZE answers 213 for a directory, too.
 # Round 3: an upload larger than /tmp can hold (16 MB; the scratch file system
 #          is smaller, and a file of format 1 ends at about 4.06 MB at blksize
 #          4096 anyway).  The write fails after the open: the reply must be
@@ -52,7 +52,7 @@ KB="${6:-32}"
 REP="${7:-1}"
 
 exec python3 - "$HOST" "$PORT" "$USER" "$PASS" "$SESS" "$KB" "$REP" <<'PYSTOR'
-import ftplib, hashlib, io, os, socket, sys, threading, time
+import ftplib, hashlib, io, os, re, socket, sys, threading, time
 
 host, port, user, pw = sys.argv[1], int(sys.argv[2]), sys.argv[3], sys.argv[4]
 nsess, kb, reps = int(sys.argv[5]), int(sys.argv[6]), int(sys.argv[7])
@@ -120,13 +120,22 @@ def size_of(f, path):
         return None
 
 
-def is_dir(f, path):
-    try:
-        f.cwd(path)
-    except (ftplib.error_perm, ftplib.error_temp):
-        return False
-    f.cwd("/")
-    return True
+def entries(f, path):
+    """Return {name: type} from LIST; type is the first letter of the mode.
+
+    CWD does not tell a file from a directory: it is refused for a directory
+    the user may not search, too.
+    """
+    lines = []
+    f.retrlines("LIST " + path, lines.append)
+    found = {}
+    for line in lines:
+        m = re.match(r"(\S)\S* .*? [A-Z][a-z]{2} [ \d]\d \d\d:\d\d (.+)$", line)
+        if m:
+            found[m.group(2)] = m.group(1)
+        else:
+            fail("%s: LIST line not understood: %r" % (path, line))
+    return found
 
 
 def refused(f, cmd):
@@ -279,20 +288,24 @@ for mount in ("/www", "/u/mvsce01"):
         pas("%s: the refused file does not exist" % mount)
     else:
         fail("%s: a refused upload left a file behind" % mount)
-    newdir = "%s/%s_dir" % (mount, tag)
-    ok, text = refused(f, "MKD " + newdir)
-    if ok and not is_dir(f, newdir):
+    newdir = "%s_dir" % tag
+    ok, text = refused(f, "MKD %s/%s" % (mount, newdir))
+    if ok:
         pas("%s: MKD refused: %s" % (mount, text))
     else:
         fail("%s: MKD answered %s" % (mount, text))
-    listing = []
-    f.retrlines("NLST " + mount, listing.append)
+    listing = entries(f, mount)
+    if newdir not in listing:
+        pas("%s: the refused directory does not exist" % mount)
+    else:
+        fail("%s: a refused MKD left a directory behind" % mount)
     existing = None
-    for n in listing:
-        n = n.strip().split("/")[-1]
+    for n, kind in listing.items():
+        if kind != "-":
+            continue
         p = "%s/%s" % (mount, n)
         s = size_of(f, p)
-        if s is not None and s > 0 and not is_dir(f, p):
+        if s is not None and s > 0:
             existing = (p, s)
             break
     if existing is None:
