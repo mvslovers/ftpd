@@ -29,8 +29,7 @@ data set view:
 
 #screen(raw(read("../ex/ug-ufs/f-ufs.txt"), block: true))
 
-The first reply is #cmd("250 HFS directory /u/ibmuser is the current working
-directory"), and #cmd("pwd") then shows the path without quotes, which is the
+The first reply is #cmd("250 HFS directory /u/ibmuser is the current working directory"), and #cmd("pwd") then shows the path without quotes, which is the
 sign of the UFS view. In the UFS view:
 
 - A #cmd("cd") to a name without a leading slash moves relative to the current
@@ -126,8 +125,7 @@ are.
 The second half of the session shows the commands that change the directory
 tree:
 
-- #cmd("mkdir") (#cmd("MKD")) answers #cmd("257 \"/u/ibmuser/work\" directory
-  created") with the full path.
+- #cmd("mkdir") (#cmd("MKD")) answers #cmd("257 \"/u/ibmuser/work\" directory created") with the full path.
 - #cmd("delete") (#cmd("DELE")) answers #cmd("250 File deleted"), and a second
   #cmd("delete") of the same file gets #cmd("550 File or directory not found").
 - #cmd("rmdir") (#cmd("RMD")) answers #cmd("250 Directory removed"). It refuses

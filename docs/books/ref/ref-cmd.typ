@@ -443,8 +443,7 @@ hold finds no member (#cmd("550 No data sets found.")).
       #cmd("NAME"). FTPD cuts the extension off after it checked its
       characters.],
     [#cmd("'DSN(*)'"), #cmd("'DSN(AL%)'")], [In #cmd("LIST") and #cmd("NLST")
-      the members that fit. Any other command: #cmd("501 A qualifier in ...
-      contains an invalid character") (@ref-reply-501).],
+      the members that fit. Any other command: #cmd("501 A qualifier in ... contains an invalid character") (@ref-reply-501).],
     [#cmd("'DSN()'")], [In #cmd("LIST") and #cmd("NLST") every member. Any
       other command: #cmd("501 Invalid data set name ...").],
     [#cmd("'DSN(.ext)'")], [In a command that names one member:

@@ -621,8 +621,7 @@ that replaced members left behind. It needs the data set exclusively
 
 #screen(raw(read("../ex/ug-install/parmlib-compress.txt")))
 
-The job ends with #cmd("COND CODE 0000") and prints #cmd("IEB161I COMPRESS TO
-BE DONE USING INDD NAMED PARMLIB"). Then run the copy of #cmd("FTPDPRM0") again,
+The job ends with #cmd("COND CODE 0000") and prints #cmd("IEB161I COMPRESS TO BE DONE USING INDD NAMED PARMLIB"). Then run the copy of #cmd("FTPDPRM0") again,
 from #cmd("FTPD.SAMPLIB(FTPDPRM0)") to #cmd("SYS1.PARMLIB(FTPDPRM0)"). On a TK5
 that had ended with #cmd("D37-04"), it then ended with 0000. Either change the
 #cmd("D=") in your copy of the procedure to #cmd("SYS1.PARMLIB") or override it
@@ -1158,8 +1157,7 @@ libraries are the way back until the banner says that the new release runs:
       applied: #cmd("COND CODE 0008"), nothing changed. The way out there is a
       #cmd("RESTORE") (first install only, @ug-install-upgrade) or the removal
       chapter (@ug-remove).],
-    [The accept job ends in a JCL error: #cmd("IEF212I") #cmd("FTPDLOAD - DATA
-      SET NOT FOUND")], [The staging library is not there: an earlier accept job
+    [The accept job ends in a JCL error: #cmd("IEF212I") #cmd("FTPDLOAD - DATA SET NOT FOUND")], [The staging library is not there: an earlier accept job
       scratched it. #cmd("GUARD") ended with RC 0 and no step ran, so nothing
       changed (@ug-install-accept). Check with #cmd("LIST CDS SYSMOD(TFTP134)")
       that #cmd("REC APP ACC") is there.],

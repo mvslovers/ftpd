@@ -227,7 +227,7 @@ with its default and its range.
 ]
 
 #note[*Passive transfers need the port range.* The default range is 22000 to
-22200. Each passive transfer uses one port of the range for its data
+22200\. Each passive transfer uses one port of the range for its data
 connection. If the range is closed on the way from the client to the host, the
 login works, and the first #cmd("LIST") or #cmd("RETR") fails.]
 
@@ -475,10 +475,10 @@ there is one. FTPD 1.3.0 writes this message.
 The client gets one of three replies:
 
 - *The data set is full:* the ABEND is #cmd("SB37"), #cmd("SD37") or
-  #cmd("SE37"). The reply is #cmd("552 Requested file action aborted: out of space on the data set (ABEND SB37). Allocate more space with SITE PRIMARY/SECONDARY and CYLINDERS, or ask the administrator to raise DEFPRIMARY."). The reply is a permanent one, because a client that tries again
+  #cmd("SE37"). The reply is #cmd("552 Requested file action aborted:") #cmd("out of space on the data set (ABEND SB37).") #cmd("Allocate more space with SITE") #cmd("PRIMARY/SECONDARY and CYLINDERS,") #cmd("or ask the administrator to raise DEFPRIMARY."). The reply is a permanent one, because a client that tries again
   would run into the same limit (@ug-data-space).
 - *The directory of a partitioned data set is full:* the ABEND is #cmd("SB14")
-  during a #cmd("STOR") or #cmd("APPE"). The reply is #cmd("552 Requested file action aborted: the directory of the PDS is most likely full (ABEND SB14). It cannot be extended; create the PDS with more directory blocks (SITE DIRECTORY=n, then MKD) and copy the members."). It is permanent as well (@ug-data-dirfull).
+  during a #cmd("STOR") or #cmd("APPE"). The reply is #cmd("552 Requested file action aborted:") #cmd("the directory of the PDS is most likely") #cmd("full (ABEND SB14). It cannot be") #cmd("extended; create the PDS with more") #cmd("directory blocks (SITE DIRECTORY=n, then") #cmd("MKD) and copy the members."). It is permanent as well (@ug-data-dirfull).
 - *Any other ABEND:* #cmd("451 Requested action aborted: local error in processing.").
 
 When a #cmd("STOR") had just created the data set, FTPD scratches it, because

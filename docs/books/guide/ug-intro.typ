@@ -343,9 +343,7 @@ the book explains the subject:
       others.],
       [@ug-jes-others, @ug-security-jesspool],
     [#cmd("SITE JESOWNER") with another user ID or #cmd("*") needs the same
-      right. Without it the reply is #cmd("200-User X is not authorized to
-      filter on JESOWNER, JESOWNER remains X") and #cmd("200 SITE command was
-      accepted"), and the user sees the own jobs. FTPD 1.3.0 to 1.3.2 answered
+      right. Without it the reply is #cmd("200-User X is not authorized to filter on JESOWNER, JESOWNER remains X") and #cmd("200 SITE command was accepted"), and the user sees the own jobs. FTPD 1.3.0 to 1.3.2 answered
       #cmd("501 JESOWNER is not permitted") here. Before 1.3, the value was
       accepted and the owner was compared as a prefix. Now the whole owner is
       compared, and a value that is longer than eight characters is refused

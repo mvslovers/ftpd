@@ -139,8 +139,7 @@ the allocation, and a combination that the system rejects shows when
     [#cmd("JESJOBNAME=n"), #cmd("JESOWNER=n")], [the filters of the JES job
       list (@ug-jes). #cmd("JESOWNER") with another user ID or #cmd("*") needs
       the right to read those jobs. Without it the reply is the notice
-      #cmd("200-User X is not authorized to filter on JESOWNER, JESOWNER remains
-      X") with #cmd("200 SITE command was accepted"), and the owner stays the
+      #cmd("200-User X is not authorized to filter on JESOWNER, JESOWNER remains X") with #cmd("200 SITE command was accepted"), and the owner stays the
       user ID of the session (@ug-jes-others).],
     [#cmd("JESSTATUS=s")], [the status filter of the JES view: #cmd("ALL"),
       #cmd("INPUT"), #cmd("ACTIVE") or #cmd("OUTPUT"), in any case. It applies

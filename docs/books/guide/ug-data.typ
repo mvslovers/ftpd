@@ -250,8 +250,7 @@ The replies mean:
 #idx("RETR")
 The client command #cmd("get") sends #cmd("RETR"). FTPD checks that the user
 may read the data set (@ug-security-dsn), sends a #cmd("125") reply with the
-record format and the record length, sends the data, and ends with #cmd("250
-Transfer completed successfully."). The session fetches a member of
+record format and the record length, sends the data, and ends with #cmd("250 Transfer completed successfully."). The session fetches a member of
 #cmd("SYS1.PARMLIB") as text and as binary:
 
 #screen(raw(read("../ex/ug-data/d-download.txt"), block: true))
@@ -423,8 +422,7 @@ only complete copy, so keep it.
 
 #cmd("site truncate") changes this for the rest of the session. FTPD then cuts
 the long line to the data bytes of the record, throws the rest away, goes on,
-and ends the transfer with #cmd("250 Transfer completed successfully (data was
-truncated)."), as the second #cmd("put") shows. The data set holds the first 10
+and ends the transfer with #cmd("250 Transfer completed successfully (data was truncated)."), as the second #cmd("put") shows. The data set holds the first 10
 bytes of each long line. Each use of #cmd("site truncate") switches again, so
 the session ends with the switch off, as it began. A transfer in which no line
 was cut ends with the plain #cmd("250 Transfer completed successfully."), also
@@ -469,16 +467,14 @@ FTPD answers #cmd("552"), and the new data set is gone, as the #cmd("550") for
 works. The data set then uses 7 tracks: FTPD released the rest of the two
 cylinders at the end of the transfer. When the system ends the write with a
 space abend (B37, D37 or E37) instead of reporting the error, the reply is the
-same with the abend code in it, as in #cmd("out of space on the data set
-(ABEND SB37). Allocate more space ...").
+same with the abend code in it, as in #cmd("out of space on the data set (ABEND SB37). Allocate more space ...").
 
 The code is #cmd("552") and not #cmd("452") on purpose. A code in the 4xx range
 tells a client to try again, and the same upload into the same space fails
 the same way. When this #cmd("put") created the data set, FTPD removes it again,
 so a retry does not find a half-filled data set. A data set that existed is left
 as the failed write left it. The client holds the only complete copy, so keep
-it. Any other error while writing is answered with #cmd("451 Write error on
-data set after N bytes received: the data set is incomplete."), and the same
+it. Any other error while writing is answered with #cmd("451 Write error on data set after N bytes received: the data set is incomplete."), and the same
 rule about the new data set applies.
 
 Raise the space for the session with #cmd("site primary"),
@@ -698,8 +694,7 @@ These client commands work on data sets and members:
     attributes of the session. #cmd("site directory") sets the number of
     directory blocks (the value of #cmd("DEFDIRECTORY"), 10 if the
     administrator did not change it), and #cmd("site retpd") the retention
-    period. A name that exists is answered with #cmd("550 NAME already
-    exists.").],
+    period. A name that exists is answered with #cmd("550 NAME already exists.").],
   [#cmd("delete") (#cmd("DELE"))], [deletes a data set, or a member when the
     name has one.],
   [#cmd("rmdir") (#cmd("RMD"))], [deletes a data set.],
@@ -739,8 +734,7 @@ and it does not move a member to another partitioned data set.
 #cmd("delete") with an unquoted name deletes the data set below the working
 directory. In a partitioned data set that is the working directory, an unquoted
 name is a member, so quote the name to delete a data set. The reply for a data set that is not there is
-#cmd("550 DELE fails: NAME does not exist."), as the second #cmd("delete
-NEWAPP") shows, after the first one, with the full name in quotes, had deleted
+#cmd("550 DELE fails: NAME does not exist."), as the second #cmd("delete NEWAPP") shows, after the first one, with the full name in quotes, had deleted
 it. #cmd("rmdir MYLIB") deleted the partitioned data set with all its members.
 #cmd("rmdir") and #cmd("mkdir") take the name of a data set, never a member
 (@ug-data-parens). These commands need the authority to alter the data set (@ug-security-dsn).
@@ -770,10 +764,8 @@ that the next #cmd("put") creates can be stored into again and again.
 - The expiration date is in the data set, so every session is refused, not
   only the one that used #cmd("site retpd").
 - A data set with the expiration date 99365 or 99366 never expires. The reply
-  for it is #cmd("550 NAME has a permanent retention period and is not opened for
-  writing."). A data set with the expiration date 99000 is no calendar date,
-  but it is retained all the same, with its own reply, #cmd("550 NAME has the
-  expiration date 99000 and is not opened for writing."). For #cmd("append") the
+  for it is #cmd("550 NAME has a permanent retention period and is not opened for writing."). A data set with the expiration date 99000 is no calendar date,
+  but it is retained all the same, with its own reply, #cmd("550 NAME has the expiration date 99000 and is not opened for writing."). For #cmd("append") the
   last word of the replies is #cmd("appending").
 - A member is stored into a partitioned data set that exists, and its label
   decides. A partitioned data set that #cmd("mkdir") created under
