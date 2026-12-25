@@ -145,10 +145,30 @@ UFS path. On a system without the UFSD started task those commands answer
 
 and everything else works. Install FTPD now and add UFSD later if you want it.
 UFSD has to be running, not just installed: it is a started task that FTPD
-talks to across address spaces. FTPD 1.3.4 carries the client library
-#cmd("libufs") of UFSD 1.5.2, linked into the load module.
+talks to across address spaces.
 
-#note[*Install UFSD 1.5.2 for the UFS view.* UFSD 1.5.1 and earlier releases
+The client library #cmd("libufs") of UFSD is linked into the load module of
+FTPD, and it reaches only a UFSD of its own generation:
+
+#tab(caption: [The UFSD release that the UFS view needs])[
+  #table(columns: (1.6in, 1fr),
+    [FTPD], [UFSD],
+    [1.4.0 and later], [2.0 or later],
+    [1.3.0 to 1.3.4], [1.5.2, or a later release 1.5.x],
+  )
+]
+
+With a pair that does not match, the UFS commands get
+#cmd("550 UFS service not available"), and data sets and JES go on working.
+*Upgrade FTPD and UFSD together.*
+
+UFSD 2.0 brings two more changes that concern the UFS view. It mounts disks of
+format 2 only, so the disks of a UFSD 1.x have to be converted first (see the
+_UFSD User's Guide_, "Converting a Disk of Format 1"). And it checks the Unix
+permissions of every directory and file, so a user who could write before may
+now get #cmd("550 Permission denied") (@ug-ufs-perm).
+
+#note[*FTPD 1.3.x: install UFSD 1.5.2 or a later release 1.5.x.* UFSD 1.5.1 and earlier releases
 could give one disk block to two files, or twice to the same file, while a file
 was being written, and reported no error. A file written this way holds
 foreign data (measured on 1.4.0 and 1.5.1). The fix is in the UFSD server, not
@@ -995,8 +1015,8 @@ which FMID owns the module. Run this under the SMP procedure:
       upgrade from 1.3.3, 1.3.2, 1.3.1 or 1.3.0. Stop FTPD, skip the allocation job (the data sets
       exist), run the install job, start FTPD, try the product, then run the accept job. The data sets, the procedure,
       the APF entry and the member of the configuration stay. On 1.3.0 note
-      that the client library of UFSD changes (UFSD 1.5.2 or later is needed
-      for the UFS view).],
+      that the client library of UFSD changes (FTPD 1.3.4 needs UFSD 1.5.2
+      or a later release 1.5.x for the UFS view, @ug-install-ufsd).],
     [#cmd("TFTP120")], [1.2.0. Upgrade to 1.3.0 first, with the 1.3.0 package
       from the releases page, then come back here. FTPD 1.3.4 does not delete
       #cmd("TFTP120"), so on a system where #cmd("TFTP120") owns the module the

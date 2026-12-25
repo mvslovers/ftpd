@@ -1,0 +1,21 @@
+ftp> cd /u/mvsce01
+250 HFS directory /u/mvsce01 is the current working directory
+ftp> dir
+229 Entering Extended Passive Mode (|||22000|)
+150 Opening data connection for file list
+drwxr-xr-x   2 1000     100           512 Dec 25 22:35 etc
+226 Transfer complete
+ftp> mkdir work
+550 Permission denied
+ftp> put report.txt
+local: report.txt remote: report.txt
+229 Entering Extended Passive Mode (|||22000|)
+550 Permission denied
+ftp> cd /tmp
+250 HFS directory /tmp is the current working directory
+ftp> put report.txt
+local: report.txt remote: report.txt
+229 Entering Extended Passive Mode (|||22000|)
+550 Permission denied
+ftp> quit
+221 Quit command received. Goodbye.

@@ -328,6 +328,8 @@ The rules for names are in the _FTPD User's Guide_, "Working with Data Sets".
       #cmd("550") (see the MVS row above).],
     [UFS], [#cmd("150 Opening data connection for file list") and
       #cmd("226 Transfer complete"). The lines are in the Unix long format.
+      Owner and group are the numbers of the user and the group, as UFSD 2.0
+      gives them.
       #cmd("NLST") sends the names only. The entries #cmd(".") and #cmd("..")
       are left out.],
     [JES], [The list of jobs, or with #cmd("JOBnnnnn") the list of the spool

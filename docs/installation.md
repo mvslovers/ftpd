@@ -200,13 +200,32 @@ want it: <https://github.com/mvslovers/ufsd/releases>, with its own guide at
 Note that UFSD has to be **running**, not just installed — it is a started task
 FTPD talks to across address spaces.
 
-FTPD 1.3.1, 1.3.2, 1.3.3 and 1.3.4 carry `libufs` from UFSD 1.5.2; 1.3.0 carried the one from UFSD
-1.4.0. `libufs` is linked into the load module, so a new FTPD build is the only
-way its fixes reach FTPD. The library reports a write that the server
-rejected, and it sends a block again when the server's buffer pool is empty,
-which a parallel upload could hit.
+`libufs` is linked into the load module, and it reaches only a UFSD of its own
+generation:
 
-**If you use the UFS view, install UFSD 1.5.2.** UFSD 1.5.1 and earlier
+| FTPD | `libufs` in the load module | UFSD needed for the UFS view |
+|---|---|---|
+| 1.4.0 and later | UFSD 2.0 | 2.0 or later |
+| 1.3.1 to 1.3.4 | UFSD 1.5.2 | 1.5.2, or a later 1.5.x |
+| 1.3.0 | UFSD 1.4.0 | 1.5.2, or a later 1.5.x |
+
+With a pair that does not match, the UFS commands answer
+`550 UFS service not available`; data sets and JES are not affected. **Upgrade
+FTPD and UFSD together.**
+
+With UFSD 2.0 two more things change for the UFS view:
+
+- It mounts disks of format 2 only. The disks of a UFSD 1.x have to be
+  converted first; see the UFSD installation guide.
+- It checks the Unix permissions of every directory and file. `OWNER()` on the
+  mount is no longer enough to write. On a disk as `UFSFMT` formats it, only the
+  uid that owns the root directory writes there, and a user ID gets its uid from
+  a line in UFSD's `/etc/passwd`. Otherwise the reply is `550 Permission denied`,
+  also for the owner of the mount. The same holds for a shared directory such as
+  `/tmp` with mode `0755`. The *UFSD User's Guide* describes users and
+  permissions.
+
+**FTPD 1.3.x: use UFSD 1.5.2 or a later 1.5.x.** UFSD 1.5.1 and earlier
 releases could give one disk block to two files, or twice to the same file,
 while a file was being written, and reported no error. A file written this way
 holds foreign data (measured on 1.4.0 and 1.5.1). The fix is in the UFSD
@@ -350,7 +369,7 @@ SMP procedure of your system:
 
 | Owner of `MOD(FTPD)` | What to do |
 |---|---|
-| `TFTP133`, `TFTP132`, `TFTP131` or `TFTP130` | 1.3.3, 1.3.2, 1.3.1 or 1.3.0. Upgrade with this package, as described below. If you use the UFS view, read the note on UFSD 1.5.2 below. |
+| `TFTP133`, `TFTP132`, `TFTP131` or `TFTP130` | 1.3.3, 1.3.2, 1.3.1 or 1.3.0. Upgrade with this package, as described below. If you use the UFS view, read the note on UFSD below. |
 | `TFTP120` | 1.2.0. Install 1.3.0 first, with the [1.3.0 package](https://github.com/mvslovers/ftpd/releases/tag/v1.3.0), then come back. The changes of 1.3.0 that need a decision are listed at the end of this section. |
 | `TFTP110`, `TFTP100` | Upgrade release by release, see the end of this section. |
 | none | FTPD is not installed through SMP on this system. This is a fresh install; on MVS/CE too (see step 5). |
@@ -399,7 +418,7 @@ short:
 - The C library is LIBC/370 2.29.2, which the repair of the spanned data sets
   needs; it has no effect on the installation.
 
-**If you use the UFS view, you need UFSD 1.5.2 or later.** On 1.3.0 that is
+**If you use the UFS view, FTPD 1.3.4 needs UFSD 1.5.2 or a later 1.5.x.** On 1.3.0 that is
 a change, because 1.3.0 carried the `libufs` of UFSD 1.4.0. UFSD 1.5.1
 and earlier can give one disk block to two files while writing, without an
 error, and a written file then holds foreign data. UFSD 1.5.2 stops this, but
@@ -1390,7 +1409,8 @@ Three namespaces, selected per session:
   spool output. Needs nothing in the procedure: see *JES mode needs no DDs* in step 7.
 - **UFS** — the UFSD filesystem, reached by `cd` to a UFS path. Needs the UFSD
   started task to be *running*, not just installed; without it those commands
-  answer `550 UFS service not available`.
+  answer `550 UFS service not available`. FTPD 1.4.0 and later need UFSD 2.0 or
+  later (see *UFSD is optional*).
 
 The command set and the `SITE` keywords are documented in
 [ZOS_FTP_REFERENCE.md](https://github.com/mvslovers/ftpd/blob/v1.3.4/internals/ZOS_FTP_REFERENCE.md);
@@ -1455,7 +1475,8 @@ in step 7, and your RAKF definitions. Those are yours to delete.
 | `451` on every JES command | A `HASPCKPT`/`HASPACE1` DD in the procedure names the wrong data set or volume — delete it or correct it, step 7 |
 | `451 Read error on data set` / `451 Write error on data set` after a partial transfer | An uncorrectable I/O error on the data set itself. The transfer is incomplete and reported as such rather than as a success — the byte count in the reply says how far it got |
 | `552 ... out of space on the data set` on an upload | The data set could not grow: the space it was allocated is used up. `552` is permanent on purpose — retrying the same upload into the same allocation cannot succeed. Give the transfer more space *before* the next attempt: raise `DEFPRIMARY`/`DEFSECONDARY`/`DEFSPACETYPE` in `FTPDPRM`, or have the client send `SITE CYLINDERS PRIMARY=10 SECONDARY=10`. If FTPD created the data set for this upload it scratches it again, so the retry starts from a clean allocation. |
-| `550 UFS service not available` | The UFSD started task is not running (installed is not enough) |
+| `550 UFS service not available` | The UFSD started task is not running (installed is not enough), or it is of a release that does not match FTPD (see *UFSD is optional*) |
+| `550 Permission denied` in the UFS view | UFSD does not permit it: `OWNER()` of the mount, or the permissions of the directory or file (see *UFSD is optional*) |
 | Passive transfer stalls after `227` | `PASVPORTS` not reachable, or `PASVADR` wrong behind NAT — step 7 |
 | Every transfer waits about 30 seconds with some clients (the Zowe FTP plugin), not with others (curl, Python `ftplib`) | Behind NAT, port forwarding or a container network, `PASVADR=ANY` puts the private local address of the control connection into the `227` reply. The Zowe FTP plugin 3.1.1 connects to it, waits 30 seconds, then tries the control address; curl and `ftplib` connect to the control address at once. Set `PASVADR` to the address the client can reach, forward the whole `PASVPORTS` range, and start FTPD again — step 7 |
 | `S106` at start on a freshly installed library | The XMIT was uploaded in text mode. Re-upload in **binary** and re-run the install job |

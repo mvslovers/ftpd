@@ -44,7 +44,7 @@ A full-featured FTP server for MVS 3.8j, built from the ground up on [libc370](h
 - MVS 3.8j
 - [RAKF](https://github.com/MVS-sysgen/RAKF) configured
 - [mbt](https://github.com/mvslovers/mbt) 3 build tool, on your `PATH`
-- Optional: [UFSD](https://github.com/mvslovers/ufsd) for UFS file access
+- Optional: [UFSD](https://github.com/mvslovers/ufsd) 2.0 or later for UFS file access
 
 **Build host: the cc370 toolchain with libc370 2.0.0 or later as its sysroot**
 (`[toolchain] libc370` in `mbt.toml`; mbt refuses an older sysroot). The

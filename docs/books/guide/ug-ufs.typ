@@ -6,10 +6,16 @@
 UFS is the Unix-like file system of the UFSD (ufsd) address space. FTPD shows
 it to a client as a tree of directories and files, as an FTP server on Unix
 does. FTPD talks to UFSD for this. UFSD is optional: without it, FTPD works
-with data sets and JES. When UFSD does not answer (it is stopped, or of another
+with data sets and JES. FTPD 1.4.0 and later need UFSD 2.0 or later
+(@ug-install-ufsd). When UFSD does not answer (it is stopped, or of another
 release), the first UFS command of a session gets
 #cmd("550 UFS service not available"), and the session stays in the data set
 view.
+
+#note[*A defect* (ftpd\#474): a session that is in the UFS view when UFSD stops
+answers every UFS command with #cmd("451 UFS error"), also after UFSD has been
+started again. The data set view goes on working in that session. Log in again
+to reach UFS.]
 
 The sessions in this chapter use the same client as the rest of the book
 (@ug-first-read). The file #cmd("report.txt") is a text file of the local
@@ -43,11 +49,50 @@ sign of the UFS view. In the UFS view:
 - #cmd("cd 'IBMUSER.'") with the quotes returns to the data set view. The reply
   is the one of the data set view, and #cmd("pwd") shows the prefix again.
 
-FTPD tells UFSD the user ID and the group of the session, and UFSD applies the
-owners and permissions of the file system. A refusal is
-#cmd("550 Permission denied"). FTPD does this once, before the first UFS
-command of a session. When UFSD refuses it, the session gets no UFS access
-(@ug-ufs-refused).
+== Who May Read and Write <ug-ufs-perm>
+
+#idx("permissions", "UFS")#idx("550 Permission denied")#idx("OWNER()")
+#idx("/etc/passwd")#idx("nobody")#idx("uid")
+FTPD tells UFSD the user ID and the group of the session once, before the first
+UFS command. When UFSD refuses them, the session gets no UFS access
+(@ug-ufs-refused). After that, UFSD decides on every command what the user may
+do, and a refusal is #cmd("550 Permission denied"). With UFSD 2.0 and later two
+rules apply:
+
+- The #cmd("OWNER()") of a #cmd("MOUNT") statement of UFSD, when it has one,
+  names the only user ID that may write to that disk.
+- Each directory and file has an owner, a group and permission bits, as on
+  Unix. UFSD takes the number of the user (the uid) from the line of the user ID
+  in its file #cmd("/etc/passwd"). A user ID without a line there is the user
+  #cmd("nobody").
+
+#cmd("OWNER()") alone is therefore not enough to write. A disk that
+#cmd("UFSFMT") formats has a root directory with the mode #cmd("rwxr-xr-x"),
+and it belongs to the #cmd("UID") of the format job, or to the uid 0 when the
+job names none. Only that user writes there. So a user who is to write into
+such a disk needs both:
+
+- a line in #cmd("/etc/passwd") of UFSD, and
+- a root directory of the disk that belongs to the uid of that line.
+
+The same holds for a directory that users share, such as #cmd("/tmp"): with the
+mode #cmd("rwxr-xr-x") only its owner writes there.
+
+In this session #cmd("MVSCE01") logs in. The disk at #cmd("/u/mvsce01") is
+mounted with #cmd("OWNER(MVSCE01)"), but it was formatted with #cmd("UID 1000"),
+and #cmd("MVSCE01") has no line in #cmd("/etc/passwd"). The user can change
+into the directories and list them, and every write is refused:
+
+#screen(raw(read("../ex/ug-ufs/f-perm.txt"), block: true))
+
+The session of @ug-ufs-switch is the other case: #cmd("IBMUSER") has a line
+with the uid 1000, and the disk at #cmd("/u/ibmuser") belongs to that number.
+
+The users, the owners and the modes are those of UFSD. Its administrator sets
+them up as the _UFSD User's Guide_ describes in "Permissions of Files and
+Directories", "Setting Up the Users" and "Changing the Users on a Running
+Server". A session that is open when the files change keeps what it was given.
+Log in again after a change.
 
 == When UFS Access Is Refused <ug-ufs-refused>
 
@@ -93,10 +138,12 @@ show the working directory. The first reply is
 #cmd("150 Opening data connection for file list"). #cmd("LIST") sends every
 entry as a line in the Unix long format, and #cmd("NLST") sends the names only.
 The long format is: permissions, link count,
-owner, group, size, date and name. The date is always month, day and time,
-without a year. The entries #cmd(".") and #cmd("..") are not listed. In the
-session the directory #cmd("/u/ibmuser") was empty, so #cmd("dir") printed
-nothing between the #cmd("150") and the #cmd("226"). In #cmd("tnftp"), #cmd("ls")
+owner, group, size, date and name. Owner and group are numbers, the uid and the
+gid (@ug-ufs-perm), not names. The date is always month, day and time, without a
+year. The entries #cmd(".") and #cmd("..") are not listed. In the session the
+directory #cmd("/u/ibmuser") holds one entry at the start, the directory
+#cmd("etc"), which #cmd("UFSFMT") of UFSD 2.0 makes on every disk that it
+formats. In #cmd("tnftp"), #cmd("ls")
 and #cmd("dir") both send #cmd("LIST"), so both show the long format (see
 "Client Commands and Protocol Commands" in the _FTPD Reference_).
 
@@ -170,9 +217,9 @@ The replies to a failed #cmd("put") depend on the cause:
   )
 ]
 
-A file in UFS can have about 4 MB at most. This is the size that UFS reaches
-with 16 direct blocks and 1024 indirect blocks of 4096 bytes: 4.06 MB. A
-larger file gets the 552 reply for the write even on an empty file system.
+With UFSD 2.0 a file in UFS can have at most 4 GB − 1 bytes. A disk is usually
+much smaller, so the free space on the disk is the limit in practice. Up to FTPD
+1.3.4, with UFSD 1.5, a file could have about 4 MB at most.
 
 After a failed #cmd("put") the incomplete file stays in the directory. FTPD
 cannot tell a file that the command has created from one that it has replaced,

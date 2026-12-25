@@ -94,7 +94,8 @@ FTPD runs on MVS 3.8j with these parts:
 - *RAKF* (or another security product with the same interface) for the
   logon and the data set checks (@ug-security).
 - *JES2*, if the JES view is used.
-- *UFSD*, if the UFS view is used. UFSD is a soft requirement: when UFSD
+- *UFSD*, if the UFS view is used: UFSD 2.0 or later for FTPD 1.4.0 and later
+  (@ug-install-ufsd). UFSD is a soft requirement: when UFSD
   does not answer (it is stopped, or of another release), every UFS request is
   answered with #cmd("550 UFS service not available").
 
@@ -103,6 +104,36 @@ FTPD 1.3.4 is built against LIBC/370 2.29.2, FTPD 1.3.0 to 1.3.3 against
 carry the client library of UFSD 1.5.2 (@ug-install-ufsd). Which libraries to install, how to
 authorize them and how to upgrade from an earlier release is the subject of
 @ug-install.
+
+== What Is New in FTPD 1.4.0 <ug-intro-new-140>
+
+#idx("FTPD 1.4.0", "changes")
+FTPD 1.4.0 changes these behaviours against 1.3.4. Each is described where the
+book explains the subject:
+
+#tab(caption: [Changes in FTPD 1.4.0])[
+  #table(columns: (2.3in, 1fr),
+    [Change], [Where],
+    [The UFS view needs UFSD 2.0 or later. With UFSD 1.5 it answers
+      #cmd("550 UFS service not available")\; data sets and JES are not
+      affected. Upgrade both together.], [@ug-install-ufsd],
+    [UFSD 2.0 checks Unix permissions. The #cmd("OWNER()") of a mount alone no
+      longer lets a user write. #cmd("dir") shows owner and group as numbers.],
+      [@ug-ufs-perm],
+    [When UFSD does not take the user ID of the session, FTPD refuses UFS access
+      with #cmd("550 UFS access refused"). Before, FTPD went on with the
+      session.], [@ug-ufs-refused],
+    [The return codes that UFSD 2.0 adds have replies of their own.],
+      [@ug-ufs-errors],
+    [A UFS path of 256 characters or more is refused with
+      #cmd("550 Invalid path"). Before, an absolute path was cut, and the command
+      could act on another entry.], [@ug-ufs-switch],
+    [A command line of more than 510 bytes is discarded with
+      #cmd("500 Command line too long"). Before, FTPD ran the front of it as a
+      command and the rest as the next one.],
+      [_FTPD Reference_, "The Command Line"],
+  )
+]
 
 == What Is New in FTPD 1.3.4 <ug-intro-new-134>
 
