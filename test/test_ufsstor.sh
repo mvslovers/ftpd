@@ -28,10 +28,13 @@
 #          (default 120) fails the round.
 # Round 2: an upload into a read-only mount (/www) and into a mount owned by
 #          another user (/u/mvsce01), once for a new file and once over an
-#          existing one.  Every STOR must be answered 5xx, none may
+#          existing one, then MKD of a new directory and DELE of the
+#          existing file.  Every one must be answered 5xx, none may
 #          report 226, a new file must not exist afterwards and an existing
 #          one must keep its size.  Skipped, as such, when the mount is not
-#          there.
+#          there, and for the existing file when the mount holds no file.  A
+#          directory does not count as one: a disk of format 2 always has
+#          /etc, and SIZE answers 213 for it.
 # Round 3: an upload larger than /tmp can hold (16 MB; the scratch file system
 #          is smaller, and a file of format 1 ends at about 4.06 MB at blksize
 #          4096 anyway).  The write fails after the open: the reply must be
@@ -115,6 +118,25 @@ def size_of(f, path):
         return int(f.sendcmd("SIZE " + path).split()[1])
     except (ftplib.error_perm, ftplib.error_temp):
         return None
+
+
+def is_dir(f, path):
+    try:
+        f.cwd(path)
+    except (ftplib.error_perm, ftplib.error_temp):
+        return False
+    f.cwd("/")
+    return True
+
+
+def refused(f, cmd):
+    """Send cmd; return (True if it was answered 5xx, the reply)."""
+    try:
+        return False, f.sendcmd(cmd)
+    except ftplib.error_perm as e:
+        return True, str(e)
+    except ftplib.error_temp as e:
+        return False, str(e)
 
 
 def fetch(f, path):
@@ -257,6 +279,12 @@ for mount in ("/www", "/u/mvsce01"):
         pas("%s: the refused file does not exist" % mount)
     else:
         fail("%s: a refused upload left a file behind" % mount)
+    newdir = "%s/%s_dir" % (mount, tag)
+    ok, text = refused(f, "MKD " + newdir)
+    if ok and not is_dir(f, newdir):
+        pas("%s: MKD refused: %s" % (mount, text))
+    else:
+        fail("%s: MKD answered %s" % (mount, text))
     listing = []
     f.retrlines("NLST " + mount, listing.append)
     existing = None
@@ -264,7 +292,7 @@ for mount in ("/www", "/u/mvsce01"):
         n = n.strip().split("/")[-1]
         p = "%s/%s" % (mount, n)
         s = size_of(f, p)
-        if s is not None and s > 0:
+        if s is not None and s > 0 and not is_dir(f, p):
             existing = (p, s)
             break
     if existing is None:
@@ -275,6 +303,11 @@ for mount in ("/www", "/u/mvsce01"):
         pas("%s: STOR over %s refused: %s" % (mount, existing[0], text))
     else:
         fail("%s: STOR over %s answered %s" % (mount, existing[0], text))
+    ok, text = refused(f, "DELE " + existing[0])
+    if ok:
+        pas("%s: DELE %s refused: %s" % (mount, existing[0], text))
+    else:
+        fail("%s: DELE %s answered %s" % (mount, existing[0], text))
     after = size_of(f, existing[0])
     if after == existing[1]:
         pas("%s: %s keeps its size (%d)" % (mount, existing[0], after))
