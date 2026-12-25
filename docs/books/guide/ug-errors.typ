@@ -206,6 +206,10 @@ last column is the section with the session.
       [UFSD would not give the UFS session the user ID of the user. The text
       after the colon says why. Ask the administrator of UFSD.],
       [@ug-ufs-refused],
+    [#cmd("550 Permission denied") (UFS view)],
+      [UFSD does not permit the command for your user ID: the owner of the mount
+      or the permissions of the directory or file. Ask the administrator of
+      UFSD.], [@ug-ufs-perm],
     [#cmd("450 File is locked")],
       [Another open file holds a lock on the UFS file. Try again later.],
       [@ug-ufs-errors],

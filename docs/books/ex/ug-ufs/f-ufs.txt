@@ -5,6 +5,7 @@ Remote directory: /u/ibmuser
 ftp> dir
 229 Entering Extended Passive Mode (|||22000|)
 150 Opening data connection for file list
+drwxr-xr-x   2 1000     100           512 Dec 25 22:35 etc
 226 Transfer complete
 ftp> mkdir work
 257 "/u/ibmuser/work" directory created
@@ -15,27 +16,27 @@ local: report.txt remote: notes.txt
 229 Entering Extended Passive Mode (|||22000|)
 150 Opening data connection for /u/ibmuser/work/notes.txt
 226 Transfer complete
-73 bytes sent in 00:00 (0.83 KiB/s)
+79 bytes sent in 00:00 (1.82 KiB/s)
 ftp> ls
 229 Entering Extended Passive Mode (|||22000|)
 150 Opening data connection for file list
--rw-r--r--   1 IBMUSER  ADMIN          73 Oct 21 16:18 notes.txt
+-rw-r--r--   1 1000     100            79 Dec 25 22:36 notes.txt
 226 Transfer complete
 ftp> dir
 229 Entering Extended Passive Mode (|||22000|)
 150 Opening data connection for file list
--rw-r--r--   1 IBMUSER  ADMIN          73 Oct 21 16:18 notes.txt
+-rw-r--r--   1 1000     100            79 Dec 25 22:36 notes.txt
 226 Transfer complete
 ftp> size notes.txt
-notes.txt	73
+notes.txt	79
 ftp> modtime notes.txt
-notes.txt	Wed, 21 Oct 2026 16:18:29 +0000
+notes.txt	Fri, 25 Dec 2026 22:36:31 +0000
 ftp> get notes.txt back-ufs.txt
 local: back-ufs.txt remote: notes.txt
 229 Entering Extended Passive Mode (|||22000|)
 150 Opening data connection for /u/ibmuser/work/notes.txt
 226 Transfer complete
-73 bytes received in 00:00 (1.67 KiB/s)
+79 bytes received in 00:00 (1.72 KiB/s)
 ftp> !diff report.txt back-ufs.txt && echo identical
 identical
 ftp> rename notes.txt memo.txt

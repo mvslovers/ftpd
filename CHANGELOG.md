@@ -3,6 +3,40 @@
 Changes that matter to someone who installs or runs FTPD. The notes for earlier
 releases are on their [release pages](https://github.com/mvslovers/ftpd/releases).
 
+## 1.4.0 — not yet released
+
+**Read this first: the UFS view needs UFSD 2.0 or later.** FTPD 1.3.x works
+with UFSD 1.5.x, FTPD 1.4.0 with UFSD 2.x, and neither reaches the other: UFS
+commands then answer `550 UFS service not available`. MVS data sets and JES are
+not affected. Upgrade FTPD and UFSD together.
+
+UFSD 2.0 mounts disks of format 2 only, so the disks of a UFSD 1.x have to be
+converted first (see the UFSD installation guide). It also checks Unix
+permissions. `OWNER()` on a mount is no longer enough to write. On a disk as
+`UFSFMT` formats it (root directory mode `0755`), the user ID needs a line in
+UFSD's `/etc/passwd`, and the root directory must belong to the uid of that
+line. Otherwise even the owner of the mount gets
+`550 Permission denied`. The same holds for a shared directory such as `/tmp`
+when it belongs to uid 0 with mode `0755`.
+
+### Changed
+
+- In the UFS view, `LIST` shows the owner and the group of a file as numbers
+  (uid and gid), not as names.
+- The new return codes of UFSD 2.0 have replies of their own, such as
+  `550 Operation not permitted` and `450 File is locked`.
+
+### Fixed
+
+- **UFS access is refused when UFSD does not take the user ID of the session**
+  (`550 UFS access refused`). Before, FTPD ignored the failure and went on.
+- **A UFS path of 256 characters or more is refused** with `550 Invalid path`.
+  Before, an absolute path was cut to 255 characters, and the command acted on
+  whatever entry had that name.
+- **A command line of more than 510 bytes is discarded** and answered with
+  `500 Command line too long`. Before, FTPD cut it, ran the front as a command
+  and read the rest as the next one.
+
 ## 1.3.4 — 2026-11-08
 
 A patch release for 1.3.3, cut from `main`. SMP FMID `TFTP134`, which deletes
