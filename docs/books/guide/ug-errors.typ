@@ -51,7 +51,7 @@ command works. This is the same before and after the login.
 The session sends the longest line that FTPD takes, and then two lines that are
 one byte too long. #cmd("quote") sends the text after it as one line
 (@ug-site-case). #cmd("NOOP") does nothing. In the listing, a bracket such as
-#cmd("[505 x]") stands for that many letters #cmd("x"); the script that typed
+#cmd("[505 x]") stands for that many letters #cmd("x")\; the script that typed
 the session wrote them out.
 
 #screen(raw(read("../ex/ug-errors/e-longline.txt"), block: true))

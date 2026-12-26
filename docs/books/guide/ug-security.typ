@@ -117,7 +117,7 @@ identity of the started task for this check.
       [READ],
     [#cmd("STOR"), #cmd("APPE")], [UPDATE],
     [#cmd("DELE"), #cmd("MKD"), #cmd("RMD")], [ALTER],
-    [#cmd("RNFR"); #cmd("RNTO") for the new name too], [ALTER],
+    [#cmd("RNFR")\; #cmd("RNTO") for the new name too], [ALTER],
   )
 ]
 
