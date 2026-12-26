@@ -86,7 +86,7 @@ the user opens a new connection.
       @ref-cmd-cwd.],
     [#cmd("CWD path"), #cmd("XCWD path")], [@ref-cmd-cwd.],
     [#cmd("CDUP"), #cmd("XCUP")], [One level up, in the view that is active.],
-    [#cmd("PORT h1,h2,h3,h4,p1,p2")], [#cmd("200 PORT command successful") or
+    [#cmd("PORT") #cmd("h1,h2,h3,") \ #cmd("h4,p1,p2")], [#cmd("200 PORT command successful") or
       #cmd("501 Syntax error in PORT parameters"). After #cmd("EPSV ALL"):
       #cmd("501 PORT not allowed after EPSV ALL").],
     [#cmd("PASV")], [#cmd("227 Entering Passive Mode (h1,h2,h3,h4,p1,p2)"), or

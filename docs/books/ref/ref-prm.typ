@@ -74,7 +74,7 @@ within 30 seconds loses the port.
 == Sessions <ref-prm-ses>
 
 #tab(caption: [Parameters of the sessions])[
-  #table(columns: (1.25in, 1.0in, 1fr),
+  #table(columns: (1.5in, 0.75in, 1fr),
     [Parameter], [Default], [Rules],
     [#cmd("MAXSESSIONS")], [10], [The number of sessions at the same time, 1 or
       more. A value below 1 (and a text that is not a number) gives 1, without
