@@ -47,13 +47,11 @@ texts that this book quotes are the ones of FTPD 1.3.4.
     [#cmd("350")], [#cmd("RNFR"): the name is accepted.],
     [#cmd("421")], [FTPD closes the connection. Either the session was idle
       for #cmd("IDLETIMEOUT") seconds: #cmd("421 Idle timeout, closing connection"),
-      or the worker pool refused the new session: #cmd("421 Service not
-      available, closing control connection").],
+      or the worker pool refused the new session: #cmd("421 Service not available, closing control connection").],
     [#cmd("425")], [FTPD cannot open the data connection (@ref-reply-425).],
     [#cmd("426")], [The data connection broke during a transfer. The text says
       after how many bytes and, for data sets and UFS files, that the target is
-      incomplete. #cmd("RETR") from UFS sends it too: #cmd("426 Connection
-      closed; transfer aborted after n bytes.")],
+      incomplete. #cmd("RETR") from UFS sends it too: #cmd("426 Connection closed; transfer aborted after n bytes.")],
     [#cmd("450")], [UFS only: the file is locked by another open file, and a
       retry may work (#cmd("450 File is locked"), @ref-reply-ufs).],
     [#cmd("451")], [Local error. FTPD could not do the work, and a retry may
@@ -238,8 +236,7 @@ See "When UFS Access Is Refused" in the _FTPD User's Guide_.
   #cmd("501-JESOWNER is not permitted")
   and #cmd("501 Other parameters on this command were applied.")
   (@ref-site-jesowner). A user ID or #cmd("*") that the session may not read
-  gets no 501 but #cmd("200-User X is not authorized to filter on JESOWNER,
-  JESOWNER remains X") and #cmd("200 SITE command was accepted").
+  gets no 501 but #cmd("200-User X is not authorized to filter on JESOWNER, JESOWNER remains X") and #cmd("200 SITE command was accepted").
 - #cmd("501 PORT not allowed after EPSV ALL"), #cmd("501 PASV not allowed after EPSV ALL"), #cmd("501 Syntax error in PORT parameters"): see @ref-cmd.
 - #cmd("501-missing type parameter"), #cmd("501-unknown type ..."): see
   @ref-cmd-type.

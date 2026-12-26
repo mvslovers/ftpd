@@ -222,8 +222,7 @@ statement). The filters are:
   #cmd("ABCD"). #cmd("site jesowner=*") lists the jobs of all users. The
   filter only narrows the view. A user ID other than the own one and #cmd("*")
   need the right to read those jobs (@ug-jes-others). Without it FTPD does
-  not refuse the command. The reply is the pair #cmd("200-User IBMUSER is not
-  authorized to filter on JESOWNER, JESOWNER remains IBMUSER") and
+  not refuse the command. The reply is the pair #cmd("200-User IBMUSER is not authorized to filter on JESOWNER, JESOWNER remains IBMUSER") and
   #cmd("200 SITE command was accepted"), and the filter stays as it was, as
   the two attempts of the session show. The notice names the user and the
   owner that applies and does not repeat the value, and no log line is
@@ -346,8 +345,7 @@ and the end by the line #cmd("N spool files"). The commands that take a job ID
 #cmd("JESOWNER=*") only for a user who has READ on the entity #cmd("..") in the
 class #cmd("JESSPOOL") (@ug-jes-others, the Reference has the table of the
 values of #cmd("JESOWNER")). For any other user the reply is the notice
-#cmd("200-User BOB is not authorized to filter on JESOWNER, JESOWNER remains
-BOB") with #cmd("200 SITE command was accepted"), the owner stays the user ID
+#cmd("200-User BOB is not authorized to filter on JESOWNER, JESOWNER remains BOB") with #cmd("200 SITE command was accepted"), the owner stays the user ID
 of the session, and the plug-in goes on: it sees the own jobs of the user and
 no more. The first run is a user with READ on #cmd("..") (IBMUSER, a member of
 #cmd("ADMIN")) and a job of that user. The second and the third run are of a
@@ -456,8 +454,7 @@ others. BOB has the job #cmd("JOB00039"), and ALICE the job #cmd("JOB00038"):
 - #cmd("dir") lists the job of BOB and no other. The header names
   #cmd("JESOWNER=BOB").
 - #cmd("site jesowner=ALICE") and #cmd("site jesowner=*") get the notice
-  #cmd("200-User BOB is not authorized to filter on JESOWNER, JESOWNER remains
-  BOB") and #cmd("200 SITE command was accepted"). The filter stays as it
+  #cmd("200-User BOB is not authorized to filter on JESOWNER, JESOWNER remains BOB") and #cmd("200 SITE command was accepted"). The filter stays as it
   was.
 - #cmd("dir JOB00038"), #cmd("get JOB00038") and #cmd("delete JOB00038") get
   #cmd("550 Jobid JOB00038 not found ..."), the reply for a job that does not
@@ -605,8 +602,7 @@ tries first:
 #screen(raw(read("../ex/ug-jes/j-sample-bob.txt"), block: true))
 
 - #cmd("site jesowner=ALICE") and #cmd("site jesowner=*") get the notice
-  #cmd("200-User BOB is not authorized to filter on JESOWNER, JESOWNER remains
-  BOB") and #cmd("200 SITE command was accepted"). BOB has no READ on the jobs
+  #cmd("200-User BOB is not authorized to filter on JESOWNER, JESOWNER remains BOB") and #cmd("200 SITE command was accepted"). BOB has no READ on the jobs
   of ALICE or of all users, so the filter stays at #cmd("BOB"): the next list
   is the one of his own jobs. This is the check of @ug-jes-list.
 - #cmd("dir JOB00038"), #cmd("get JOB00038") and #cmd("delete JOB00038") all
@@ -670,8 +666,7 @@ by design, not an oversight, and it comes from two places:
   for data sets.
 - RAKF honours that flag. In its check routine #cmd("ICHSFR00"), a request with
   the flag sets an internal "no log" bit, and the path for a refused check
-  tests the bit and skips the message #cmd("RAKF0005 INVALID ATTEMPT TO ACCESS
-  RESOURCE") and the following #cmd("RAKF000A") line. The decision is the same
+  tests the bit and skips the message #cmd("RAKF0005 INVALID ATTEMPT TO ACCESS RESOURCE") and the following #cmd("RAKF000A") line. The decision is the same
   with or without the flag: a refused check is still refused.
 
 One message does not depend on the flag. A check against a class that RAKF

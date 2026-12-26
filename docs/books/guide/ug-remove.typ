@@ -536,8 +536,7 @@ The step #cmd("UCLACDS") gives the same, without the #cmd("LMOD") statement.
 
 *The two zones have a step each for a reason.* After a step has ended with
 return code 08, SMP does not execute the next #cmd("UCLIN") of the same
-step: it answers #cmd("HMA2293 ** CONTROL STATEMENT IGNORED DUE TO PREVIOUS
-ERROR") and does nothing. With both blocks in one step, the ids that the
+step: it answers #cmd("HMA2293 ** CONTROL STATEMENT IGNORED DUE TO PREVIOUS ERROR") and does nothing. With both blocks in one step, the ids that the
 system never had would leave the ACDS untouched. Measured on a system with
 a new installation of 1.3.2 (not repeated with 1.3.3 or 1.3.4), with both
 blocks of the job above in one step: the #cmd("UCLIN CDS") block ended with return code 08 at
@@ -800,7 +799,7 @@ The package of 1.3.4 has three jobs. Its install job ends after the
 flow of this section was not run with that package. The excerpts below are from
 the package of 1.3.2, whose install job also accepted: #cmd("RECEIVE"),
 #cmd("APPLY CHECK"), #cmd("APPLY") and #cmd("ACCEPT") all ended with return code
-00. The #cmd("APPLY") printed no #cmd("HMA2461"). Both steps copy the module, and
+00\. The #cmd("APPLY") printed no #cmd("HMA2461"). Both steps copy the module, and
 that is the line to look for (with the package of 1.3.4, the
 #cmd("LIBRARY=AFTPDLOD") line is in the accept job):
 

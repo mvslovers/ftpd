@@ -25,8 +25,7 @@ against FTPD 1.3.0 on a test system. Four things hold for all of them:
   session shows a success (@ug-security-dsn).
 - A line that starts with #cmd("ftp>") is typed by the reader. Every other line
   is printed by the client, either the reply of FTPD, which starts with a
-  three-digit code, or a line of the client itself, such as #cmd("local: ...
-  remote: ...") or the count of bytes. A line that starts with #cmd("!") is
+  three-digit code, or a line of the client itself, such as #cmd("local: ...") and #cmd("remote: ...") or the count of bytes. A line that starts with #cmd("!") is
   a command that the client hands to the shell of the local system. The
   sessions use it to show a local file.
 - The sessions use passive mode, the way #cmd("tnftp") talks to FTPD by default.
@@ -92,12 +91,9 @@ followed by a period (@ug-data-names).
       text is the value of #cmd("BANNER"). The default is
       #cmd("MVS 3.8j FTPD Server").],
     [#cmd("user IBMUSER")], [#cmd("USER")], [#cmd("331 Send password please.")],
-    [the password], [#cmd("PASS")], [#cmd("230 IBMUSER is logged on.  Working
-      directory is \"IBMUSER.\".")],
-    [#cmd("pwd")], [#cmd("PWD")], [#cmd("257 \"'IBMUSER.'\" is working
-      directory.") The client prints #cmd("Remote directory: 'IBMUSER.'").],
-    [#cmd("quit")], [#cmd("QUIT")], [#cmd("221 Quit command received.
-      Goodbye.") Then FTPD closes the connection.],
+    [the password], [#cmd("PASS")], [#cmd("230 IBMUSER is logged on.  Working directory is \"IBMUSER.\".")],
+    [#cmd("pwd")], [#cmd("PWD")], [#cmd("257 \"'IBMUSER.'\" is working directory.") The client prints #cmd("Remote directory: 'IBMUSER.'").],
+    [#cmd("quit")], [#cmd("QUIT")], [#cmd("221 Quit command received. Goodbye.") Then FTPD closes the connection.],
   )
 ]
 
@@ -121,8 +117,7 @@ Here the user ID #cmd("MVSCE02") has a good password and no access:
 #screen(raw(read("../ex/ug-first/login-noauth.txt"), block: true))
 
 The connection stays open, but the session is not logged in. #cmd("tnftp")
-knows this and refuses #cmd("pwd") itself, with its own line #cmd("Unable to
-determine remote directory"). FTPD answers #cmd("530 Not logged in.") to a
+knows this and refuses #cmd("pwd") itself, with its own line #cmd("Unable to determine remote directory"). FTPD answers #cmd("530 Not logged in.") to a
 command that a client sends anyway, except for the few commands that work
 before a login (see "Before and After the Login" in the _FTPD Reference_). If a
 login is refused although the password is right, ask the administrator

@@ -176,7 +176,7 @@ of the full names, and still work.
       created. A member #cmd("STOR") into a full directory answers
       #cmd("552") (@ref-reply-552).],
     [#cmd("RETPD=n")], [The retention period of a new data set in days, 0 to
-      9999. The value must be a whole decimal number. 0 is no retention. It
+      9999\. The value must be a whole decimal number. 0 is no retention. It
       applies as @ref-site-retpd says. A value that is not a number from 0 to
       9999: the setting stays and the text is
       #cmd("RETPD must be 0-9999; keeping the current value"). A number above
@@ -209,8 +209,7 @@ of the full names, and still work.
       and with no value, the owner is the user of the session. #cmd("*") means
       all owners. Another user ID and #cmd("*") need the right to read those
       jobs. Without it the reply is the notice
-      #cmd("200-User X is not authorized to filter on JESOWNER, JESOWNER remains
-      X") and the owner stays as it was (@ref-site-jesowner).],
+      #cmd("200-User X is not authorized to filter on JESOWNER, JESOWNER remains X") and the owner stays as it was (@ref-site-jesowner).],
     [#cmd("JESSTATUS=s")], [The status filter of the JES view: #cmd("ALL"),
       #cmd("INPUT"), #cmd("ACTIVE") or #cmd("OUTPUT"), in any case, stored in
       upper case. No value: #cmd("ALL"), which is also the value at the start.
@@ -396,7 +395,7 @@ exactly the number fits.
 
 - *Switch off* (the start of every session): the transfer fails at the first
   line that is too long. The reply is
-  #cmd("451 File transfer failed. File contains records that are longer than the LRECL (n data bytes). Use SITE TRUNCATE to cut them; the data set is incomplete."),
+  #cmd("451 File transfer failed.") #cmd("File contains records that are longer") #cmd("than the LRECL (n data bytes).") #cmd("Use SITE TRUNCATE to cut them;") #cmd("the data set is incomplete."),
   where n is the number of the table. A data set that this command created
   is removed. A data set that existed is left as the failed transfer left it.
 - *Switch on:* FTPD keeps the first n bytes of the line, drops the rest,
