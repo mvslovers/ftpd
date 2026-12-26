@@ -345,7 +345,7 @@ status #cmd("REC APP ACC") or only a #cmd("DELBY") of its successor. This is
 what the statements #cmd("LIST CDS SYSMOD(TFTP132)") and
 #cmd("LIST CDS SYSMOD(TFTPDEL)") print after step 2, before step 3 has run.
 The screen was taken with release 1.3.2 and the dummy function of that release,
-which ended with #cmd("TFTP132"); it was not taken again with 1.3.3 or 1.3.4.
+which ended with #cmd("TFTP132")\; it was not taken again with 1.3.3 or 1.3.4.
 The stanzas have the same form, and with the job of this chapter the
 #cmd("DELETE") line of #cmd("TFTPDEL") ends with #cmd("TFTP134") (the stanzas
 of the #cmd("DELBY = TFTP134") marks of an installed 1.3.4 were seen in the

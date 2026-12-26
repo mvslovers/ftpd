@@ -880,7 +880,7 @@ that the module was built from. #cmd("FTPD005I") gives the version of LIBC/370
 says which of the two authorization routes the start took (@ug-install-auth),
 and #cmd("FTPD004I") names the identity of the started task
 (@ug-install-rakfsetup). A build made from a modified working tree marks its
-hash with #cmd("-DIRTY") and adds #cmd("FTPD006W"); a released build never
+hash with #cmd("-DIRTY") and adds #cmd("FTPD006W")\; a released build never
 does. The complete order of the messages of a start is in @ug-ops-msgs.
 
 Then log in from a client with #cmd("ftp -P 2121 your-mvs-host")
@@ -1103,7 +1103,7 @@ the function out (measured: RC 0, #cmd("HMA2240") deleted the load module from
 
 If the configuration member of 1.2.0 still has a line for
 #cmd("JESINTERFACELEVEL"), #cmd("AUTHUSER") or a volume, the start also prints
-#cmd("FTPD062W"); the lines have no effect and can go.
+#cmd("FTPD062W")\; the lines have no effect and can go.
 
 === From 1.0.x <ug-install-from10>
 

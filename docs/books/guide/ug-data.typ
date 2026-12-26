@@ -44,7 +44,7 @@ are, so on a client whose command line treats the quote as its own, escape it
 or enter the name another way.
 
 A name that is too long, or that has a character a data set name cannot hold,
-is refused with a #cmd("501"); @ug-errors-names shows the replies. The
+is refused with a #cmd("501")\; @ug-errors-names shows the replies. The
 characters #cmd("*"), #cmd("%") and #cmd("?") make a name a pattern, but #cmd("?")
 matches nothing in a listing, so use #cmd("%") for one character. Only
 listing accepts a pattern (@ug-data-list). Every other command answers

@@ -75,7 +75,7 @@ the user opens a new connection.
       Otherwise #cmd("500").],
     [#cmd("PROT level")], [With #cmd("SSLPROXY=YES"): #cmd("P") or #cmd("C")
       gives #cmd("200 Data channel protection level set to P") (or
-      #cmd("C")); another level gives #cmd("504 Protection level X not supported"); no level gives #cmd("501 PROT requires a protection level").
+      #cmd("C")); another level gives #cmd("504 Protection level X not supported")\; no level gives #cmd("501 PROT requires a protection level").
       Otherwise #cmd("500"). FTPD sends nothing encrypted.],
     [#cmd("OPTS ...")], [#cmd("202 UTF8 mode is always enabled.") for any
       argument.],
@@ -285,7 +285,7 @@ The rules for names are in the _FTPD User's Guide_, "Working with Data Sets".
       level, whatever the working directory is: the qualifiers in front of the
       first qualifier with a wildcard, or the parent level of a name without
       a wildcard. A name whose first qualifier is a wildcard is read at the
-      working directory. Reply: #cmd("226 List completed successfully.");
+      working directory. Reply: #cmd("226 List completed successfully.")\;
       #cmd("550 No data sets found."), without #cmd("150") and without a data
       connection, when no data set is shown: no name fits the filter, a name
       without a wildcard is not a data set and has none below it, or nothing is
@@ -311,7 +311,7 @@ The rules for names are in the _FTPD User's Guide_, "Working with Data Sets".
       data set after #cmd("CWD"), and #cmd("NLST") sends the member names
       only. The user needs READ access to the data set, as for that list
       (_FTPD User's Guide_, "Controlling Access to Data Sets"). Reply:
-      #cmd("226 List completed successfully."); #cmd("550 No data sets found.")
+      #cmd("226 List completed successfully.")\; #cmd("550 No data sets found.")
       when the data set does not exist, is not a partitioned data set, or has no
       member that fits the pattern; #cmd("501") when the name part has a
       wildcard, a character that a data set name cannot have, or more than 44
@@ -404,10 +404,10 @@ Guide_, "Working with Data Sets", for the rules.]
     [#cmd("DELE")], [MVS: deletes a data set or a member (#cmd("250 NAME deleted.")). UFS:
       #cmd("250 File deleted"). JES: cancels the job and removes its output
       (@ref-cmd-jes).],
-    [#cmd("MKD")], [MVS: creates a partitioned data set (#cmd("257 'NAME' created."); #cmd("501") for a name with a member, @ref-cmd-member); #cmd("SITE DIRECTORY")
+    [#cmd("MKD")], [MVS: creates a partitioned data set (#cmd("257 'NAME' created.")\; #cmd("501") for a name with a member, @ref-cmd-member); #cmd("SITE DIRECTORY")
       sets the directory blocks, #cmd("DEFDIRECTORY") by default (10), and
       #cmd("SITE RETPD") the retention period (@ref-site-retpd). UFS: #cmd("257 \"PATH\" directory created").],
-    [#cmd("RMD")], [MVS: deletes a data set, never a member (#cmd("501") for a name with a member, @ref-cmd-member). UFS: #cmd("250 Directory removed"); a directory that is not empty gets #cmd("550").],
+    [#cmd("RMD")], [MVS: deletes a data set, never a member (#cmd("501") for a name with a member, @ref-cmd-member). UFS: #cmd("250 Directory removed")\; a directory that is not empty gets #cmd("550").],
     [#cmd("RNFR")], [MVS: #cmd("350 RNFR accepted. Please supply new name for RNTO."). UFS: #cmd("350 File exists, ready for destination").],
     [#cmd("RNTO")], [MVS: renames a data set or a member (#cmd("250 OLD renamed to NEW")). The command must
       follow #cmd("RNFR") at once. UFS: #cmd("502 Rename not supported for UFS").],
@@ -516,7 +516,7 @@ as before:
       if there is none, if the job is not in the status of
       #cmd("SITE JESSTATUS"), if the session may not see it, or if the ID has a
       #cmd("*") or a pattern. For an ID of the right form it is the reply of
-      #cmd("RETR") and #cmd("DELE"); they refuse a pattern with #cmd("501").],
+      #cmd("RETR") and #cmd("DELE")\; they refuse a pattern with #cmd("501").],
     [#cmd("RETR JOBnnnnn")], [All output files of the job, each followed by
       the line #cmd(" !! END OF JES SPOOL FILE !!"). FTPD makes the argument
       upper case and checks its form before it asks JES2: #cmd("JOB"),
