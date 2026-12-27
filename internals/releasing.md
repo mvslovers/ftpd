@@ -145,13 +145,14 @@ without profiles, every job on the spool would be open to every user, and if
 it returned 8, every foreign job would be shut; neither is a thing for the
 table in `ftpd_jwn_level` to cover up.
 
-Run it on a throwaway container (RAKF 2.0.0, see the header of Test 18 for the
-variables) with `FTPD_GATE=1`, `FTPD_IMAGE` (image and digest) and, without a
-console, `FTPD_LIBC370`. The output names the libc370 version, the RAKF level
-(detected, not assumed) and the image with its digest, so the run belongs to a
-version. In gate mode a RAKF level other than 2.0.0, an unknown image or
-libc370 version, and every FINDING make the run fail; cases that were SKIPPED
-go into the release notes.
+Run it on a throwaway container whose RAKF level is one of `JW_LEVELS` in
+`test/test_ftpd.sh` (see the header of Test 18 for the variables) with
+`FTPD_GATE=1`, `FTPD_IMAGE` (image and digest) and, without a console,
+`FTPD_LIBC370`. The output names the libc370 version, the RAKF level (detected,
+not assumed) and the image with its digest, so the run belongs to a version. In
+gate mode a RAKF level outside `JW_LEVELS`, an unknown image or libc370
+version, and every FINDING make the run fail; cases that were SKIPPED go into
+the release notes.
 
 ## The books
 

@@ -2464,6 +2464,7 @@ JW_ME=$(echo "$USER" | tr '[:lower:]' '[:upper:]')
 JW_CUR=""           # fixture in effect
 JW_RELOAD=batch     # batch (RAKFPROF procedure) or console (S RAKFPROF)
 JW_DIRTY=0          # PROFILES or USERS differ from the original
+JW_KEEP=0           # the restore failed: the saved copies must survive
 JW_USERS_MADE=0
 JW_SKIPPED=""
 JW_FINDINGS=""
@@ -2810,14 +2811,15 @@ jw_restore() {
        && cmp -s "$JW_USERS_BIN" "$TMPDIR/jw_users.now"; then
         pass "the fixtures are removed: PROFILES and USERS are byte for byte as they were"
     else
-        fail "the fixtures could not be removed: restore SYS1.SECURE.CNTL(PROFILES) and (USERS) by hand, in binary"
+        JW_KEEP=1
+        fail "the fixtures could not be removed: restore SYS1.SECURE.CNTL by hand, in binary: (PROFILES) from $JW_PROF_BIN, (USERS) from $JW_USERS_BIN"
         # cmp names the first differing byte; the records are not printed.
         cmp "$JW_PROF_BIN" "$TMPDIR/jw_profiles.now" 2>&1 | sed 's/^/    /'
         cmp "$JW_USERS_BIN" "$TMPDIR/jw_users.now" 2>&1 | sed 's/^/    /'
     fi
     JW_CUR=""
 }
-cleanup() { jw_restore; rm -rf "$TMPDIR"; }
+cleanup() { jw_restore; [ "$JW_KEEP" = 1 ] || rm -rf "$TMPDIR"; }
 
 jw_users() { echo $JW_TABLE | tr ' ' '\n' | cut -d: -f1; }
 
