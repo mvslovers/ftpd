@@ -714,7 +714,7 @@ Keep a copy of `PROFILES` before the first change.
 
 Each example is a sequence of commands; the lines below it show what `PROFILES`
 contains afterwards. Test 18 of FTPD runs each of these sequences on RAKF 2.0.0
-and compares the lines.
+and 2.1.0 and compares the lines.
 
 **A. Auditors read all jobs except the started tasks; everyone else only their
 own.**
