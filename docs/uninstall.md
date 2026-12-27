@@ -679,11 +679,8 @@ failed for another reason. Read every message, and take the `LIST` as the only
 proof. This is the output of step `UCLCDS` on a system with a new installation
 of release 1.3.2, with the job of that release, which named `TFTP132` where the
 job above names `TFTP140` and had no line for `TFTP133`, `TFTP134` or `TFTP140`.
-The fallback was not run with 1.3.3 or 1.3.4. It was run with the job above on an
-MVS/CE test container with 1.4.0 accepted: both `UCLIN` steps ended with return
-code 08 (`HMA2532` for `TFTP100`, `TFTP110` and `TFTP120`, which the system never
-had), and all twenty `LIST` statements answered "not found". `TFTP131` is in the zone as the mark that the install
-left; `TFTP130`, `TFTP120`, `TFTP110` and `TFTP100` were never in it:
+`TFTP131` is in the zone as the mark that the install left; `TFTP130`,
+`TFTP120`, `TFTP110` and `TFTP100` were never in it:
 
 ```
  UCLIN CDS .
@@ -715,6 +712,11 @@ HMA2050    HMASMP PROCESSING COMPLETED - HIGHEST RETURN CODE IS 08
 ```
 
 Step `UCLACDS` gives the same, without the `LMOD` statement.
+
+The fallback was not run with 1.3.3 or 1.3.4. It was run with the job above on an
+MVS/CE test container with 1.4.0 accepted: both `UCLIN` steps ended with return
+code 08 (`HMA2532` for `TFTP100`, `TFTP110` and `TFTP120`, which the system never
+had), and all twenty `LIST` statements answered "not found".
 
 **The two zones have a step each for a reason.** After a step has ended with
 return code 08, SMP does not execute the next `UCLIN` of the same step: it

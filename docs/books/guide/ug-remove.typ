@@ -630,17 +630,19 @@ message, and take the #cmd("LIST") as the only proof. This is the output of the
 step #cmd("UCLCDS") on a system with a new installation of release 1.3.2,
 with the job of that release, which named #cmd("TFTP132") where the job above
 names #cmd("TFTP140") and had no line for #cmd("TFTP133"), #cmd("TFTP134") or
-#cmd("TFTP140"). The fallback was not run with 1.3.3 or 1.3.4. It was run with
-the job above on an MVS/CE test container with 1.4.0 accepted: both #cmd("UCLIN")
-steps ended with return code 08 (#cmd("HMA2532") for #cmd("TFTP100"),
-#cmd("TFTP110") and #cmd("TFTP120"), which the system never had), and all twenty
-#cmd("LIST") statements answered "not found". #cmd("TFTP131") is in the
-zone as the mark that the install left; #cmd("TFTP130"), #cmd("TFTP120"), #cmd("TFTP110") and
-#cmd("TFTP100") were never in it:
+#cmd("TFTP140"). #cmd("TFTP131") is in the zone as the mark that the install
+left; #cmd("TFTP130"), #cmd("TFTP120"), #cmd("TFTP110") and #cmd("TFTP100")
+were never in it:
 
 #screen(raw(read("../ex/ug-remove/uclcds.txt")))
 
 The step #cmd("UCLACDS") gives the same, without the #cmd("LMOD") statement.
+
+The fallback was not run with 1.3.3 or 1.3.4. It was run with the job above on
+an MVS/CE test container with 1.4.0 accepted: both #cmd("UCLIN") steps ended
+with return code 08 (#cmd("HMA2532") for #cmd("TFTP100"), #cmd("TFTP110") and
+#cmd("TFTP120"), which the system never had), and all twenty #cmd("LIST")
+statements answered "not found".
 
 *The two zones have a step each for a reason.* After a step has ended with
 return code 08, SMP does not execute the next #cmd("UCLIN") of the same

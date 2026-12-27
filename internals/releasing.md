@@ -114,7 +114,7 @@ element ownership on `MOD(name)`, not on the target library. See the root
 ## The DD name of the target library
 
 From 1.4.0, SMP installs `FTPD.LINKLIB` through the DD name `FTPLINK`
-(`target_dd` in `[distribution.library.load]`, ftpd#484). Up to 1.3.4 it was
+(`target_dd` in `[smp]`, ftpd#484). Up to 1.3.4 it was
 `LINKLIB`, the name the SMP procedures give to `SYS1.LINKLIB`.
 
 SMP records the DD name with each module and uses it to delete the module when a
