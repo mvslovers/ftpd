@@ -32,9 +32,9 @@
 #       SBSENDEOL refused, SITE JESSTATUS filters the JES listing
 #   17. SITE DCBDSN: RECFM, LRECL and BLKSIZE taken from a model data set
 #   18. JES spool authorization (#90): who sees, reads and deletes which
-#       job (22 cases, RACF class JESSPOOL; needs RAKF 2.0.0, skipped where
-#       that is not installed, and a RAKF administrator as test user, see
-#       the comment of Test 18)
+#       job (22 cases, RACF class JESSPOOL; needs RAKF 2.0.0 or 2.1.0,
+#       skipped on any other level, and a RAKF administrator as test user,
+#       see the comment of Test 18)
 #   19. LIST and NLST of 'DSN(pattern)' (#302)
 #   20. LIST and NLST of an absolute name or pattern, outside the working
 #       directory: 'SYS1.PROCLIB', 'SYS1.**' (#331)
@@ -2415,12 +2415,17 @@ delete '$DCB_NEW'" /dev/null
 # deletes, no profile or no READ hides the job behind the same 550 that a
 # missing job gets.
 #
-# Needs RAKF 2.0.0 (a gate fails on anything else, a development run reports
-# the test as SKIPPED and leaves the system alone, for example on TK5) and a
-# test user that is a RAKF administrator (group RAKFADM, SPECIAL), such as
-# the IBMUSER of an mvsce container: the test creates its own users and
-# JESSPOOL profiles and puts SYS1.SECURE.CNTL(PROFILES) and (USERS) back the
-# way it found them.  Use a throwaway container, never a real system.
+# Needs one of the RAKF levels in JW_LEVELS, 2.0.0 or 2.1.0 (a gate fails on
+# anything else, a development run reports the test as SKIPPED and leaves the
+# system alone, for example on TK5) and a test user that is a RAKF
+# administrator (group RAKFADM, SPECIAL), such as the IBMUSER of an mvsce
+# container: the test creates its own users and JESSPOOL profiles.  JESSPOOL
+# lines the system already has are left out while the test runs.  Afterwards
+# SYS1.SECURE.CNTL(PROFILES) is written back, the test users are deleted and
+# both members are compared byte for byte with what they were.  USERS is
+# never written back: from 2.1.0 on it carries the password hash as binary
+# data, which a text transfer does not keep.  Use a throwaway container,
+# never a real system.
 #
 # Fixtures are written as files (the lines of the examples A, B, D, E and F
 # of the plan, section 3.3) and loaded with the batch procedures RAKFUSER and
@@ -2430,8 +2435,9 @@ delete '$DCB_NEW'" /dev/null
 # about the examples, not a failure of the server; it makes a gate run fail.
 #
 # Environment (all optional):
-#   FTPD_GATE=1       release gate: RAKF other than 2.0.0, an unknown image or
-#                     libc370 version and every FINDING make the run fail
+#   FTPD_GATE=1       release gate: a RAKF level not in JW_LEVELS, an unknown
+#                     image or libc370 version and every FINDING make the run
+#                     fail
 #   FTPD_IMAGE        image with digest of the container, for the report
 #   FTPD_LIBC370      libc370 version, when FTPD_CONSOLE cannot tell
 #   FTPD_RDR          host:port of the card reader, for the job without owner
@@ -2451,6 +2457,8 @@ JW_PROF="SYS1.SECURE.CNTL(PROFILES)"
 JW_USRS="SYS1.SECURE.CNTL(USERS)"
 JW_PROF_ORIG="$TMPDIR/jw_profiles.orig"
 JW_USERS_ORIG="$TMPDIR/jw_users.orig"
+JW_PROF_BIN="$TMPDIR/jw_profiles.bin"    # byte for byte, for the comparison
+JW_USERS_BIN="$TMPDIR/jw_users.bin"
 JW_PROF_BASE="$TMPDIR/jw_profiles.base"
 JW_ME=$(echo "$USER" | tr '[:lower:]' '[:upper:]')
 JW_CUR=""           # fixture in effect
@@ -2606,6 +2614,7 @@ if [ -n "$FTPD_CONSOLE" ]; then
     JW_LIBC=$(echo "$JW_VER" | sed -n 's/.*FTPD016I LIBC370 \([^ ]* ([^)]*)\).*/\1/p' | head -1)
 fi
 [ -n "$JW_LIBC" ] || JW_LIBC="${FTPD_LIBC370:-}"
+JW_LEVELS="V2R0M0 V2R1M0"      # the RAKF levels Test 18 has been run on
 info "RAKF:    ${JW_RAKF}"
 info "FTPD:    ${JW_FTPDV:-not known (no FTPD_CONSOLE)}"
 info "libc370: ${JW_LIBC:-not known (no FTPD_CONSOLE, no FTPD_LIBC370)}"
@@ -2613,16 +2622,18 @@ info "image:   ${FTPD_IMAGE:-not given (FTPD_IMAGE)}"
 info "mode:    $([ "$JW_GATE" = 1 ] && echo gate || echo development)"
 
 JW_READY=1
-if [ "$JW_RAKF" = "V2R0M0" ]; then
-    pass "RAKF level is V2R0M0 (ICHSEC00 banner)"
-elif [ "$JW_GATE" = 1 ]; then
-    fail "RAKF level is $JW_RAKF, the gate needs V2R0M0"
-    JW_READY=0
-else
-    info "RAKF level $JW_RAKF is not V2R0M0: development run, not a gate"
-    jw_skip "Test 18 needs RAKF 2.0.0 (found: $JW_RAKF): none of its cases ran"
-    JW_READY=0
-fi
+case " $JW_LEVELS " in
+*" $JW_RAKF "*)
+    pass "RAKF level is $JW_RAKF (ICHSEC00 banner)" ;;
+*)
+    if [ "$JW_GATE" = 1 ]; then
+        fail "RAKF level is $JW_RAKF, the gate needs one of: $JW_LEVELS"
+    else
+        info "RAKF level $JW_RAKF is none of $JW_LEVELS: development run, not a gate"
+        jw_skip "Test 18 needs RAKF 2.0.0 or 2.1.0 (found: $JW_RAKF): none of its cases ran"
+    fi
+    JW_READY=0 ;;
+esac
 if [ "$JW_GATE" = 1 ]; then
     [ -n "$JW_LIBC" ]      || fail "gate: the libc370 version is not known"
     [ -n "$FTPD_IMAGE" ]   || fail "gate: FTPD_IMAGE (image and digest) is not given"
@@ -2681,11 +2692,23 @@ get '$1' $2" "$TMPDIR/jw_get.log"
     [ -s "$2" ]
 }
 
-# The base: the saved PROFILES plus the FTPAUTH line the test users need.
+jw_get_bin() {   # dataset(member) local-file
+    rm -f "$2"
+    ftp_run "type image
+get '$1' $2" "$TMPDIR/jw_get.log"
+    [ -s "$2" ]
+}
+
+# The base: the saved PROFILES without the JESSPOOL lines of the system (the
+# fixtures bring their own, and fixture 0 is an empty class), plus the FTPAUTH
+# line the test users need where the system does not have it.
 jw_make_base() {
-    awk '
+    local add=1
+    grep -q '^FACILITYFTPAUTH  *USER  *READ' "$JW_PROF_ORIG" && add=0
+    awk -v add="$add" '
+        substr($0, 1, 8) == "JESSPOOL" { next }
         { print }
-        substr($0, 9, 7) == "FTPAUTH" && substr($0, 53, 5) == "ADMIN" &&
+        add && substr($0, 9, 7) == "FTPAUTH" && substr($0, 53, 5) == "ADMIN" &&
         substr($0, 61, 4) == "READ" {
             printf "%-8s%-44s%-8s%s\n", "FACILITY", "FTPAUTH", "USER", "READ"
         }' "$JW_PROF_ORIG" > "$JW_PROF_BASE"
@@ -2781,15 +2804,16 @@ jw_restore() {
     else
         jw_proc RAKFPROF || ok=0
     fi
-    jw_get "$JW_PROF" "$TMPDIR/jw_profiles.now" || ok=0
-    jw_get "$JW_USRS" "$TMPDIR/jw_users.now" || ok=0
-    if [ $ok = 1 ] && cmp -s "$JW_PROF_ORIG" "$TMPDIR/jw_profiles.now" \
-       && cmp -s "$JW_USERS_ORIG" "$TMPDIR/jw_users.now"; then
-        pass "the fixtures are removed: PROFILES and USERS are as they were"
+    jw_get_bin "$JW_PROF" "$TMPDIR/jw_profiles.now" || ok=0
+    jw_get_bin "$JW_USRS" "$TMPDIR/jw_users.now" || ok=0
+    if [ $ok = 1 ] && cmp -s "$JW_PROF_BIN" "$TMPDIR/jw_profiles.now" \
+       && cmp -s "$JW_USERS_BIN" "$TMPDIR/jw_users.now"; then
+        pass "the fixtures are removed: PROFILES and USERS are byte for byte as they were"
     else
-        fail "the fixtures could not be removed: restore SYS1.SECURE.CNTL(PROFILES) and (USERS) by hand"
-        diff "$JW_PROF_ORIG" "$TMPDIR/jw_profiles.now" | head -5 | sed 's/^/    /'
-        diff "$JW_USERS_ORIG" "$TMPDIR/jw_users.now" | head -5 | sed 's/^/    /'
+        fail "the fixtures could not be removed: restore SYS1.SECURE.CNTL(PROFILES) and (USERS) by hand, in binary"
+        # cmp names the first differing byte; the records are not printed.
+        cmp "$JW_PROF_BIN" "$TMPDIR/jw_profiles.now" 2>&1 | sed 's/^/    /'
+        cmp "$JW_USERS_BIN" "$TMPDIR/jw_users.now" 2>&1 | sed 's/^/    /'
     fi
     JW_CUR=""
 }
@@ -3019,15 +3043,15 @@ jw_mk() {   # key owner jobname [missing]
 # --------------------------------------------------------------------
 JW_SETUP=0
 if [ "$JW_READY" = 1 ]; then
-    if jw_get "$JW_PROF" "$JW_PROF_ORIG" && jw_get "$JW_USRS" "$JW_USERS_ORIG"; then
+    if jw_get "$JW_PROF" "$JW_PROF_ORIG" && jw_get "$JW_USRS" "$JW_USERS_ORIG" \
+       && jw_get_bin "$JW_PROF" "$JW_PROF_BIN" && jw_get_bin "$JW_USRS" "$JW_USERS_BIN"; then
         JW_SETUP=1
     else
         fail "setup: PROFILES and USERS of the RAKF administrator cannot be read ($JW_PROF)"
     fi
 fi
 if [ "$JW_SETUP" = 1 ] && grep -q '^JESSPOOL' "$JW_PROF_ORIG"; then
-    fail "setup: PROFILES already has JESSPOOL lines; the test needs a clean container"
-    JW_SETUP=0
+    info "PROFILES has $(grep -c '^JESSPOOL' "$JW_PROF_ORIG") JESSPOOL line(s) of its own: left out until the test is over"
 fi
 if [ "$JW_SETUP" = 1 ]; then
     for u in $(jw_users); do
