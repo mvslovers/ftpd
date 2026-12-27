@@ -522,8 +522,10 @@ MOD    FTPD      NOT SEL
 ```)
 
 Nothing is copied, and every other line still says success. An installation like
-that ends with RC 00 in every step and an empty library. The line for
-#cmd("LIBRARY=LINKLIB") is in the #cmd("APPLY") step of #cmd("FTPDINS")\; the one
+that ends with RC 00 in every step and an empty library. The line for the target
+library is in the #cmd("APPLY") step of #cmd("FTPDINS"). It says
+#cmd("LIBRARY=LINKLIB") up to 1.3.4 and #cmd("LIBRARY=FTPLINK") from 1.4.0
+(@ug-install-ftplink). The one
 for #cmd("LIBRARY=AFTPDLOD") is in the #cmd("ACCEPT") step of #cmd("FTPDACC").
 (The #cmd("NOT SEL") case was run with the package of 1.3.2, whose install job
 also accepted (@ug-remove)\; not with this package.) So list the members, and take
@@ -1105,6 +1107,51 @@ If the configuration member of 1.2.0 still has a line for
 #cmd("JESINTERFACELEVEL"), #cmd("AUTHUSER") or a volume, the start also prints
 #cmd("FTPD062W")\; the lines have no effect and can go.
 
+=== From 1.4.0: The DD Name FTPLINK <ug-install-ftplink>
+
+#idx("FTPLINK")
+#idx("upgrade", "DD name FTPLINK")
+From 1.4.0, SMP installs #cmd("FTPD.LINKLIB") through the DD name
+#cmd("FTPLINK"). Up to 1.3.4 it used #cmd("LINKLIB"). The SMP procedures use that
+name for #cmd("SYS1.LINKLIB"), and SMP records the DD name with the module, so a
+later SMP run without the right statement acted on the system library. The data
+set keeps its name: #cmd("STEPLIB"), an APF entry and #cmd("FTPDPRM0") stay as
+they are.
+
+You have nothing to do for this in the upgrade from a 1.3.x release. The
+#cmd("APPLYCHK"), #cmd("APPLY") and #cmd("ACCEPT") steps of the shipped jobs
+carry two statements for the same library:
+
+#screen(```
+//HMASMP.LINKLIB  DD  DISP=SHR,DSN=FTPD.LINKLIB
+//HMASMP.FTPLINK  DD  DISP=SHR,DSN=FTPD.LINKLIB
+```)
+
+*Keep both, in this order.* SMP deletes the old module through #cmd("LINKLIB"),
+the name it recorded when 1.3.x installed it, and then copies the new one through
+#cmd("FTPLINK"). Without the #cmd("LINKLIB") statement the job ends with the same
+return codes and the same #cmd("HMA2240") line, but the delete goes to
+#cmd("SYS1.LINKLIB"): measured with a test member named #cmd("FTPD") there, which
+was gone after the job.
+
+The #cmd("APPLY") step of the upgrade from 1.3.4 prints both names:
+
+#screen(raw(read("../ex/ug-install/apply-upgrade-ftplink.txt")))
+
+The new module is in #cmd("FTPD.LINKLIB") afterwards, and
+#cmd("LIST CDS LMOD(FTPD) .") shows #cmd("SYSTEM LIBRARY = FTPLINK"). A
+#cmd("RESTORE") does not take this upgrade back: it ends with #cmd("HMA2452") and
+changes nothing.
+
+*Jobs of your own.* After this upgrade, an SMP job that deletes or restores the
+module needs an #cmd("//HMASMP.FTPLINK") statement. This includes a removal job
+that you saved from an older release: use the one of the removal chapter
+(@ug-remove) in the book that comes with the release on your system.
+
+This was measured on an MVS/CE and on a TK5 test container, from the published
+and accepted package of 1.3.4, with a package of 1.4.0 built from the source
+before its release.
+
 === From 1.0.x <ug-install-from10>
 
 #idx("upgrade", "from 1.0.x")
@@ -1198,6 +1245,11 @@ libraries are the way back until the banner says that the new release runs:
     [SMP reports success, but the module is not where you expected], [A ddname
       says nothing about the data set behind it. Check the JCL, then look at
       the library itself (@ug-install-verify).],
+    [#cmd("HMA2832 ** FTPLINK DDCARD MISSING") or
+      #cmd("HMA2833 ** FTPLINK DDCARD MISSING")], [An SMP job without an
+      #cmd("//HMASMP.FTPLINK") statement on a system that has, or had, FTPD
+      1.4.0 (@ug-install-ftplink). After #cmd("HMA2833") in the #cmd("APPLY") of
+      a removal job, read @ug-remove-noftplink before you run anything else.],
     [#cmd("S806") at the start], [#cmd("STEPLIB") in the procedure does not
       name the library that the #cmd("APPLY") wrote to.],
     [The start is rejected, procedure not found], [The procedure is not copied

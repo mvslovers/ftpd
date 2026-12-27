@@ -18,9 +18,9 @@ uses `UCLIN` alone stays as the [fallback](#the-fallback-uclin-alone).
 > [the fallback](#the-fallback-uclin-alone)). Use this document instead.
 
 > **Did you install a development build of `main`?** A build of 1.4.0-dev carries
-> `TFTP140`, which none of the jobs below names. A build of 1.3.4-dev carries
-> `TFTP134` and a build of 1.3.3-dev carries `TFTP133`, which they do name, but
-> the release should not be installed over either one unseen. Go to
+> `TFTP140`, a build of 1.3.4-dev `TFTP134` and a build of 1.3.3-dev `TFTP133`.
+> The jobs below name all three, but a release should not be installed over a
+> development build unseen. Go to
 > [the section on development builds](#you-installed-a-development-build-of-main)
 > first.
 
@@ -39,6 +39,7 @@ uses `UCLIN` alone stays as the [fallback](#the-fallback-uclin-alone).
 | Target library | `FTPD.LINKLIB` |
 | Distribution library | `FTPD.AFTPDLOD` |
 | Sample library | `FTPD.SAMPLIB` |
+| DD name SMP uses for the target library | `LINKLIB` up to 1.3.4, `FTPLINK` from 1.4.0 |
 
 The data set names carry no version, so there is only one FTPD installation on
 a system, whichever release put it there. Before 1.1.0 the names carried the
@@ -75,9 +76,10 @@ install deletes `TFTP133`, `TFTP132`, `TFTP131` and `TFTP130` at once, and
 `TFTP133` then reads `DELBY = TFTP134`.) Deleting the id of the current release
 and of its predecessor clears only the newest of them. Both ways below
 therefore name **every id FTPD has ever used** (`TFTP100`, `TFTP110`, `TFTP120`,
-`TFTP130`, `TFTP131`, `TFTP132`, `TFTP133` and `TFTP134`), and you need not
-know which releases the system has seen. The jobs are written for releases up
-to 1.3.4. If a later release adds an id, it is added to every list here.
+`TFTP130`, `TFTP131`, `TFTP132`, `TFTP133`, `TFTP134` and `TFTP140`, the id of
+1.4.0), and you need not know which releases the system has seen. The jobs are
+written for releases up to 1.4.0. If a later release adds an id, it is added to
+every list here.
 
 ---
 
@@ -92,8 +94,8 @@ to 1.3.4. If a later release adds an id, it is added to every list here.
 SMP deletes a function when a later function names it in a `DELETE` operand,
 and it removes the load module of the deleted function from the libraries on
 the way. The job below receives, applies and accepts such a function.
-`TFTPDEL` has no elements. It deletes all FTPD ids up to 1.3.4 in one `DELETE`
-statement.
+`TFTPDEL` has no elements. It deletes all FTPD ids up to 1.4.0 (`TFTP140`) in one
+`DELETE` statement.
 
 **`TFTPDEL` is not a release FMID.** No release of FTPD ships it, the job
 brings it in by itself, and step 3 frees it again in the same flow. Do not use
@@ -101,20 +103,29 @@ it for anything else, and do not keep it on the system.
 
 Two things in the job matter:
 
-- The `APPLY` and the `ACCEPT` step each carry a `HMASMP.LINKLIB` and a
-  `HMASMP.AFTPDLOD` statement. SMP deletes the module from the libraries that
-  these DD names point to. Without `HMASMP.AFTPDLOD`, the `ACCEPT` ends with
-  return code 12 and the message `HMA2833 ** AFTPDLOD DDCARD MISSING`. Without
-  `HMASMP.LINKLIB`, the `APPLY` still ends with return code 04 and prints the
-  same `HMA2240` line, but it deletes from the library that the procedure names
-  itself (`SYS1.LINKLIB` on the system measured), and `FTPD.LINKLIB` keeps its
-  member. The member list of the last step is the only proof. The statements
-  come after the `EXEC` statement and before `SMPCNTL`, as in the install job.
+- The `APPLY` and the `ACCEPT` step each carry three statements:
+  `HMASMP.LINKLIB`, `HMASMP.FTPLINK` and `HMASMP.AFTPDLOD`. SMP deletes the
+  module from the library that a DD name points to, and it uses the name it
+  recorded when the module was installed: `LINKLIB` for 1.3.4 and earlier,
+  `FTPLINK` for 1.4.0. The job carries both, so you need not know which release
+  installed the module. Keep all three statements, with `LINKLIB` first:
+  - Without `HMASMP.AFTPDLOD`, the `ACCEPT` ends with return code 12 and the
+    message `HMA2833 ** AFTPDLOD DDCARD MISSING`.
+  - Without `HMASMP.LINKLIB`, on a module of 1.3.x, the `APPLY` still ends with
+    return code 04 and prints the same `HMA2240` line, but it deletes from the
+    library that the procedure names itself (`SYS1.LINKLIB` on the systems
+    measured), and `FTPD.LINKLIB` keeps its member.
+  - Without `HMASMP.FTPLINK`, on a module of 1.4.0, the `APPLY` ends with return
+    code 12, and that is not harmless: see
+    [if the statement was missing](#if-the-hmasmpftplink-statement-was-missing).
+
+  The member list of the last step is the only proof. The statements come after
+  the `EXEC` statement and before `SMPCNTL`, as in the install job.
 - The later steps run only on `COND=(4,LT,...)`. The `RECEIVE` ends with return
   code 04, because a function without elements raises `HMA3971`. With the usual
   `COND=(0,NE,...)` the job would stop right after the receive.
 
-**Continue the `++VER` card on a second line.** With the eight ids the card is 85
+**Continue the `++VER` card on a second line.** With the nine ids the card is 93
 characters long. With the seven ids of 1.3.3 it was 77 characters, and a card of
 that length was rejected on the test systems: the `RECEIVE` ended with return
 code 08 and printed `HMA2032 ** SYNTAX ERROR IN CONTROL STATEMENT AT COL 68`,
@@ -132,7 +143,7 @@ Submit this job:
 //SMPPTFIN DD  *
 ++FUNCTION(TFTPDEL) .
 ++VER(Z038) DELETE(TFTP100,TFTP110,TFTP120,TFTP130,TFTP131,TFTP132,
-            TFTP133,TFTP134) .
+            TFTP133,TFTP134,TFTP140) .
 /*
 //SMPCNTL  DD  *
  RESETRC .
@@ -140,12 +151,14 @@ Submit this job:
 /*
 //APPLY   EXEC SMPAPP,COND=(4,LT,RECV.HMASMP)
 //HMASMP.LINKLIB  DD  DISP=SHR,DSN=FTPD.LINKLIB
+//HMASMP.FTPLINK  DD  DISP=SHR,DSN=FTPD.LINKLIB
 //HMASMP.AFTPDLOD DD  DISP=SHR,DSN=FTPD.AFTPDLOD
 //SMPCNTL  DD  *
  APPLY S(TFTPDEL) DIS(WRITE) .
 /*
 //ACCEPT  EXEC SMPAPP,COND=(4,LT,APPLY.HMASMP)
 //HMASMP.LINKLIB  DD  DISP=SHR,DSN=FTPD.LINKLIB
+//HMASMP.FTPLINK  DD  DISP=SHR,DSN=FTPD.LINKLIB
 //HMASMP.AFTPDLOD DD  DISP=SHR,DSN=FTPD.AFTPDLOD
 //SMPCNTL  DD  *
  ACCEPT S(TFTPDEL) DIS(WRITE) .
@@ -159,36 +172,41 @@ Submit this job:
 //
 ```
 
-Read the three SMP steps one by one. The output below was measured with the
-published package of 1.3.4, on a TK5 test container that had gone from 1.2.0
-through 1.3.0 and 1.3.3 to 1.3.4 and had accepted it (see *What has been
-measured* below). The receive ends with return code 04:
+Read the three SMP steps one by one. The output below was measured on a TK5
+test container that had installed and accepted the published package of 1.3.4,
+had then been upgraded to a package of 1.4.0 built from the source before its
+release, and had accepted that (see *What has been measured* below). The receive
+ends with return code 04:
 
 ```
  RECEIVE SELECT(TFTPDEL) .
 ----------++FUNCTION(TFTPDEL) .
 ----------++VER(Z038) DELETE(TFTP100,TFTP110,TFTP120,TFTP130,TFTP131,TFTP132,
-----------            TFTP133,TFTP134) .
+----------            TFTP133,TFTP134,TFTP140) .
 HMA3971    SYSMOD TFTPDEL HAS NO ELEMENTS
 HMA3930    SYSMOD TFTPDEL SUCCESSFULLY RECEIVED
 HMA2050    RECEIVE PROCESSING COMPLETED - HIGHEST RETURN CODE IS 04
 ```
 
-The apply deletes the load module from the target library. When 1.3.4 is
+The apply deletes the load module from the target library. When the release is
 accepted it also ends with return code 04, because SMP does not find the release
 that you remove in the restore data set (`HMA2461`):
 
 ```
  APPLY S(TFTPDEL) DIS(WRITE) .
-HMA2240    SUCCESSFULLY DELETED LMOD FTPD ON LINKLIB LIBRARY
+HMA2240    SUCCESSFULLY DELETED LMOD FTPD ON FTPLINK LIBRARY
 HMA2270    APPLY PROCESSING SUCCESSFULLY COMPLETED FOR SYSMOD TFTPDEL
-HMA2461    SYSMOD TFTP134 NOT FOUND ON SMPSCDS LIBRARY
+HMA2461    SYSMOD TFTP140 NOT FOUND ON SMPSCDS LIBRARY
 HMA2050    APPLY PROCESSING COMPLETED - HIGHEST RETURN CODE IS 04
 ```
 
-**When 1.3.4 is only applied, not accepted**, the apply ends with return code 00
-and prints no `HMA2461`: the restore data set holds the entry. Everything else is
-the same. See [applied, not accepted](#applied-not-accepted).
+On a system that carries 1.3.4 the same step says `ON LINKLIB LIBRARY`, and
+`HMA2461` names `TFTP134`.
+
+**When the release is only applied, not accepted**, the apply ends with return
+code 00 and prints no `HMA2461`: the restore data set holds the entry. Everything
+else is the same. This was measured with 1.3.4, see
+[applied, not accepted](#applied-not-accepted).
 
 The accept deletes the copy from the distribution library and ends with return
 code 00:
@@ -210,14 +228,14 @@ FTPD.LINKLIB
 --RECFM-LRECL-BLKSIZE-DSORG
   U     **    15040   PO
 --VOLUMES--
-  TSO001
+  TK5RES
 --MEMBERS--
  LISTDS 'FTPD.AFTPDLOD' MEMBERS
 FTPD.AFTPDLOD
 --RECFM-LRECL-BLKSIZE-DSORG
   U     **    15040   PO
 --VOLUMES--
-  TSO001
+  TK5DLB
 --MEMBERS--
 ```
 
@@ -225,9 +243,26 @@ If a step ends higher than 04, the following `APPLY` or `ACCEPT` step does not
 run; the last step does, and shows what is still there. Read the output of the
 failed step; do not repeat the job before you know what it did.
 
-**What has been measured.** With the **published package of 1.3.4** (built by
-mbt 3.0.1), the jobs of steps 2 to 4, and the scratch jobs of step 5, were run on TK5
-test containers in three states of the system:
+**What has been measured.** The jobs of steps 2 and 3 as printed here were run on
+test containers started from the MVS/CE and from the TK5 image, with the
+published package of 1.3.4 and a package of 1.4.0 built from the source before
+its release:
+
+| State of the system | Run on |
+|---|---|
+| 1.3.4 installed and accepted | MVS/CE and TK5 |
+| 1.4.0 accepted, upgraded from an accepted 1.3.4 | MVS/CE and TK5 |
+| 1.4.0 accepted, first installation | TK5 |
+
+In all of them the `RECEIVE` ended RC 04, the `APPLY` RC 04 with `HMA2461`, the
+`ACCEPT` RC 00, both libraries were empty afterwards and the job ended CC 0004.
+Both `UCLIN` steps of step 3 ended RC 00, and all twenty `LIST` statements
+answered "not found". A test member named `FTPD` that had been put into
+`SYS1.LINKLIB` was still there and unchanged after every step.
+
+The job **as it was for 1.3.4**, without the `FTPLINK` statements and without
+`TFTP140`, and the scratch jobs of step 5, were run with the published package of
+1.3.4 on TK5 test containers in three states of the system:
 
 | State | How it was reached |
 |---|---|
@@ -253,16 +288,64 @@ received the install job of 1.3.3 on top of it, which copies nothing (see
 `APPLY` printed `HMA2461` twice, for `TFTP120` and for `TFTP133`.
 
 **Not measured:** a system with a new installation of 1.3.4 that was accepted
-without an upgrade before it; a system on MVS/CE (the removal ran on TK5 only); a
+without an upgrade before it; a system with 1.4.0 applied and not accepted; a
 system whose data sets carry the patch level in their names; a dummy function with
 a `++MAC` element instead of none; and a system where `PURGE=NO` is set. Whatever
 the system, the `LIST` in step 4 is the proof.
+
+### If the `HMASMP.FTPLINK` statement was missing
+
+A removal job without the two `HMASMP.FTPLINK` statements, run on a system with
+1.4.0, ends its `APPLY` with return code 12:
+
+```
+HMA2833 ** FTPLINK DDCARD MISSING
+HMA3020    APPLY PROCESSING TERMINATED FOR SYSMOD TFTP140 - REASON = DELETE PROCESSING FAILURE
+HMA3703 ** APPLY PROCESSING TERMINATED BECAUSE FUNCTION SYSMOD TFTP140 FAILED
+```
+
+Both libraries still hold the module, but the inventory has changed already. In
+the measured run, `LIST CDS MOD(FTPD)` found nothing afterwards and `TFTP140` had
+the status `ERR`. **Running the correct job afterwards is then not enough:** it
+removes the ids and empties `FTPD.AFTPDLOD`, but `FTPD.LINKLIB` keeps its member
+`FTPD`, and the entry `LMOD(FTPD)` stays in the CDS with
+`SYSTEM LIBRARY = FTPLINK`. A later install of 1.3.4 on that system ended with
+`HMA2832 ** FTPLINK DDCARD MISSING` at `APPLY CHECK`.
+
+The way out that was measured:
+
+1. Take the received dummy function out again, or the job of step 2 cannot
+   receive it a second time: `REJECT S(TFTPDEL) .` under `SMPAPP` (return code
+   00).
+2. Submit the job of step 2, with all its statements.
+3. Run step 3 and scratch the libraries as in step 5. That removes the member that
+   is left in `FTPD.LINKLIB`.
+4. Delete the entry that is left in the CDS:
+
+```
+//FTPDUCL  JOB (SYS),'FTPD UNINSTALL',
+//             CLASS=A,MSGCLASS=H,MSGLEVEL=(1,1),
+//             REGION=4096K
+//UCL     EXEC SMPAPP
+//SMPCNTL  DD  *
+ UCLIN CDS .
+  DEL LMOD(FTPD) .
+ ENDUCL .
+/*
+//
+```
+
+   It answers `HMA2550 UPDATE COMPLETE FOR FTPD`. After it, 1.3.4 installed with
+   every step RC 00.
+
+This was measured once, on an MVS/CE test container with a first installation of
+1.4.0, accepted.
 
 ## 3. Free the ids
 
 The dummy function has not made the ids free. It has left `TFTPDEL` itself in
 both zones, with the status `REC APP ACC`, and a mark `DELBY = TFTPDEL` on every
-id it deleted. This job removes the nine entries from the CDS (what is applied)
+id it deleted. This job removes the ten entries from the CDS (what is applied)
 and the ACDS (what is accepted). It changes the two SMP data bases and no
 library:
 
@@ -274,6 +357,7 @@ library:
 //SMPCNTL  DD  *
  UCLIN CDS .
   DEL SYSMOD(TFTPDEL) .
+  DEL SYSMOD(TFTP140) .
   DEL SYSMOD(TFTP134) .
   DEL SYSMOD(TFTP133) .
   DEL SYSMOD(TFTP132) .
@@ -288,6 +372,7 @@ library:
 //SMPCNTL  DD  *
  UCLIN ACDS .
   DEL SYSMOD(TFTPDEL) .
+  DEL SYSMOD(TFTP140) .
   DEL SYSMOD(TFTP134) .
   DEL SYSMOD(TFTP133) .
   DEL SYSMOD(TFTP132) .
@@ -303,6 +388,8 @@ library:
  RESETRC .
  LIST CDS  SYSMOD(TFTPDEL) .
  LIST ACDS SYSMOD(TFTPDEL) .
+ LIST CDS  SYSMOD(TFTP140) .
+ LIST ACDS SYSMOD(TFTP140) .
  LIST CDS  SYSMOD(TFTP134) .
  LIST ACDS SYSMOD(TFTP134) .
  LIST CDS  SYSMOD(TFTP133) .
@@ -326,13 +413,14 @@ library:
 Every `DEL` finds its entry, because the dummy function left a mark for every id
 it named, also for those that the system never had. Both `UCLIN` steps end with
 return code 00, and each `DEL` reports `HMA2550 UPDATE COMPLETE`. This is the
-output of step `UCLCDS` with nine entries, measured with the published package of
-1.3.4 (identical in the three states of step 2):
+output of step `UCLCDS` with ten entries, measured on the TK5 system of step 2:
 
 ```
  UCLIN CDS .
   DEL SYSMOD(TFTPDEL) .
 HMA2550    UPDATE COMPLETE FOR TFTPDEL
+  DEL SYSMOD(TFTP140) .
+HMA2550    UPDATE COMPLETE FOR TFTP140
   DEL SYSMOD(TFTP134) .
 HMA2550    UPDATE COMPLETE FOR TFTP134
   DEL SYSMOD(TFTP133) .
@@ -357,15 +445,15 @@ Step `UCLACDS` gives the same. Any other message is not expected.
 
 **This job depends on step 2.** For an id that is not in the zone, `DEL SYSMOD`
 ends the step with return code 08 (see the fallback). Only the marks of the
-dummy function make all nine ids exist, so run this job after step 2 and not
+dummy function make all ten ids exist, so run this job after step 2 and not
 instead of it.
 
 ## 4. Read the LIST — this is the actual result
 
 The last step of the job is the result. For every id, in both zones, it must
-answer that the entry was not found. These are the first two of the eighteen
-statements, as the step printed them with 1.3.4 (all eighteen answered the same in
-the three states of step 2):
+answer that the entry was not found. These are the first two of the twenty
+statements, as the step printed them (all twenty answered the same in every run
+of step 2):
 
 ```
  RESETRC .
@@ -387,15 +475,15 @@ zones count: an id gone from one and still in the other is not free.
 
 **Read the stanzas, not the return code of the step.** A mark that is still
 there answers with return code 00, so it does not raise the return code of the
-step above the 04 that you expect. The job has eighteen `LIST` statements, and all
-eighteen must show the id as not found. A stanza that names `TYPE = FUNCTION` is an
+step above the 04 that you expect. The job has twenty `LIST` statements, and all
+twenty must show the id as not found. A stanza that names `TYPE = FUNCTION` is an
 entry that is still there, whether it shows the status `REC APP ACC` or only a
 `DELBY` of its successor. This is what the statements
 `LIST CDS SYSMOD(TFTP132)` and `LIST CDS SYSMOD(TFTPDEL)` print after step 2,
 before step 3 has run. The output was taken with release 1.3.2 and the dummy
 function of that release, which ended with `TFTP132`; it was not taken again
 with 1.3.3 or 1.3.4. The stanzas have the same form, and with the job of this
-document the `DELETE` line of `TFTPDEL` ends with `TFTP134` (the stanzas of the
+document the `DELETE` line of `TFTPDEL` ends with `TFTP140` (the stanzas of the
 `DELBY = TFTP134` marks of an installed 1.3.4 were seen in the install runs):
 
 ```
@@ -484,6 +572,13 @@ accepted 1.3.3:
   left to reject. The install job of the same package ran again with every step RC
   00 afterwards. How to clear the four marks was not run; the fallback below is the
   way that does not need the function.
+- **With 1.4.0 the statement is `HMASMP.FTPLINK`** instead of `HMASMP.LINKLIB`.
+  On a first installation, `RESTORE S(TFTP140)` with `HMASMP.FTPLINK` and
+  `HMASMP.AFTPDLOD` statements ended RC 00 with `HMA2240 SUCCESSFULLY DELETED LMOD
+  FTPD ON FTPLINK LIBRARY`, and the install job ran again with every step RC 00.
+  After the upgrade from 1.3.4 it was refused like the one below, with `HMA2452`
+  and `TFTP140`, and changed nothing. Removing a 1.4.0 that is applied and not
+  accepted with the job of step 2 was not run.
 - **After an upgrade, a `RESTORE` is refused.** Measured with the new module in
   `FTPD.LINKLIB` and `TFTP133` accepted:
 
@@ -509,7 +604,7 @@ accepted 1.3.3:
 Use this way when the dummy function cannot be used. After step 1, submit this
 job instead of steps 2 and 3. It changes the two SMP data bases and no library.
 In the first line of each block, name the FMID that the system carries
-(`LIST CDS MOD(FTPD) .` shows it as `FMID`); the job names `TFTP134`:
+(`LIST CDS MOD(FTPD) .` shows it as `FMID`); the job names `TFTP140`:
 
 ```
 //FTPDUCL  JOB (SYS),'FTPD UNINSTALL',
@@ -518,9 +613,10 @@ In the first line of each block, name the FMID that the system carries
 //UCLCDS  EXEC SMPAPP
 //SMPCNTL  DD  *
  UCLIN CDS .
-  DEL SYSMOD(TFTP134) MOD(FTPD) .
+  DEL SYSMOD(TFTP140) MOD(FTPD) .
   DEL MOD(FTPD) .
   DEL LMOD(FTPD) .
+  DEL SYSMOD(TFTP140) .
   DEL SYSMOD(TFTP134) .
   DEL SYSMOD(TFTP133) .
   DEL SYSMOD(TFTP132) .
@@ -534,8 +630,9 @@ In the first line of each block, name the FMID that the system carries
 //UCLACDS EXEC SMPAPP
 //SMPCNTL  DD  *
  UCLIN ACDS .
-  DEL SYSMOD(TFTP134) MOD(FTPD) .
+  DEL SYSMOD(TFTP140) MOD(FTPD) .
   DEL MOD(FTPD) .
+  DEL SYSMOD(TFTP140) .
   DEL SYSMOD(TFTP134) .
   DEL SYSMOD(TFTP133) .
   DEL SYSMOD(TFTP132) .
@@ -549,6 +646,8 @@ In the first line of each block, name the FMID that the system carries
 //LIST    EXEC SMPAPP
 //SMPCNTL  DD  *
  RESETRC .
+ LIST CDS  SYSMOD(TFTP140) .
+ LIST ACDS SYSMOD(TFTP140) .
  LIST CDS  SYSMOD(TFTP134) .
  LIST ACDS SYSMOD(TFTP134) .
  LIST CDS  SYSMOD(TFTP133) .
@@ -579,9 +678,9 @@ wanted, and a step that ends with return code 08 can also hide a statement that
 failed for another reason. Read every message, and take the `LIST` as the only
 proof. This is the output of step `UCLCDS` on a system with a new installation
 of release 1.3.2, with the job of that release, which named `TFTP132` where the
-job above names `TFTP134` and had no line for `TFTP133` or `TFTP134`. The
-fallback was not run again with 1.3.3 or 1.3.4. `TFTP131` is in the zone as the mark that the install
-left; `TFTP130`, `TFTP120`, `TFTP110` and `TFTP100` were never in it:
+job above names `TFTP140` and had no line for `TFTP133`, `TFTP134` or `TFTP140`.
+`TFTP131` is in the zone as the mark that the install left; `TFTP130`,
+`TFTP120`, `TFTP110` and `TFTP100` were never in it:
 
 ```
  UCLIN CDS .
@@ -614,6 +713,11 @@ HMA2050    HMASMP PROCESSING COMPLETED - HIGHEST RETURN CODE IS 08
 
 Step `UCLACDS` gives the same, without the `LMOD` statement.
 
+The fallback was not run with 1.3.3 or 1.3.4. It was run with the job above on an
+MVS/CE test container with 1.4.0 accepted: both `UCLIN` steps ended with return
+code 08 (`HMA2532` for `TFTP100`, `TFTP110` and `TFTP120`, which the system never
+had), and all twenty `LIST` statements answered "not found".
+
 **The two zones have a step each for a reason.** After a step has ended with
 return code 08, SMP does not execute the next `UCLIN` of the same step: it
 answers `HMA2293 ** CONTROL STATEMENT IGNORED DUE TO PREVIOUS ERROR` and does
@@ -624,7 +728,7 @@ step: the `UCLIN CDS` block ended with return code 08 at `DEL SYSMOD(TFTP130)`,
 the `UCLIN ACDS` block that followed was ignored, the step ended with return
 code 12, and `LIST ACDS SYSMOD(TFTP132)` still showed the entry.
 
-Then read the `LIST` as in step 4, here eighteen statements without `TFTPDEL` and
+Then read the `LIST` as in step 4, here twenty statements without `TFTPDEL` and
 with the two module entries, and, if you remove FTPD for good, scratch the
 libraries as in step 5. `UCLIN` changes only the inventory: until you scratch
 them, the load module is still in the target library, and the copy that SMP
@@ -644,20 +748,16 @@ of 1.4.0-dev and carries `TFTP140`, although 1.4.0 is not released. If you
 installed such a package by SMP, the system holds an id that you have to deal
 with before you install a release.
 
-- **`TFTP140`** is named by no job of the main way. Neither the dummy function of
-  step 2 nor the lists of step 3 know it, so it stays in both zones, and it still
-  owns the load module. Install a release only after you have cleaned it up as
-  described here.
-- **`TFTP134`** is named by the main way, which therefore removes such a build.
-  Release 1.3.4 carries the same id, so SMP cannot tell the development build
-  from the release; if the module on your system says `1.3.4-DEV` in its
-  banner, it is the build. To install a later release over it, clean the system
-  up with the steps below and leave out everything that they say about
-  `TFTP140`. What SMP does with a release package when its id is already
+- **`TFTP140`, `TFTP134` and `TFTP133`** are named by the main way, which
+  therefore removes such a build. A release carries the same id as the builds
+  that were packaged on the way to it, so SMP cannot tell the development build
+  from the release; if the module on your system says `-DEV` in its banner, it is
+  the build. To install a release over it, clean the system up with the steps
+  below first. What SMP does with a release package when its id is already
   installed has not been measured with FTPD, so remove the build first.
-- **`TFTP133`** is named by the main way in the same manner. Release 1.3.3
-  carries the same id; if the module on your system says `1.3.3-DEV` in its
-  banner, it is the build. Clean the system up as for `TFTP134`.
+- A build that was packaged before the DD name changed installed the module
+  through `LINKLIB`, a later one through `FTPLINK`. The jobs carry both
+  statements.
 
 Ask SMP which id the system carries, with this job under the SMP procedure of
 your system (it is the one of step 2a in [installation.md](installation.md)):
@@ -669,18 +769,13 @@ your system (it is the one of step 2a in [installation.md](installation.md)):
 /*
 ```
 
-`FMID = TFTP140` means that you are in the right section, and so does any other
-id except `TFTP100`, `TFTP110`, `TFTP120`, `TFTP130`, `TFTP131`, `TFTP132`,
-`TFTP133` and `TFTP134`. Only `TFTP140` has been measured. If the `FMID` is one
-of those eight, the main way above removes what the system holds. This section
-is then yours only if the id is `TFTP134` or `TFTP133`, the module is a
-development build (its banner says `1.3.4-DEV` or `1.3.3-DEV`) and you want to
-replace it with a release.
+If the banner of your server says `-DEV` and the `FMID` is `TFTP140`, `TFTP134`
+or `TFTP133`, you are in the right section. So you are with any `FMID` that the
+jobs of the main way do not name; put that id into them as described at the end of
+this section.
 
-The steps are those of the main way, with three differences. The release package
-is on the system before FTPD stops, `TFTP140` is named in every list if that is
-your id (a `TFTP134` or `TFTP133` build needs no addition), and the libraries
-stay.
+The steps are those of the main way, with two differences: the release package is
+on the system before FTPD stops, and the libraries stay.
 
 ### 1. Upload the release package first
 
@@ -697,188 +792,21 @@ package for your data set names. Do not run it yet.
 
 ### 3. Delete the development build with the dummy function
 
-Submit the job of [step 2](#2-delete-the-release-with-the-dummy-function) with
-one change for a `TFTP140` build: `TFTP140` is added to the `DELETE` operand
-after `TFTP134`. A `TFTP134` or `TFTP133` build needs no change. Everything else, the
-`HMASMP.LINKLIB` and `HMASMP.AFTPDLOD` statements, the `COND` on the later steps and the
-member list at the end, stays as it is there.
-
-**Continue the `++VER` card on a second line**, as in step 2. With `TFTP140` the
-card is 93 characters long, and a card of 77 was rejected already. The job below,
-for a `TFTP140` build, breaks the card after `TFTP132,` and continues it on the
-next line. A break after a comma is the shape that SMP accepted on the test
-systems. Do not type the card on one line.
-
-```
-//FTPDDEL  JOB (SYS),'FTPD DELETE',
-//             CLASS=A,MSGCLASS=H,MSGLEVEL=(1,1),
-//             REGION=4096K
-//RECV    EXEC SMPREC
-//SMPPTFIN DD  *
-++FUNCTION(TFTPDEL) .
-++VER(Z038) DELETE(TFTP100,TFTP110,TFTP120,TFTP130,TFTP131,TFTP132,
-            TFTP133,TFTP134,TFTP140) .
-/*
-//SMPCNTL  DD  *
- RESETRC .
- RECEIVE SELECT(TFTPDEL) .
-/*
-//APPLY   EXEC SMPAPP,COND=(4,LT,RECV.HMASMP)
-//HMASMP.LINKLIB  DD  DISP=SHR,DSN=FTPD.LINKLIB
-//HMASMP.AFTPDLOD DD  DISP=SHR,DSN=FTPD.AFTPDLOD
-//SMPCNTL  DD  *
- APPLY S(TFTPDEL) DIS(WRITE) .
-/*
-//ACCEPT  EXEC SMPAPP,COND=(4,LT,APPLY.HMASMP)
-//HMASMP.LINKLIB  DD  DISP=SHR,DSN=FTPD.LINKLIB
-//HMASMP.AFTPDLOD DD  DISP=SHR,DSN=FTPD.AFTPDLOD
-//SMPCNTL  DD  *
- ACCEPT S(TFTPDEL) DIS(WRITE) .
-/*
-//MEMBERS EXEC PGM=IKJEFT01
-//SYSTSPRT DD  SYSOUT=*
-//SYSTSIN  DD  *
- LISTDS 'FTPD.LINKLIB' MEMBERS
- LISTDS 'FTPD.AFTPDLOD' MEMBERS
-/*
-//
-```
-
-The receive and the apply end with return code 04, the accept with 00, as in
-step 2. The `APPLY` prints exactly one `HMA2461`, and it names the development
-id. The capture is from the measurement, when the card named the ids up to
-`TFTP132` and `TFTP140` and no more; the card above names the ids up to
-`TFTP134` and `TFTP140`:
-
-```
- RECEIVE SELECT(TFTPDEL) .
-----------++FUNCTION(TFTPDEL) .
-----------++VER(Z038) DELETE(TFTP100,TFTP110,TFTP120,TFTP130,TFTP131,TFTP132,
-----------            TFTP140) .
-HMA3971    SYSMOD TFTPDEL HAS NO ELEMENTS
-HMA3930    SYSMOD TFTPDEL SUCCESSFULLY RECEIVED
-HMA2050    RECEIVE PROCESSING COMPLETED - HIGHEST RETURN CODE IS 04
-
- APPLY S(TFTPDEL) DIS(WRITE) .
-HMA2240    SUCCESSFULLY DELETED LMOD FTPD ON LINKLIB LIBRARY
-HMA2270    APPLY PROCESSING SUCCESSFULLY COMPLETED FOR SYSMOD TFTPDEL
-HMA2461    SYSMOD TFTP140 NOT FOUND ON SMPSCDS LIBRARY
-HMA2050    APPLY PROCESSING COMPLETED - HIGHEST RETURN CODE IS 04
-
- ACCEPT S(TFTPDEL) DIS(WRITE) .
-HMA2240    SUCCESSFULLY DELETED MODULE FTPD ON AFTPDLOD LIBRARY
-HMA2270    ACCEPT PROCESSING SUCCESSFULLY COMPLETED FOR SYSMOD TFTPDEL
-HMA2050    ACCEPT PROCESSING COMPLETED - HIGHEST RETURN CODE IS 00
-```
-
-The member lists are empty, as in step 2. Read them as there: both libraries
-must list no member.
+Submit the job of [step 2](#2-delete-the-release-with-the-dummy-function) as it
+is. The `APPLY` prints exactly one `HMA2461`, and it names the development id. The
+member lists are empty, as in step 2.
 
 **Check this step before you go on.** If the `RECEIVE` ended with 08, as it does
-with the one-line card, the job removed nothing: the member lists of its last
-step still name `FTPD` in both libraries. Do not run step 4 then, because
+with the one-line `++VER` card, the job removed nothing: the member lists of its
+last step still name `FTPD` in both libraries. Do not run step 4 then, because
 `UCLIN` changes only the inventory and leaves the load module where it is. Fix
 the card and run this step again. Go on when the `APPLY` and the `ACCEPT` have
 printed their `HMA2240` lines and both member lists are empty.
 
-### 4. Free the ids, with `TFTP140` in the lists
+### 4. Free the ids
 
-For a `TFTP134` or `TFTP133` build, submit the job of [step 3](#3-free-the-ids)
-as it is. For a `TFTP140` build, submit it with `TFTP140` added to the `DEL`
-statements of both `UCLIN` blocks and to the `LIST` statements. `TFTP140` goes
-right after `TFTPDEL` and ahead of `TFTP134`, in the `DEL` blocks and in the
-`LIST` statements alike:
-
-```
-//FTPDUCL  JOB (SYS),'FTPD UNINSTALL',
-//             CLASS=A,MSGCLASS=H,MSGLEVEL=(1,1),
-//             REGION=4096K
-//UCLCDS  EXEC SMPAPP
-//SMPCNTL  DD  *
- UCLIN CDS .
-  DEL SYSMOD(TFTPDEL) .
-  DEL SYSMOD(TFTP140) .
-  DEL SYSMOD(TFTP134) .
-  DEL SYSMOD(TFTP133) .
-  DEL SYSMOD(TFTP132) .
-  DEL SYSMOD(TFTP131) .
-  DEL SYSMOD(TFTP130) .
-  DEL SYSMOD(TFTP120) .
-  DEL SYSMOD(TFTP110) .
-  DEL SYSMOD(TFTP100) .
- ENDUCL .
-/*
-//UCLACDS EXEC SMPAPP
-//SMPCNTL  DD  *
- UCLIN ACDS .
-  DEL SYSMOD(TFTPDEL) .
-  DEL SYSMOD(TFTP140) .
-  DEL SYSMOD(TFTP134) .
-  DEL SYSMOD(TFTP133) .
-  DEL SYSMOD(TFTP132) .
-  DEL SYSMOD(TFTP131) .
-  DEL SYSMOD(TFTP130) .
-  DEL SYSMOD(TFTP120) .
-  DEL SYSMOD(TFTP110) .
-  DEL SYSMOD(TFTP100) .
- ENDUCL .
-/*
-//LIST    EXEC SMPAPP
-//SMPCNTL  DD  *
- RESETRC .
- LIST CDS  SYSMOD(TFTPDEL) .
- LIST ACDS SYSMOD(TFTPDEL) .
- LIST CDS  SYSMOD(TFTP140) .
- LIST ACDS SYSMOD(TFTP140) .
- LIST CDS  SYSMOD(TFTP134) .
- LIST ACDS SYSMOD(TFTP134) .
- LIST CDS  SYSMOD(TFTP133) .
- LIST ACDS SYSMOD(TFTP133) .
- LIST CDS  SYSMOD(TFTP132) .
- LIST ACDS SYSMOD(TFTP132) .
- LIST CDS  SYSMOD(TFTP131) .
- LIST ACDS SYSMOD(TFTP131) .
- LIST CDS  SYSMOD(TFTP130) .
- LIST ACDS SYSMOD(TFTP130) .
- LIST CDS  SYSMOD(TFTP120) .
- LIST ACDS SYSMOD(TFTP120) .
- LIST CDS  SYSMOD(TFTP110) .
- LIST ACDS SYSMOD(TFTP110) .
- LIST CDS  SYSMOD(TFTP100) .
- LIST ACDS SYSMOD(TFTP100) .
-/*
-//
-```
-
-Both `UCLIN` steps end with return code 00. On the test systems each zone
-reported eight `HMA2550 UPDATE COMPLETE`, one per id, `TFTP140` among them. With
-`TFTP134` and `TFTP133` in the lists there are two more:
-
-```
- UCLIN CDS .
-  DEL SYSMOD(TFTPDEL) .
-HMA2550    UPDATE COMPLETE FOR TFTPDEL
-  DEL SYSMOD(TFTP140) .
-HMA2550    UPDATE COMPLETE FOR TFTP140
-  DEL SYSMOD(TFTP132) .
-HMA2550    UPDATE COMPLETE FOR TFTP132
-  ...
-  DEL SYSMOD(TFTP100) .
-HMA2550    UPDATE COMPLETE FOR TFTP100
- ENDUCL .
-HMA2050    UCLIN PROCESSING COMPLETED - HIGHEST RETURN CODE IS 00
-```
-
-The `UCLIN ACDS` step prints the same lines. On the test systems this job was
-enough: no `HMA2532` or `HMA2560` appeared in either zone, and the `ACDS` needed
-no statement beyond these.
-
-Read the `LIST` as in [step 4](#4-read-the-list--this-is-the-actual-result):
-twenty statements, and every one must show its id as not found. On the test
-systems, with sixteen statements, every one did, and the step ended with return
-code 04. A stanza with
-`TYPE = FUNCTION` for `TFTP140` is an entry that is still there, in whichever
-zone it shows.
+Submit the job of [step 3](#3-free-the-ids) as it is, and read its `LIST` as in
+[step 4](#4-read-the-list--this-is-the-actual-result).
 
 ### 5. Do not scratch the libraries
 
@@ -925,8 +853,8 @@ HMA2050    ACCEPT PROCESSING COMPLETED - HIGHEST RETURN CODE IS 00
 List the members of `FTPD.LINKLIB` and `FTPD.AFTPDLOD`: `FTPD` must be in both
 (with the package of 1.3.4, `FTPD.AFTPDLOD` is filled by the accept job, not by the
 install job).
-Then `LIST CDS MOD(FTPD) .` must show the `FMID` of the release you installed,
-and not `TFTP140`. Start FTPD and read the banner; it must name the release:
+Then `LIST CDS MOD(FTPD) .` must show the `FMID` of the release you installed.
+Start FTPD and read the banner; it must name the release:
 
 ```
 FTPD000I FTPD 1.3.2 (xxxxxxx) STARTING
@@ -967,16 +895,15 @@ depends on your parameter file):
   FTPD001I FTPD 1.3.2 READY
 ```
 
-After a development build of `TFTP134` or `TFTP133` the `FMID` is the same
-either way. The banner tells them apart: it must say `1.3.4` (`1.3.3`), not
-`1.3.4-DEV` (`1.3.3-DEV`).
+After a development build that carries the id of the release, the `FMID` is the
+same either way. The banner tells them apart: it must not end in `-DEV`.
 
 **A banner that says `1.4.0-DEV`, `1.3.4-DEV` or `1.3.3-DEV` after this means that the server was loaded
 from another library.** `mbt deploy` writes a development build to
 `FTPD.DEV.LINKLIB` by default, and a procedure whose `STEPLIB` names that
 library ahead of `FTPD.LINKLIB` loads the module from there. An SMP `DELETE`
-acts only on the library that the `HMASMP.LINKLIB` statement of its own job
-names, and the release install writes to `FTPD.LINKLIB`. Neither touches
+acts only on the libraries that the `HMASMP` statements of its own job
+name, and the release install writes to `FTPD.LINKLIB`. Neither touches
 `FTPD.DEV.LINKLIB`. So every check above can pass, `FTPD.LINKLIB` can hold the
 release, and the server that starts is still the development build. Read the
 `STEPLIB` of your started task procedure. If `FTPD.DEV.LINKLIB` is named there,
@@ -984,7 +911,9 @@ take it out, or scratch the library if you do not need it any more, and start
 FTPD again. The behaviour of SMP was measured on an MVS/CE system with another
 product that is built and deployed the same way; it has not been run with FTPD.
 
-**What has been measured.** The flow of this section was run on a test
+**What has been measured.** The flow of this section was run, with the jobs as
+they were then (without the `FTPLINK` statements, and with `TFTP140` added to
+their lists for a build that had installed through `LINKLIB`), on a test
 system started from the TK5 image and on one started from the MVS/CE image,
 each with its own run for the steps above and for the check that follows. Both
 carried a development build of 1.4.0 (`TFTP140`) that was installed with its own
@@ -1031,7 +960,7 @@ with FTPD either. A test with another product that is built the same way showed
 that installing the same development id again ends with return code 0, and that
 a second, different development id deletes the first with one `HMA2461` for it.
 If your development build carries another id than `TFTP140`, `TFTP134` or `TFTP133`, put that id in the
-`DELETE` operand of step 3 and in the lists of step 4.
+`DELETE` operand of the job of step 2 and in the lists of the job of step 3.
 
 ## What is not removed, because SMP never owned it
 
