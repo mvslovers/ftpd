@@ -37,7 +37,7 @@ chapter instead.]
     [FMID], [#cmd("TFTP134")],
     [Load module], [#cmd("FTPD")],
     [Target library], [#cmd("FTPD.LINKLIB")],
-    [DD name of the target library in SMP], [#cmd("LINKLIB"); #cmd("FTPLINK") from 1.4.0],
+    [DD name of the target library in SMP], [#cmd("LINKLIB")\; #cmd("FTPLINK") from 1.4.0],
     [Distribution library], [#cmd("FTPD.AFTPDLOD")],
     [Sample library], [#cmd("FTPD.SAMPLIB")],
   )
