@@ -21,6 +21,13 @@ when it belongs to uid 0 with mode `0755`.
 
 ### Changed
 
+- **SMP installs `FTPD.LINKLIB` through the DD name `FTPLINK`**, no longer
+  through `LINKLIB`, the name that the SMP procedures give to `SYS1.LINKLIB`.
+  The data set keeps its name, and the upgrade from 1.3.x with the shipped jobs
+  needs no extra step. Keep both statements of those jobs, `HMASMP.LINKLIB` and
+  `HMASMP.FTPLINK`. After the upgrade, an SMP job of your own that deletes or
+  restores the module needs an `//HMASMP.FTPLINK` statement; to remove FTPD, use
+  the job of the 1.4.0 removal guide, not one you saved from an older release.
 - In the UFS view, `LIST` shows the owner and the group of a file as numbers
   (uid and gid), not as names.
 - The new return codes of UFSD 2.0 have replies of their own, such as

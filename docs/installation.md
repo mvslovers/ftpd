@@ -144,8 +144,9 @@ separates a real install from that one is:
 HMA2380 COPY SUCCESSFUL - MOD=FTPD - LMOD=FTPD - LIBRARY=...
 ```
 
-If that line is not in the job log, nothing was copied. The line for
-`LIBRARY=LINKLIB` is in the `APPLY` step of `FTPDINS`; the one for
+If that line is not in the job log, nothing was copied. The line for the target
+library is in the `APPLY` step of `FTPDINS`. It says `LIBRARY=LINKLIB` up to
+1.3.4 and `LIBRARY=FTPLINK` from 1.4.0 (section 2a). The line for
 `LIBRARY=AFTPDLOD` is in the `ACCEPT` step of `FTPDACC`. (The `NOT SEL` case was run with the package of 1.3.2, whose install job also accepted, see the removal guide; not with this package.)
 
 After the accept job, check three more things: `FTPD.AFTPDLOD` holds the member
@@ -383,6 +384,54 @@ of the load module on the module name.
 install as entries that only say `DELBY = TFTP134` or `DELBY = TFTP133`, also
 the ones your system never had. That is how SMP records a deleted id; they are
 not an install, and nothing needs to be done about them.
+
+### From 1.4.0: SMP installs through the DD name `FTPLINK`
+
+From 1.4.0, SMP installs `FTPD.LINKLIB` through the DD name `FTPLINK`. Up to
+1.3.4 it used `LINKLIB`. The SMP procedures use that name for `SYS1.LINKLIB`,
+and SMP records the DD name with the module, so a later SMP run without the
+right statement acted on the system library. The data set keeps its name:
+`STEPLIB`, an APF entry and `FTPDPRM0` stay as they are.
+
+You have nothing to do for this in the upgrade from a 1.3.x release. The
+`APPLYCHK`, `APPLY` and `ACCEPT` steps of the shipped jobs carry two statements
+for the same library:
+
+```
+//HMASMP.LINKLIB  DD  DISP=SHR,DSN=FTPD.LINKLIB
+//HMASMP.FTPLINK  DD  DISP=SHR,DSN=FTPD.LINKLIB
+```
+
+**Keep both, in this order.** SMP deletes the old module through `LINKLIB`, the
+name it recorded when 1.3.x installed it, and then copies the new one through
+`FTPLINK`. Without the `LINKLIB` statement the job ends with the same return
+codes and the same `HMA2240` line, but the delete goes to `SYS1.LINKLIB`:
+measured with a test member named `FTPD` there, which was gone after the job.
+
+The `APPLY` step of the upgrade from 1.3.4 prints both names:
+
+```
+ APPLY S(TFTP140) DIS(WRITE) .
+HMA2240    SUCCESSFULLY DELETED LMOD FTPD ON LINKLIB LIBRARY
+HMA4180    INLINE JCLIN PROCESSING SUCCESSFUL FOR SYSMOD=TFTP140
+HMA2380    COPY SUCCESSFUL - MOD=FTPD - LMOD=FTPD - LIBRARY=FTPLINK - SYSMOD=TFTP140 - RETURN CODE=00
+HMA2270    APPLY PROCESSING SUCCESSFULLY COMPLETED FOR SYSMOD TFTP140
+HMA2461    SYSMOD TFTP134 NOT FOUND ON SMPSCDS LIBRARY
+HMA2050    APPLY PROCESSING COMPLETED - HIGHEST RETURN CODE IS 04
+```
+
+The new module is in `FTPD.LINKLIB` afterwards, and `LIST CDS LMOD(FTPD) .`
+shows `SYSTEM LIBRARY = FTPLINK`. A `RESTORE` does not take this upgrade back:
+it ends with `HMA2452` and changes nothing.
+
+**Jobs of your own.** After this upgrade, an SMP job that deletes or restores
+the module needs an `//HMASMP.FTPLINK` statement. This includes a removal job
+that you saved from an older release: use the one of the removal guide that
+comes with the release on your system.
+
+Measured on an MVS/CE and on a TK5 test container, from the published and
+accepted package of 1.3.4, with a package of 1.4.0 built from the source before
+its release.
 
 ### From 1.3.0, 1.3.1, 1.3.2 or 1.3.3
 
@@ -1460,6 +1509,7 @@ in step 7, and your RAKF definitions. Those are yours to delete.
 | `RECV1`/`RECV2` fails, target exists | Something else allocated it. RECEIVE refuses to merge; scratch it and re-run |
 | `APPLYCHK` ends non-zero, `APPLY` skipped | Read the SMP output — the check exists to stop before anything is written. A missing DD is the usual cause |
 | SMP reports success, but the module is not where you expected | A ddname says nothing about the dataset behind it. Check the JCL, then look at the library itself |
+| `HMA2832 ** FTPLINK DDCARD MISSING` or `HMA2833 ** FTPLINK DDCARD MISSING` | An SMP job without an `//HMASMP.FTPLINK` statement on a system that has, or had, FTPD 1.4.0 (section 2a). After `HMA2833` in the `APPLY` of a removal job, read "If the statement was missing" in the removal guide before you run anything else |
 | `S806` (module not found) at `/S FTPD` | `STEPLIB` in the procedure does not name the LINKLIB the APPLY wrote to |
 | `/S FTPD` rejected — procedure not found | Procedure not copied into a PROCLIB in the started-task concatenation |
 | `FTPD003W APF SETUP FAILED`; every `PASS` answers `530 Login not possible: FTPD is not APF authorized` | No RAKF (so no SVC 244) and no APF entry — step 2. Nobody can log in until this is fixed |

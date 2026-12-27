@@ -103,13 +103,33 @@ released 2026-10-13), `TFTP130` (1.3.0, released 2026-10-22), `TFTP131` (1.3.1,
 released 2026-10-27), `TFTP132` (1.3.2, released 2026-10-28) and `TFTP133`
 (1.3.3, released 2026-10-31); `TFTP120` and `TFTP130` were free on the
 maintainer's word, no `LIST` was run on any stand before they shipped.
-`docs/uninstall.md` names every spent id and carries `TFTP133`; add each later
-id there.
+`docs/uninstall.md` and `docs/books/guide/ug-remove.typ` name every spent id
+and already `TFTP140`; add each later id to both.
 
 Never re-spend an id, and never install a test package under the real one: a
 test needs a throwaway id **and** throwaway module names, because SMP keys
 element ownership on `MOD(name)`, not on the target library. See the root
 `CLAUDE.md` for the full rule and the measurements behind it.
+
+## The DD name of the target library
+
+From 1.4.0, SMP installs `FTPD.LINKLIB` through the DD name `FTPLINK`
+(`target_dd` in `[distribution.library.load]`, ftpd#484). Up to 1.3.4 it was
+`LINKLIB`, the name the SMP procedures give to `SYS1.LINKLIB`.
+
+SMP records the DD name with each module and uses it to delete the module when a
+later function names its SYSMOD in `DELETE`. So `[smp.predecessor]` maps
+`LINKLIB` to `FTPD.LINKLIB`, and mbt writes an `//HMASMP.LINKLIB` statement
+ahead of `//HMASMP.FTPLINK` in the `APPLYCHK`, `APPLY` and `ACCEPT` steps.
+**The table stays as long as `delete` names a release that was installed through
+`LINKLIB`, which is any 1.3.x release**, and goes once it names none. Without it
+the upgrade ends with the same return codes and deletes from `SYS1.LINKLIB`
+(measured with a test member there).
+
+The removal jobs carry both statements and name `TFTP140`. A removal job
+without `HMASMP.FTPLINK` on a 1.4.0 system ends the `APPLY` with `HMA2833` and
+leaves the inventory damaged (`docs/uninstall.md`). A later change of this DD
+name needs a second predecessor entry and a third statement in those jobs.
 
 ## Before every libc370 version raise
 
