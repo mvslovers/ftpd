@@ -114,6 +114,11 @@ book explains the subject:
 #tab(caption: [Changes in FTPD 1.4.0])[
   #table(columns: (2.3in, 1fr),
     [Change], [Where],
+    [SMP installs #cmd("FTPD.LINKLIB") through the DD name #cmd("FTPLINK"), no
+      longer through #cmd("LINKLIB"). The data set keeps its name, and the
+      upgrade with the shipped jobs needs no extra step. An SMP job of your own
+      that deletes or restores the module needs an #cmd("//HMASMP.FTPLINK")
+      statement.], [@ug-install-ftplink, @ug-remove],
     [The UFS view needs UFSD 2.0 or later. With UFSD 1.5 it answers
       #cmd("550 UFS service not available")\; data sets and JES are not
       affected. Upgrade both together.], [@ug-install-ufsd],
