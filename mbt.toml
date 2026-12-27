@@ -326,9 +326,10 @@ sources = ["test/tstufr.c", "src/ftpd#log.c", "src/ftpd#xlt.c",
 # ends at column 72 and FTPDPRM0 already has comment lines past it, so a
 # configuration pattern would have to answer to a delivery mechanism.
 #
-# Every value is a dataset name; the ddname SMP addresses it by is always the
-# last qualifier, so LINKLIB, SAMPLIB, FTPDLOAD and AFTPDLOD fall out of the
-# names.
+# Every value is a dataset name, and by default the ddname is its last
+# qualifier, so SAMPLIB, FTPDLOAD and AFTPDLOD fall out of the names. The
+# target load library is the exception: SMP addresses it as FTPLINK, see
+# target_dd below.
 #
 # THE NAMES CARRY NO VERSION (#121), and that inverts how an upgrade works.
 # They used to expand @VRM@ to the *patch* level -- FTPD.V1R0M2.LINKLIB for
@@ -505,6 +506,20 @@ prereq = []
 accept_fmid = true
 lklib = "FTPD.FTPDLOAD"         # staging: what the load XMIT is received into
 target = "FTPD.LINKLIB"         # where the load module ends up
+# The DD name SMP installs through, and records with the element. It is not
+# the default, the last qualifier LINKLIB: the SMPAPP procedures use that name
+# for SYS1.LINKLIB, so a later SMP run with the standard procedures and no
+# override would act on the system library (issue #484).
+target_dd = "FTPLINK"
+
+# The library that the levels in `delete` were installed through. The DELETE of
+# a 1.3.x module goes by the DD name SMP has recorded for it, LINKLIB, so the
+# install and accept jobs override that name with FTPD's own library; without
+# this it reaches SYS1.LINKLIB. The table is for the move of the DD name only:
+# it stays while `delete` names a release installed through LINKLIB (any 1.3.x)
+# and goes once the list names none.
+[smp.predecessor]
+LINKLIB = "FTPD.LINKLIB"
 
 [distribution.library.samplib]
 target = "FTPD.SAMPLIB"
