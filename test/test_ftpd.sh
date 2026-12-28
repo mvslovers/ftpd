@@ -50,6 +50,9 @@
 #   24. A data set on a volume that is not mounted: every command that works
 #       on it answers 550 at once and the session goes on (#494; needs
 #       FTPD_NOMOUNT_DSN, see below)
+#   25. RNFR/RNTO and DELE of data sets and members on mounted volumes: the
+#       new name holds the data, the old one is gone, a name that is taken
+#       is refused and both data sets stay (#494)
 #
 # Test 13 reads the operator command F FTPD,STATS, which an FTP client cannot
 # reach.  Set FTPD_CONSOLE to a command that sends one operator command and
@@ -4314,6 +4317,63 @@ else
         info "the other commands of Test 24 are not sent"
     fi
 fi
+
+# ============================================================
+# Test 25: rename and delete on mounted volumes (#494)
+# ============================================================
+section "Test 25: rename and delete of data sets and members (#494)"
+
+DSN_REN="${HLQ}.TEST.RENSRC"
+DSN_NEW="${HLQ}.TEST.RENNEW"
+DSN_TKN="${HLQ}.TEST.RENTKN"
+DSN_LIB="${HLQ}.TEST.RENPDS"
+
+# $1 label, $2 the start of the expected reply, $3 client command(s).  The
+# last reply before the one to "quit" is the one that counts.
+ren_case() {
+    local log="$TMPDIR/rename.log" reply
+
+    ftp_run "$3" "$log"
+    reply=$(ftp_replies "$log" | grep -v '^221' | tail -1)
+    if echo "$reply" | grep -q "^$2"; then
+        pass "$1"
+    else
+        fail "$1: expected '$2', got '$reply'"
+    fi
+}
+
+echo "rename source" > "$TMPDIR/ren.in"
+echo "taken name"    > "$TMPDIR/tkn.in"
+
+ren_case "STOR the source"         "226\|250" "put $TMPDIR/ren.in '$DSN_REN'"
+ren_case "STOR the taken name"     "226\|250" "put $TMPDIR/tkn.in '$DSN_TKN'"
+ren_case "RNTO a taken name"       "550"       "rename '$DSN_REN' '$DSN_TKN'"
+ren_case "RNTO a new name"         "250"       "rename '$DSN_REN' '$DSN_NEW'"
+ren_case "the old name is gone"    "550"       "get '$DSN_REN' $TMPDIR/ren.gone"
+ren_case "RETR under the new name" "226\|250" "get '$DSN_NEW' $TMPDIR/ren.out"
+if grep -q "rename source" "$TMPDIR/ren.out" 2>/dev/null; then
+    pass "the renamed data set holds the data"
+else
+    fail "the renamed data set does not hold the data"
+fi
+ren_case "RETR of the taken name"  "226\|250" "get '$DSN_TKN' $TMPDIR/tkn.out"
+if grep -q "taken name" "$TMPDIR/tkn.out" 2>/dev/null; then
+    pass "the data set with the taken name is unchanged"
+else
+    fail "the data set with the taken name has changed"
+fi
+ren_case "RNTO back"               "250"       "rename '$DSN_NEW' '$DSN_REN'"
+ren_case "DELE the data set"       "250"       "delete '$DSN_REN'"
+ren_case "DELE it again"           "550"       "delete '$DSN_REN'"
+ren_case "DELE the taken name"     "250"       "delete '$DSN_TKN'"
+
+ren_case "MKD the PDS"             "257"       "mkdir '$DSN_LIB'"
+ren_case "STOR a member"           "226\|250" "put $TMPDIR/ren.in '$DSN_LIB(ONE)'"
+ren_case "RNTO a member"           "250"       "rename '$DSN_LIB(ONE)' '$DSN_LIB(TWO)'"
+ren_case "DELE the member"         "250"       "delete '$DSN_LIB(TWO)'"
+ren_case "DELE it again"           "550"       "delete '$DSN_LIB(TWO)'"
+ren_case "RNTO the PDS"            "250"       "rename '$DSN_LIB' '$DSN_NEW'"
+ren_case "RMD the PDS"             "250"       "rmdir '$DSN_NEW'"
 
 # ============================================================
 # Summary

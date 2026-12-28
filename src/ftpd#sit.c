@@ -449,12 +449,10 @@ site_apply_one(ftpd_session_t *sess,
         uval[sizeof(uval) - 1] = '\0';
         for (i = 0; uval[i]; i++)
             uval[i] = (char)toupper((unsigned char)uval[i]);
-        /* A volume that is not mounted must be refused HERE.  Letting it
-        ** reach SVC 99 does not fail the allocation -- it asks the operator
-        ** (IEF238D REPLY DEVICE NAME OR 'CANCEL') and waits, so the client's
-        ** session hangs with a WTOR sitting on the console until somebody
-        ** answers it.  Measured on mvsdev 2026-09-13 with SITE VOLUME=NOVOL9:
-        ** no reply after the 229, and two outstanding requests on the console.
+        /* A volume that is not mounted is refused HERE.  An allocation
+        ** without S99NOMNT would not fail for it: it asks the operator
+        ** (IEF238D REPLY DEVICE NAME OR 'CANCEL') and waits, and the client
+        ** gets no reply until somebody answers.
         **
         ** Refusing the value and keeping the current one is the same shape as
         ** an out-of-range PRIMARY, and it answers the client in the session

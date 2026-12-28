@@ -32,6 +32,11 @@ when it belongs to uid 0 with mode `0755`.
   (uid and gid), not as names.
 - The new return codes of UFSD 2.0 have replies of their own, such as
   `550 Operation not permitted` and `450 File is locked`.
+- **A VSAM data set can no longer be renamed**
+  (`550 Rename fails: <dsn> is a VSAM data set.`). `DELE` and `RMD` of one
+  work as before.
+- `DELE`, `RMD` and `RNTO` of a data set that another job holds answer
+  `550 ... could not be allocated, it may be in use`.
 
 ### Fixed
 
@@ -41,6 +46,9 @@ when it belongs to uid 0 with mode `0755`.
   request was answered. **Volumes needed for a transfer now have to be mounted
   beforehand.** This applies to `RETR`, `STOR`, `APPE`, `DELE`, `RMD`, `RNFR`,
   `RNTO` and to listing the members of a partitioned data set.
+- **A data set renamed to another high level qualifier is found under its new
+  name.** Before, the new name could be entered in the catalog of the old one,
+  where nothing looked for it.
 - **Creating a data set without ALTER is refused with
   `550 Access denied to <dsn>`.** This applies to `STOR` and `APPE` to a new
   name and to `MKD`, both when a profile refuses ALTER and when no profile covers

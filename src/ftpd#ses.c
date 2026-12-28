@@ -733,6 +733,7 @@ ftpd_session_run(void *udata, CTHDWORK *work)
                     if (try(ftpd_session_scratch, sess) != 0) {
                         racf_set_acee(server->stc_acee);
                         unlock(&server->acee_lock, LOCK_EXC);
+                        ftpd_mvs_free_dd(sess);
                         ftpd_log_wto("FTPD075E ABEND WHILE SCRATCHING %s -- "
                                      "IDENTITY RESTORED, DATA SET LEFT",
                                      sess->cur_new_dsn);
