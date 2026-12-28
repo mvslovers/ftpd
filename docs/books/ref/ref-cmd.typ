@@ -466,8 +466,8 @@ volume has to be mounted. The new catalog entry carries the volumes and device
 types; an owner or expiration date of the old entry is not carried over, and an
 entry for the system residence volume gets the serial number of that volume.
 The aliases of the data set are defined again for the new name, which is not
-possible in another catalog. A name in the master catalog needs UPDATE on that
-catalog.
+possible in another catalog. A new name that belongs into the master catalog
+needs UPDATE on that catalog.
 
 In the table, OLD is the name of #cmd("RNFR"), NEW the name of #cmd("RNTO") and
 VOL a volume serial. With every #cmd("550") but the one for a rename that
@@ -538,6 +538,8 @@ was answered.
       [the #cmd("550") above],
     [#cmd("DELE") (data set and member), #cmd("RMD")], [the #cmd("550") above],
     [#cmd("RNFR") of a member], [the #cmd("550") above],
+    [#cmd("RNTO") of a member, when the volume is taken away after the
+      #cmd("RNFR")], [the #cmd("550") above],
     [#cmd("RNFR") of a data set], [#cmd("350")\; the #cmd("RNTO") that follows
       gets the #cmd("550")],
     [#cmd("LIST"), #cmd("NLST") of the members, after a #cmd("CWD") into the
