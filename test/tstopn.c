@@ -46,6 +46,7 @@ static ftpd_server_t    server;
 static ftpd_session_t   session;
 
 static int      rakf_rc;            /* what RAKF answers                 */
+static const char *rakf_no;         /* a name RAKF refuses with 8, or NULL */
 static int      indicator;          /* RACF indicator of every DSCB      */
 static char     asked[64];          /* resource of the last RACHECK      */
 static int      opens;              /* fopen, __listpd, __walkpd,
@@ -58,6 +59,8 @@ tstopn_racf_auth(ACEE *acee, const char *classname, const char *resource,
 {
     (void)acee; (void)classname; (void)attr;
     snprintf(asked, sizeof(asked), "%s", resource);
+    if (rakf_no && strcmp(resource, rakf_no) == 0)
+        return 8;
     return rakf_rc;
 }
 
@@ -161,6 +164,7 @@ fresh(int rc, int ind)
     strcpy(session.user, "IBMUSER");
 
     rakf_rc = rc;
+    rakf_no = NULL;
     indicator = ind;
     asked[0] = '\0';
     opens = 0;
@@ -206,6 +210,25 @@ opening(const char *label, command_t cmd, const char *arg, const char *rnfr)
                  label, cases[i].rc, cases[i].ind ? "on" : "off");
         CHECK(session.cur_dd[0] == '\0', msg);
     }
+}
+
+/* A profile permits the alias and refuses the data set behind it. */
+static void
+real_name_refused(const char *label, command_t cmd, const char *arg,
+                  const char *real)
+{
+    char msg[128];
+
+    fresh(0, 1);
+    rakf_no = real;
+    cmd(&session, arg);
+
+    snprintf(msg, sizeof(msg), "%s, rc=8 for the real name: 550, not opened",
+             label);
+    CHECK(denied() && opens == 0, msg);
+    snprintf(msg, sizeof(msg), "%s, rc=8 for the real name: DD released",
+             label);
+    CHECK(session.cur_dd[0] == '\0', msg);
 }
 
 static void
@@ -304,6 +327,9 @@ main(int argc, char **argv)
     ftpd_mvs_retr(&session, qliba);
     CHECK(strcmp(asked, lib) == 0,
           "RETR member of an alias: RAKF asked for the real name");
+    real_name_refused("RETR alias", ftpd_mvs_retr, qa, dsn);
+    real_name_refused("STOR alias", ftpd_mvs_stor, qa, dsn);
+    real_name_refused("RETR member of an alias", ftpd_mvs_retr, qliba, lib);
 
     /* Nothing here opens the data set: unchanged. */
     fresh(4, 1);

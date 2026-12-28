@@ -410,11 +410,13 @@ create data sets elsewhere, define a profile that gives them ALTER.
 Note what RC 4 means in practice for existing data sets. FTPD does not stop a
 logged-in user from reading or changing a data set that no profile covers and
 that is not RACF indicated. A RACF-indicated data set that no profile covers
-cannot be opened over FTP by anyone, administrators included, and the data sets
-of a standard system carry the indicator. The stock MVS/CE, TK4- and TK5
-configurations ship a `DATASET *` catch-all, which is why RC 4 never occurs for
-the DATASET class there. If you remove or narrow that line, give every data set
-that users are to reach a profile.
+can be opened over FTP only by the user whose userid is its first qualifier:
+RAKF answers RC 0 for that user without a profile. Everyone else is refused,
+administrators included. The data sets of a standard system carry the
+indicator. The stock MVS/CE, TK4- and TK5 configurations ship a `DATASET *`
+catch-all, which is why RC 4 never occurs for the DATASET class there. If you
+remove or narrow that line, give a profile to every data set that anyone but
+its owner is to reach.
 
 ---
 

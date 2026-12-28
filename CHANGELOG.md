@@ -92,12 +92,15 @@ when it belongs to uid 0 with mode `0755`.
   `550 Access denied to <dsn>` where FTPD has to open it.** This applies to
   `RETR`, `STOR`, `APPE`, to listing the members of a partitioned data set, and
   to `DELE`, `RNFR` and `RNTO` of a member. Before, `RETR`, `STOR`, `APPE`, the
-  member list and `RNFR` of a member ended in abend S913 with `451`. Data sets
-  that a profile covers, and data sets without the RACF indicator, behave as
-  before, and so do `DELE`, `RMD` and `RNTO` of a whole data set. The data sets
-  of a standard system carry the indicator, so to give users such a data set
-  over FTP, define a profile for it. The profiles that MVS/CE and TK5 ship cover
-  every name (`DATASET *`), so nothing changes while that line is there.
+  member list and `RNFR` of a member ended in abend S913 with `451`. **The
+  owner is not affected:** a user still reaches a data set whose first qualifier
+  is their own userid, because RAKF permits it without a profile. Everyone else
+  is refused, administrators included. Data sets that a profile covers, and
+  data sets without the RACF indicator, behave as before, and so do `DELE`,
+  `RMD` and `RNTO` of a whole data set. The data sets of a standard system
+  carry the indicator, so to give other users such a data set over FTP, define
+  a profile for it. The profiles that MVS/CE and TK5 ship cover every name
+  (`DATASET *`), so nothing changes while that line is there.
 - **UFS access is refused when UFSD does not take the user ID of the session**
   (`550 UFS access refused`). Before, FTPD ignored the failure and went on.
 - **A UFS path of 256 characters or more is refused** with `550 Invalid path`.
