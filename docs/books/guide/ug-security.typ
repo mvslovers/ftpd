@@ -218,7 +218,15 @@ such as #cmd("USER").]
 
 RAKF gives access to groups. So connect the few users concerned to a group of
 their own in the RAKF table of users, here #cmd("CATUPD"), and permit that
-group. On TK5 Update 6 the profile #cmd("SYS1.MCAT.*") is there already:
+group. The user keeps the line they have, with its #cmd("*") in column 18, and
+gets a second line for #cmd("CATUPD") without it. The #cmd("*") marks the
+default group of the user, so the default group stays as it is. On RAKF 2.0.0
+and later #cmd("CONNECT userid GROUP(CATUPD)") writes this line. On RAKF 1.2.x
+write it by hand, at its place in sorted order and with the same password and
+Operations flag as the line the user has: RAKF takes both from the first line
+of the user, and #cmd("CATUPD") can sort first.
+
+On TK5 Update 6 the profile #cmd("SYS1.MCAT.*") is there already:
 
 #screen(```
 PERMIT 'SYS1.MCAT.*' ID(CATUPD) ACCESS(UPDATE)

@@ -72,7 +72,7 @@ IBMUSER  ADMIN   *SYS1     Y
 |:-------:|-------|
 | 1 – 8 | userid |
 | 10 – 17 | group |
-| 18 | `*` if the userid has more than one group entry |
+| 18 | `*` marks the **default group** of the user. One line of each user has it, also the only line of a user with one group; a line for an additional group has a blank here. If several lines of a user have it, the last of them in sorted order names the default group |
 | 19 – 26 | password |
 | 28 | Operations authority, `Y` or `N` |
 | 30 | Special authority, `Y` or `N` — RAKF 2.0.0 only, see the box below |
@@ -445,8 +445,15 @@ does not solve the case.
 > to a group such as `USER`.
 
 RAKF gives access to groups. So connect the few users concerned to a group of
-their own in `USERS` (section 1), here `CATUPD`, and permit that group. On TK5
-Update 6 the profile is there already:
+their own in `USERS` (section 1), here `CATUPD`, and permit that group. The user
+keeps the line they have, with its `*`, and gets a second line for `CATUPD`
+**without `*`**, so the default group stays as it is. On RAKF 2.0.0 and later
+`CONNECT userid GROUP(CATUPD)` writes this line. On RAKF 1.2.x write it by hand,
+at its place in sorted order and with the same password and Operations flag as
+the line the user has: RAKF takes both from the first line of the user, and
+`CATUPD` can sort first.
+
+On TK5 Update 6 the profile is there already:
 
 ```
 PERMIT 'SYS1.MCAT.*' ID(CATUPD) ACCESS(UPDATE)
