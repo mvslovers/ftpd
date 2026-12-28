@@ -139,6 +139,20 @@ book explains the subject:
       #cmd("500 Command line too long"). Before, FTPD ran the front of it as a
       command and the rest as the next one.],
       [_FTPD Reference_, "The Command Line"],
+    [A transfer, delete or rename of a data set whose volume is not mounted is
+      answered at once with #cmd("550 NAME is on a volume that is not mounted."). Before, the
+      system asked the operator to mount the volume, and the client got no reply
+      until the request was answered. Volumes have to be mounted beforehand.],
+      [@ug-data-volume],
+    [A VSAM data set and a generation of a generation data group are not
+      renamed. No data set is renamed to the name of a generation of an existing
+      group, or to such a name without a group.], [@ug-data-rename],
+    [A renamed data set is found under its new name also when the high level
+      qualifier changes. Its aliases stay, except across catalogs. An owner or
+      expiration date in the old catalog entry is not carried over. A rename
+      into the master catalog needs UPDATE on that catalog. A catalog entry
+      without a data set on its volume is not renamed any more, and
+      #cmd("delete") removes it.], [@ug-data-rename],
   )
 ]
 

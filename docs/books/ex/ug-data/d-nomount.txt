@@ -1,0 +1,34 @@
+ftp> get 'HERC01.OLD.DATA' old.txt
+local: old.txt remote: 'HERC01.OLD.DATA'
+229 Entering Extended Passive Mode (|||21000|)
+550 HERC01.OLD.DATA is on a volume that is not mounted.
+ftp> put x.txt 'HERC01.OLD.DATA'
+local: x.txt remote: 'HERC01.OLD.DATA'
+229 Entering Extended Passive Mode (|||21000|)
+550 HERC01.OLD.DATA is on a volume that is not mounted.
+ftp> delete 'HERC01.OLD.DATA'
+550 HERC01.OLD.DATA is on a volume that is not mounted.
+ftp> rename 'HERC01.OLD.DATA' 'HERC01.NEW.DATA'
+350 RNFR accepted. Please supply new name for RNTO.
+550 HERC01.OLD.DATA is on a volume that is not mounted.
+ftp> get 'HERC01.OLD.LIB(A)' a.txt
+local: a.txt remote: 'HERC01.OLD.LIB(A)'
+229 Entering Extended Passive Mode (|||21000|)
+550 HERC01.OLD.LIB is on a volume that is not mounted.
+ftp> dir 'HERC01.OLD.LIB(*)'
+229 Entering Extended Passive Mode (|||21000|)
+550 No data sets found.
+ftp> cd 'HERC01.OLD.LIB'
+250 "HERC01.OLD.LIB." is the working directory name prefix.
+ftp> dir
+229 Entering Extended Passive Mode (|||21000|)
+550 No data sets found.
+ftp> cd 'HERC01.'
+250 "HERC01." is the working directory name prefix.
+ftp> dir OLD.**
+229 Entering Extended Passive Mode (|||21000|)
+150 Opening data connection for file list
+Volume Unit    Referred Ext Used Recfm Lrecl BlkSz Dsorg Dsname
+GONE01         0/00/00  0    0            0     0       OLD.DATA
+GONE01         0/00/00  0    0            0     0       OLD.LIB
+226 List completed successfully.

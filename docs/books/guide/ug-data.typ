@@ -10,6 +10,10 @@ and uploading, working with the members of a partitioned data set, moving
 several data sets at once, and renaming and deleting. Each task has a session.
 The sessions start after the login (@ug-first-login).
 
+#note[*Volumes have to be mounted beforehand.* FTPD does not ask the operator
+to mount a volume. A command that needs a volume that is not mounted is refused
+at once (@ug-data-volume).]
+
 Where a client command appears, the protocol command that it sends stands next
 to it. A different client may type a different command and send the same
 protocol command. The table "Client Commands and Protocol Commands" in the
@@ -304,6 +308,8 @@ byte.
 
 The error replies are:
 
+- *The volume of the data set is not mounted:*
+  #cmd("550 NAME is on a volume that is not mounted.") (@ug-data-volume).
 - *The data set or member does not exist:*
   #cmd("550 Data set NAME not found") for a data set and
   #cmd("550 Request nonexistent member NAME(MEMBER) to be sent.") for a
@@ -326,7 +332,8 @@ the access the reply is #cmd("550 Access denied to NAME"), and nothing is create
 changed. Otherwise FTPD sends
 #cmd("125 Storing data set NAME"), reads the data and ends with
 #cmd("250 Transfer completed successfully.") when every record has reached the
-data set. The session stores a text file and a binary file, and fetches them
+data set. A data set that exists on a volume that is not mounted is refused
+(@ug-data-volume). The session stores a text file and a binary file, and fetches them
 back:
 
 #screen(raw(read("../ex/ug-data/d-upload.txt"), block: true))
@@ -742,8 +749,87 @@ name is a member, so quote the name to delete a data set. The reply for a data s
 it. #cmd("rmdir MYLIB") deleted the partitioned data set with all its members.
 #cmd("rmdir") and #cmd("mkdir") take the name of a data set, never a member
 (@ug-data-parens). These commands need the authority to alter the data set (@ug-security-dsn).
-The reply to a #cmd("delete"), a #cmd("rmdir") or the rename of a whole data set
-that fails names the reason and the return code of IDCAMS.
+
+A #cmd("delete") or #cmd("rmdir") that fails names the reason. While another
+job holds the data set, FTPD cannot allocate it, and the reply says that it
+#cmd("could not be allocated") and may be in use. Try again when the job is
+done. When the delete itself fails, the reply has the reason and the return
+code of IDCAMS. A catalog entry whose data set is not on its volume is removed
+by #cmd("delete"), as the session in @ug-data-rename shows.
+
+=== What a Rename of a Data Set Does <ug-data-rename>
+
+#idx("rename", "data set")#idx("VSAM")#idx("generation data group")#idx("alias")
+#idx("550", "rename")
+A rename of a whole data set renames it on its volumes and changes the catalog.
+Every volume of the data set has to be mounted. The session shows renames that
+FTPD refuses, a catalog entry that has no data set, and a rename that works:
+
+#screen(raw(read("../ex/ug-data/d-rename.txt"), block: true))
+
+For a whole data set #cmd("RNFR") only checks your access and that the name is
+cataloged. The refusals of the session therefore come with the reply to
+#cmd("RNTO"), and nothing is renamed. Note these rules:
+
+- *A VSAM data set cannot be renamed.* #cmd("delete") and #cmd("rmdir") work
+  on it.
+- *A generation of a generation data group cannot be renamed*, and no data set
+  can be renamed to a name of the form #cmd("group.GnnnnVnn") when that group
+  exists, also when the group has room for another generation. When there is no
+  such group, a new name of this form is refused too.
+- *The catalog entry has to fit the volume.* A data set that the catalog names
+  but that is not on the volume cannot be renamed. #cmd("delete") removes the
+  entry, as the #cmd("TEST.GHOST") of the session.
+- *The new catalog entry carries the volumes and the device types only.* An
+  owner or an expiration date that the old entry recorded is not taken over. An
+  entry for the system residence volume gets the serial number of that volume.
+- *Aliases stay with the data set.* An alias cannot stand for an entry of
+  another catalog, so a data set that moves to a high level qualifier in another
+  catalog loses its aliases. The reply is then
+  #cmd("250 OLD renamed to NEW; not every alias of it was kept."), and the
+  operator sees their names (#cmd("FTPD084W")). A data set with more than 32
+  aliases is not renamed.
+- *The master catalog is protected.* A rename to a name that the master catalog
+  holds needs UPDATE on that catalog, as a #cmd("put") of a new data set there
+  does. A rename from the master catalog to a name under your own user ID
+  in a user catalog needs READ on the master catalog only.
+- *A catalog alias itself is not renamed.* The reply says that the name is not
+  a data set on the volume, or that it is a catalog alias. Give #cmd("rename")
+  the name of the data set.
+
+The _FTPD Reference_, "Renaming a Data Set", lists every reply.
+
+=== A Volume That Is Not Mounted <ug-data-volume>
+
+#idx("volume", "not mounted")#idx("550", "volume not mounted")#idx("IEF238D")
+A data set can be cataloged on a volume that is not mounted or whose device is
+offline. FTPD answers a command that needs such a volume at once with
+#cmd("550 NAME is on a volume that is not mounted."). It does not ask the
+operator to mount the volume. Ask the operator to mount it, and send the
+command again. A data set on several volumes needs every one of them.
+
+#screen(raw(read("../ex/ug-data/d-nomount.txt"), block: true))
+
+The reply names the data set, also when the command named a member. It answers
+#cmd("get"), #cmd("put"), #cmd("append"), #cmd("delete"), #cmd("rmdir") and
+#cmd("rename") (for a data set with the reply to #cmd("RNTO"), for a member
+already with the reply to #cmd("RNFR")).
+
+A listing is different:
+
+- *The names of the data sets* come from the catalog. #cmd("dir") lists a data
+  set on a volume that is not mounted and shows the volume in the first column,
+  here #cmd("GONE01"), with no attributes.
+- *The members of a partitioned data set* are on the volume. FTPD cannot tell
+  that a data set on a volume that is not mounted is partitioned: a
+  #cmd("cd") to it sets a prefix, and #cmd("dir") of that prefix or of
+  #cmd("'DSN(*)'") answers #cmd("550 No data sets found."). When the volume is
+  taken away after the #cmd("cd") into the data set, #cmd("dir") answers with
+  the #cmd("550") for a volume that is not mounted.
+
+Up to FTPD 1.3.4 a transfer, a delete or a rename of such a data set made the
+system ask the operator to mount the volume (message #cmd("IEF238D")), and the
+client got no reply until the request was answered.
 
 === A Data Set Under Retention <ug-data-retained>
 
