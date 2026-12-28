@@ -158,7 +158,8 @@ last column is the section with the session.
     [#cmd("550 Cannot allocate dataset NAME") or #cmd("550 Cannot create NAME")],
       [MVS did not create the data set. One cause: the first qualifier has no
       alias, and you have no UPDATE on the master catalog. The console then
-      shows #cmd("RAKF000A") with that catalog.], [@ug-security-dsn],
+      shows #cmd("RAKF000A") with that catalog. Ask the administrator for an
+      alias for the qualifier.], [@ug-security-dsn],
     [#cmd("550 NAME is retained until DATE ... and is not opened for writing before then.")],
       [The data set has not reached its expiration date and is not overwritten.
       Delete it, or store under another name.], [@ug-data-retained],

@@ -499,8 +499,9 @@ data set that it opens when that data set has the indicator.
 A new data set whose first qualifier has no alias is cataloged in the master
 catalog, and also needs UPDATE on that catalog. Without it the reply is
 #cmd("550 Cannot allocate dataset NAME") (#cmd("STOR"), #cmd("APPE")) or
-#cmd("550 Cannot create NAME") (#cmd("MKD")). The _FTPD User's Guide_,
-"Controlling Access to Data Sets", has the RAKF commands.
+#cmd("550 Cannot create NAME") (#cmd("MKD")). The normal remedy is an alias for
+the first qualifier. The _FTPD User's Guide_, "Controlling Access to Data
+Sets", describes it.
 
 == Renaming a Data Set <ref-cmd-rename>
 

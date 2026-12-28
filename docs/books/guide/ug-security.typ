@@ -184,13 +184,44 @@ ID too. Without the access, #cmd("put") and #cmd("append") answer
 #cmd("550 Cannot create NAME"), no data set is created, and the console shows
 #cmd("RAKF000A") with the name of the master catalog.
 
-The following commands give the group #cmd("USER") that access. Put your own
-group or user ID in its place. After them, reload the profiles with
-#cmd("S RAKFPROF"). On TK5 Update 6 the profile #cmd("SYS1.MCAT.*") is there
-already:
+#idx("alias", "for a first qualifier")#idx("user catalog")#idx("DEFINE ALIAS")
+*Give the first qualifier an alias.* This is the normal way. With an alias that
+leads to a user catalog, MVS catalogs the new data sets of that qualifier in
+the user catalog, and the user needs no UPDATE on the master catalog. An
+administrator defines the alias once, with a job like this one, here for the
+qualifier #cmd("PROJ"). Put your job card in front, and the name of a user
+catalog of your system in the place of #cmd("your.user.catalog"):
 
 #screen(```
-PERMIT 'SYS1.MCAT.*' ID(USER) ACCESS(UPDATE)
+//ALIAS    EXEC PGM=IDCAMS
+//SYSPRINT DD SYSOUT=*
+//SYSIN    DD *
+  DEFINE ALIAS (NAME(PROJ) RELATE(your.user.catalog))
+/*
+```)
+
+For names under a user ID, the user ID is the name of the alias. The IDCAMS
+command #cmd("LISTCAT USERCATALOG") lists the user catalogs, and
+#cmd("LISTCAT ENTRIES(PROJ) ALL") shows whether the alias exists. The job
+writes into the master catalog, so run it under a user who may do that. Define
+the alias before the first data set of the qualifier is created: the command
+does not move entries that are already in the master catalog.
+
+#idx("master catalog", "UPDATE as an exception")
+*UPDATE on the master catalog, as an exception.* Use it only where an alias does
+not solve the case.
+
+#note[*Normal users should not have UPDATE on the master catalog.* The access
+holds for the whole master catalog, not only for the names that the user works
+with. Give it to single users or to a small group of its own, never to a group
+such as #cmd("USER").]
+
+RAKF gives access to groups. So connect the few users concerned to a group of
+their own in the RAKF table of users, here #cmd("CATUPD"), and permit that
+group. On TK5 Update 6 the profile #cmd("SYS1.MCAT.*") is there already:
+
+#screen(```
+PERMIT 'SYS1.MCAT.*' ID(CATUPD) ACCESS(UPDATE)
 ```)
 
 On MVS/CE, define the profile first:
@@ -198,16 +229,18 @@ On MVS/CE, define the profile first:
 #screen(```
 ADDSD SYS1.VSAM.MASTER.CAT UACC(READ)
 PERMIT SYS1.VSAM.MASTER.CAT ID(ADMIN) ACCESS(ALTER)
-PERMIT SYS1.VSAM.MASTER.CAT ID(USER) ACCESS(UPDATE)
+PERMIT SYS1.VSAM.MASTER.CAT ID(CATUPD) ACCESS(UPDATE)
 ```)
 
 The line for #cmd("ADMIN") is needed because the new profile hides the lines of
 #cmd("DATASET *") for this catalog. Without it, the group #cmd("ADMIN") loses
-the ALTER access that it has there through #cmd("DATASET *").
+the ALTER access that it has there through #cmd("DATASET *"). Look at the lines
+of #cmd("DATASET *") on your system: every other group that must keep its access
+to the master catalog needs a line in the new profile too.
 
-This access holds for the whole master catalog. A name whose first qualifier
-has an alias is cataloged in a user catalog, and needs no UPDATE on the master
-catalog.
+Then reload the profiles with #cmd("S RAKFPROF"), or with #cmd("S RAKF") when
+you have changed the table of users too. A new group of a user counts from the
+next login.
 
 #note[*A list of data sets shows names, not contents.* A catalog list
 (#cmd("LIST") without a partitioned data set as working directory) returns
