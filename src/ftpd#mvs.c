@@ -209,6 +209,7 @@ alloc_existing(const char *dsn, char status, int opts, int retpd,
     ddout[0] = '\0';
     memset(&rb, 0, sizeof(rb));
     memset(tu, 0, sizeof(tu));
+    memset(tu_list, 0, sizeof(tu_list));
 
     tu_put(&tu[n++], 0x0055, 1, 8, NULL);                     /* DALRTDDN */
     tu_put(&tu[n++], 0x0002, 1, (int)strlen(dsn), dsn);       /* DALDSNAM */
