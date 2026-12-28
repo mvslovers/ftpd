@@ -38,6 +38,7 @@
 #include <mvs/racf.h>
 #include <mbtcheck.h>
 #include "tstdata.h"
+#include "tststub.h"
 
 #define DFLT_DSN    "IBMUSER.FTPD.TOPN"
 
@@ -50,26 +51,6 @@ static char     asked[64];          /* resource of the last RACHECK      */
 static int      opens;              /* fopen, __listpd, __walkpd,
                                     ** __renmemv, DELETE of a member     */
 static int      scratches;          /* DELETE of a whole data set        */
-static int      last_code;
-static char     last_text[256];
-
-int
-ftpd_session_reply(ftpd_session_t *s, int code, const char *fmt, ...)
-{
-    va_list ap;
-
-    (void)s;
-    last_code = code;
-    va_start(ap, fmt);
-    vsnprintf(last_text, sizeof(last_text), fmt, ap);
-    va_end(ap);
-    return 0;
-}
-
-int ftpd_data_open(ftpd_session_t *s)  { (void)s; return -1; }
-int ftpd_racf_allowed(int rc) { return rc == 0 || rc == FTPD_RACF_NOTPROT; }
-void ftpd_acee_enter(ftpd_session_t *s) { (void)s; }
-void ftpd_acee_leave(ftpd_session_t *s) { (void)s; }
 
 static int
 tstopn_racf_auth(ACEE *acee, const char *classname, const char *resource,
@@ -186,13 +167,6 @@ fresh(int rc, int ind)
     scratches = 0;
     last_code = 0;
     last_text[0] = '\0';
-}
-
-static int
-denied(void)
-{
-    return last_code == FTP_550
-        && strncmp(last_text, "Access denied to ", 17) == 0;
 }
 
 typedef int (*command_t)(ftpd_session_t *, const char *);

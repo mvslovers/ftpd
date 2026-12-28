@@ -400,6 +400,25 @@ denied_reply(ftpd_session_t *sess, const char *dsn)
 }
 
 /* --------------------------------------------------------------------
+** Helper: send the reply when 'rc' from alloc_for_open() says that the
+** volume is not mounted or that the user may not open the data set.
+**
+** Returns 1 when the reply was sent, 0 when 'rc' is neither of the two.
+** ----------------------------------------------------------------- */
+static int
+refused_reply(ftpd_session_t *sess, int rc, const char *dsn)
+{
+    if (rc == S99_NOVOL)
+        novol_reply(sess, dsn);
+    else if (rc == S99_DENIED)
+        denied_reply(sess, dsn);
+    else
+        return 0;
+
+    return 1;
+}
+
+/* --------------------------------------------------------------------
 ** Helper: may a member of 'dsn' be renamed?  __renmemv() allocates and
 ** opens the PDS itself, so the question is put on a DD of our own ahead of
 ** it.  Returns what alloc_for_open() returns.
@@ -1926,14 +1945,8 @@ ftpd_mvs_list(ftpd_session_t *sess, const char *arg, int nlst)
             ftpd_mvs_free_dd(sess);
         }
         ftpd_acee_leave(sess);
-        if (arc == S99_NOVOL) {
-            novol_reply(sess, prefix);
+        if (refused_reply(sess, arc, prefix))
             return 0;
-        }
-        if (arc == S99_DENIED) {
-            denied_reply(sess, prefix);
-            return 0;
-        }
         if (ftpd_list_nomem(pds, list_errno)) {
             ftpd_log(LOG_ERROR, "LIST: out of storage reading the "
                      "directory of %s", prefix);
@@ -2363,14 +2376,8 @@ ftpd_mvs_retr(ftpd_session_t *sess, const char *arg)
     ftpd_acee_enter(sess);
     rc = alloc_for_open(sess, dsn, S99_SHR, 0, 0, RACF_ATTR_READ);
     ftpd_acee_leave(sess);
-    if (rc == S99_NOVOL) {
-        novol_reply(sess, dsn);
+    if (refused_reply(sess, rc, dsn))
         return 0;
-    }
-    if (rc == S99_DENIED) {
-        denied_reply(sess, dsn);
-        return 0;
-    }
     if (member[0])
         snprintf(ddfile, sizeof(ddfile), "DD:%s(%s)", sess->cur_dd, member);
     else
@@ -3721,14 +3728,8 @@ ftpd_mvs_dele(ftpd_session_t *sess, const char *arg)
     }
 
     rc = delete_on_dd(sess, dsn, member, &cc);
-    if (rc == S99_NOVOL) {
-        novol_reply(sess, dsn);
+    if (refused_reply(sess, rc, dsn))
         return 0;
-    }
-    if (rc == S99_DENIED) {
-        denied_reply(sess, dsn);
-        return 0;
-    }
     if (rc != 0) {
         ftpd_session_reply(sess, FTP_550,
             "DELE fails: %s could not be allocated, it may be in use.", dsn);
@@ -3906,14 +3907,8 @@ ftpd_mvs_rnfr(ftpd_session_t *sess, const char *arg)
     }
 
     rc = member[0] ? member_exists(sess, dsn, member) : 1;
-    if (rc == S99_NOVOL) {
-        novol_reply(sess, dsn);
+    if (refused_reply(sess, rc, dsn))
         return 0;
-    }
-    if (rc == S99_DENIED) {
-        denied_reply(sess, dsn);
-        return 0;
-    }
     if (rc != 1) {
         ftpd_session_reply(sess, FTP_550,
             "RNFR fails: %s(%s) does not exist.", dsn, member);
@@ -4004,12 +3999,7 @@ ftpd_mvs_rnto(ftpd_session_t *sess, const char *arg)
         ** rc 4 for an occupied target are exactly the two answers __locate()
         ** could never give here (#92).  It is given the volume, and so
         ** allocates with S99NOMNT. */
-        rc = member_rename_check(sess, dsn);
-        if (rc == S99_NOVOL || rc == S99_DENIED) {
-            if (rc == S99_NOVOL)
-                novol_reply(sess, dsn);
-            else
-                denied_reply(sess, dsn);
+        if (refused_reply(sess, member_rename_check(sess, dsn), dsn)) {
             sess->rnfr_path[0] = '\0';
             return 0;
         }

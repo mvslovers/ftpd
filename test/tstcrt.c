@@ -28,6 +28,7 @@
 #include <mvs/racf.h>
 #include <mbtcheck.h>
 #include "tstdata.h"
+#include "tststub.h"
 
 #define DFLT_NEW    "IBMUSER.FTPD.TCRT.NEW"
 #define OLD_PDS     "SYS1.MACLIB"
@@ -40,26 +41,6 @@ static int      rc_alter;           /* RAKF's answer for ALTER      */
 static int      alter_asked;
 static int      allocations;        /* __dsalcf() and __svc99()     */
 static int      opens;
-static int      last_code;
-static char     last_text[256];
-
-int
-ftpd_session_reply(ftpd_session_t *s, int code, const char *fmt, ...)
-{
-    va_list ap;
-
-    (void)s;
-    last_code = code;
-    va_start(ap, fmt);
-    vsnprintf(last_text, sizeof(last_text), fmt, ap);
-    va_end(ap);
-    return 0;
-}
-
-int ftpd_data_open(ftpd_session_t *s)  { (void)s; return -1; }
-int ftpd_racf_allowed(int rc) { return rc == 0 || rc == FTPD_RACF_NOTPROT; }
-void ftpd_acee_enter(ftpd_session_t *s) { (void)s; }
-void ftpd_acee_leave(ftpd_session_t *s) { (void)s; }
 
 static int
 tstcrt_racf_auth(ACEE *acee, const char *classname, const char *resource,
@@ -169,13 +150,6 @@ fresh(int update, int alter)
     opens = 0;
     last_code = 0;
     last_text[0] = '\0';
-}
-
-static int
-denied(void)
-{
-    return last_code == FTP_550
-        && strncmp(last_text, "Access denied to ", 17) == 0;
 }
 
 typedef int (*command_t)(ftpd_session_t *, const char *);
