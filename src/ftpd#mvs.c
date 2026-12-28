@@ -390,9 +390,27 @@ catlist_line(void *arg, int msgno, const char *text, int len)
         return;
     }
 
-    for (i += 9, n = 0; n < 44 && i + n < len && text[i + n] != ' '; n++)
-        name[n] = text[i + n];
+    /* The whole rest of the line, less the padding: a name cut off at a
+    ** blank could pass catalog_name_ok() as another name.  Too long is no
+    ** name either. */
+    i += 9;
+    for (n = len - i; n > 0; n--)
+        if (text[i + n - 1] != ' ' && text[i + n - 1] != '\0')
+            break;
+    if (n > 44)
+        n = 0;
+    memcpy(name, text + i, n);
     name[n] = '\0';
+}
+
+/* --------------------------------------------------------------------
+** A name out of the catalog goes into an IDCAMS command only when it is a
+** data set name, as a name from the client has to be.
+** ----------------------------------------------------------------- */
+static int
+catalog_name_ok(const char *name)
+{
+    return strchr(name, '(') == NULL && ftpd_dsn_valid(name, 0);
 }
 
 /* The caller frees the result.  NULL when the entry cannot be listed. */
@@ -445,7 +463,7 @@ member_base(const char *dsn, char out[45])
         return;
 
     cl = catlist_read(dsn);
-    if (cl && cl->is_alias && cl->real[0])
+    if (cl && cl->is_alias && catalog_name_ok(cl->real))
         snprintf(out, 45, "%s", cl->real);
     free(cl);
 }
@@ -688,7 +706,10 @@ rename_dataset(ftpd_session_t *sess, const char *src, const char *dsn,
     }
 
     for (i = 0; i < cl->aliases; i++) {
-        rc = idcams(" DEFINE ALIAS (NAME(%s) RELATE(%s))", cl->alias[i], dsn);
+        rc = -1;        /* reported when no command was run */
+        if (catalog_name_ok(cl->alias[i]))
+            rc = idcams(" DEFINE ALIAS (NAME(%s) RELATE(%s))",
+                        cl->alias[i], dsn);
         if (rc != 0) {
             ftpd_log_wto("FTPD084W RENAME DROPPED ALIAS %s, RC=%d",
                          cl->alias[i], rc);

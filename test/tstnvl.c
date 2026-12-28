@@ -14,6 +14,10 @@
 ** through an alias has to reach DELETE and __renmemv() under the real name,
 ** and a data set rename has to keep the aliases of the data set.
 **
+** A name read from the catalog goes into a command only when it is a data
+** set name.  LISTCAT is replaced for these cases, to list names that are
+** none.
+**
 ** PARM='<name>' is a data set name that must not exist, default
 ** IBMUSER.FTPD.TNVL; no data set or alias may exist under it or under
 ** "<name>." either.  The test allocates the data set, so that the commands
@@ -58,6 +62,8 @@ static char     renmem_vol[7];      /* volume given to __renmemv()      */
 static char     renmem_dsn[45];     /* ... and the data set name        */
 static char     delete_cmd[128];    /* the last idcams() DELETE         */
 static int      alias_fails;        /* DEFINE ALIAS is to fail          */
+static int      defines;            /* DEFINE ALIAS                     */
+static char     listed[2][128];     /* what LISTCAT is to print, or ""  */
 static char     wtos[512];          /* what went to the console         */
 static int      renames;            /* __renamev()                      */
 static int      renames_fail;       /* ... and it is to fail            */
@@ -108,14 +114,37 @@ tstnvl_idcams(const char *fmt, ...)
     va_end(ap);
 
     /* real: it is what keeps the aliases of a renamed data set */
-    if (strstr(cmd, "DEFINE ALIAS "))
+    if (strstr(cmd, "DEFINE ALIAS ")) {
+        defines++;
         return alias_fails ? 8 : idcams("%s", cmd);
+    }
 
     utilities++;
     snprintf(delete_cmd, sizeof(delete_cmd), "%s", cmd);
     if (strstr(cmd, "DELETE ") && strstr(cmd, " FILE(TSTNVLDD)"))
         deletes_on_dd++;
     return 8;
+}
+
+/* LISTCAT: the lines in listed[] when there are any, else the real one. */
+static int
+tstnvl_idcams_sysprint(IDCAMS_SYSPRINT fn, void *arg, const char *fmt, ...)
+{
+    char cmd[128];
+    va_list ap;
+    int i;
+
+    if (listed[0][0]) {
+        for (i = 0; i < 2; i++)
+            fn(arg, 0, listed[i], (int)strlen(listed[i]));
+        return 0;
+    }
+
+    va_start(ap, fmt);
+    vsnprintf(cmd, sizeof(cmd), fmt, ap);
+    va_end(ap);
+
+    return idcams_sysprint(fn, arg, "%s", cmd);
 }
 
 static void
@@ -162,6 +191,7 @@ tstnvl_renamev(const char *dsn, const char *vol, const char *newdsn)
 #define __svc99     tstnvl_svc99
 #define fopen       tstnvl_fopen
 #define idcams      tstnvl_idcams
+#define idcams_sysprint tstnvl_idcams_sysprint
 #define __renmemv   tstnvl_renmemv
 #define __renamev   tstnvl_renamev
 #define ftpd_log_wto    tstnvl_wto
@@ -169,6 +199,7 @@ tstnvl_renamev(const char *dsn, const char *vol, const char *newdsn)
 #undef __svc99
 #undef fopen
 #undef idcams
+#undef idcams_sysprint
 #undef __renmemv
 #undef __renamev
 #undef ftpd_log_wto
@@ -228,6 +259,9 @@ fresh(int error)
     renmem_dsn[0] = '\0';
     delete_cmd[0] = '\0';
     alias_fails = 0;
+    defines = 0;
+    listed[0][0] = '\0';
+    listed[1][0] = '\0';
     wtos[0] = '\0';
     renames = 0;
     renames_fail = 0;
@@ -467,6 +501,45 @@ main(int argc, char **argv)
           strstr(last_text, "not every alias") != NULL &&
           strstr(wtos, "FTPD084W") != NULL,
           "RNTO, alias not defined again: 250 says so, FTPD084W");
+
+    /* --- names from the catalog that are no data set names ------------ */
+    {
+        const char *bad[3] = { "%s;X", "%s X", "%s(X)" };
+        char name[FTPD_MAX_DSN_LEN + 16];
+        char msg[128];
+        int i;
+
+        for (i = 0; i < 3; i++) {
+            snprintf(name, sizeof(name), bad[i], lib);
+
+            fresh(0);
+            snprintf(listed[0], sizeof(listed[0]), " ALIAS --------- %s",
+                     liba);
+            snprintf(listed[1], sizeof(listed[1]), "     NONVSAM--%s   ",
+                     name);
+            snprintf(qm, sizeof(qm), "'%s(A)'", liba);
+            ftpd_mvs_dele(&session, qm);
+            snprintf(want, sizeof(want), " DELETE '%s(A)' FILE(", liba);
+            snprintf(msg, sizeof(msg),
+                     "DELE member, listed name %d not usable: not used", i);
+            CHECK(strstr(delete_cmd, want) != NULL, msg);
+        }
+
+        fresh(0);
+        snprintf(listed[0], sizeof(listed[0]), " NONVSAM ------- %s", dsn);
+        snprintf(listed[1], sizeof(listed[1]), "     ALIAS----%s;X", dsna);
+        strcpy(session.rnfr_path, dsn);
+        ftpd_mvs_rnto(&session, other);
+        CHECK(last_code == FTP_250 && defines == 0 &&
+              strstr(last_text, "not every alias") != NULL &&
+              strstr(wtos, "FTPD084W") != NULL,
+              "RNTO, listed alias not usable: no DEFINE, FTPD084W");
+
+        fresh(0);
+        strcpy(session.rnfr_path, newdsn);
+        ftpd_mvs_rnto(&session, q);
+        CHECK(last_code == FTP_250, "RNTO back after it: 250");
+    }
 
     CHECK(idcams(" DELETE '%s'", lib) == 0, "the scratch PDS is deleted");
 

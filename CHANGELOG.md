@@ -41,8 +41,9 @@ when it belongs to uid 0 with mode `0755`.
   were recorded in its old catalog entry.
 - A catalog alias stays with its data set when the data set is renamed. It
   cannot stand for an entry of another catalog: renamed to a high level
-  qualifier in another catalog, the data set loses its aliases, and the reply and
-  `FTPD084W` say which. A data set with more than 32 aliases is not renamed.
+  qualifier in another catalog, the data set loses its aliases: the reply says
+  that not every alias was kept, and `FTPD084W` on the console names them. A
+  data set with more than 32 aliases is not renamed.
 - A catalog entry whose data set is not on the volume can no longer be renamed
   (`550 ... is not a data set on volume ...`). `DELE` removes such an entry.
 
