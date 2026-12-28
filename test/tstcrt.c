@@ -117,6 +117,8 @@ tstcrt_svc99(void *p)
     for (int i = 0; ; i++) {
         s99_tu_t *tu = (s99_tu_t *)((unsigned long)list[i] & 0x7FFFFFFF);
 
+        if (tu == NULL)
+            break;
         if (tu->key == 0x0004 && tu->parm1[0] != 0x04)      /* DALSTATS */
             return 0;
         if ((unsigned long)list[i] & 0x80000000)
