@@ -246,7 +246,9 @@ included:
   first or last.
 
 A #cmd("*") in a line whose group does not sort last can make the reload end
-with #cmd("U0200"). RAKF then keeps the old table.
+with #cmd("U0200"). RAKF then keeps the old table. Correct the member before
+the next IPL: RAKF 1.2.x that starts without a valid table of users allows
+every login.
 
 On TK5 Update 6 the profile #cmd("SYS1.MCAT.*") is there already:
 
