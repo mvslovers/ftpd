@@ -175,6 +175,10 @@ last column is the section with the session.
       [#cmd("delete"), #cmd("rmdir") or #cmd("rename") of a data set that
       another job holds, as a rule. Try again when it is free.],
       [@ug-data-manage],
+    [#cmd("550 Rename fails: NAME does not exist.")],
+      [The data set is no longer cataloged, for example because it was deleted
+      after the client named it. Check the name with #cmd("dir").],
+      [@ug-data-rename],
     [#cmd("550 Rename fails: NAME is a VSAM data set.")],
       [A VSAM data set cannot be renamed.], [@ug-data-rename],
     [#cmd("550 Rename fails: NAME is a generation of a generation data group.")],
