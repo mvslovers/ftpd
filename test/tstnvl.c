@@ -432,6 +432,59 @@ not_mounted(const char *label, command_t cmd, const char *arg)
     refused(label);
 }
 
+/* The address form of jfcbexad and JFCBXTTR: 16 bytes in front of the block */
+static void
+swa_address(void *field, const void *block)
+{
+    unsigned long at = (unsigned long)block - 16;
+    unsigned char *f = field;
+
+    f[0] = (unsigned char)(at >> 16);
+    f[1] = (unsigned char)(at >> 8);
+    f[2] = (unsigned char)at;
+}
+
+/* A JFCB with 36 volumes: five in the JFCB, then three extension blocks */
+static void
+volume_list(void)
+{
+    static JFCB jfcb;
+    static unsigned char ext[3][176];
+    static const int probe[] = { 0, 4, 5, 19, 20, 34, 35 };
+    char vol[7];
+    char want[8];
+    int right = 0;
+    int i;
+    int n;
+
+    for (i = 0; i < 36; i++) {
+        void *at;
+
+        if (i < 5)
+            at = jfcb.jfcbvols + i * 6;
+        else
+            at = ext[(i - 5) / 15] + 4 + (i - 5) % 15 * 6;
+        snprintf(want, sizeof(want), "V%05d", i);
+        memcpy(at, want, 6);
+    }
+    swa_address(jfcb.jfcbexad, ext[0]);
+    swa_address(ext[0], ext[1]);
+    swa_address(ext[1], ext[2]);
+    jfcb.jfcbnvol = 36;
+
+    for (n = 0; n < (int)(sizeof(probe) / sizeof(probe[0])); n++) {
+        snprintf(want, sizeof(want), "V%05d", probe[n]);
+        if (jfcb_volume(&jfcb, probe[n], vol) == 0 && strcmp(vol, want) == 0)
+            right++;
+    }
+    CHECK(right == n, "the volumes of a JFCB and its extension blocks");
+
+    memset(ext[0], 0, 3);           /* the chain ends after one block */
+    CHECK(jfcb_volume(&jfcb, 19, vol) == 0 &&
+          jfcb_volume(&jfcb, 20, vol) == -1,
+          "no volume behind the end of the chain");
+}
+
 int
 main(int argc, char **argv)
 {
@@ -451,6 +504,8 @@ main(int argc, char **argv)
     LOCWORK lw;
 
     printf("=== FTPD volume not mounted tests (#494) ===\n");
+
+    volume_list();
 
     memset(&lw, 0, sizeof(lw));
     if (__locate(dsn, &lw) == 0 ||

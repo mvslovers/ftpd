@@ -266,6 +266,72 @@ ftpd_mvs_free_dd(ftpd_session_t *sess)
 }
 
 /* --------------------------------------------------------------------
+** Helper: the SWA block at the three-byte address 'at', NULL for zero.
+** Such an address points 16 bytes in front of the block.
+** ----------------------------------------------------------------- */
+static const unsigned char *
+swa_block(const void *at)
+{
+    const unsigned char *a = at;
+    unsigned long addr = ((unsigned long)a[0] << 16
+                          | (unsigned long)a[1] << 8
+                          | (unsigned long)a[2]);
+
+    return addr ? (const unsigned char *)(addr + 16) : NULL;
+}
+
+/* --------------------------------------------------------------------
+** Helper: the JFCB of DD 'ddname', NULL when there is no such DD.
+** ----------------------------------------------------------------- */
+static const JFCB *
+dd_jfcb(const char *ddname)
+{
+    DSAB *dsab = get_dsab(0, ddname);
+    TIOTDD *dd;
+
+    if (!dsab || !(dd = dsab->dsabtiot))
+        return NULL;
+
+    return (const JFCB *)swa_block(dd->TIOEJFCB);
+}
+
+/* --------------------------------------------------------------------
+** Helper: volume serial 'i' of a JFCB, from 0 and below jfcbnvol.
+**
+** Five serials are in the JFCB itself, the others in its extension blocks,
+** 15 to a block from offset 4.  jfcbexad addresses the first block, each
+** block begins with the address of the next one (IEFJFCBX).
+**
+** Returns 0, or -1 when the chain of blocks ends before volume 'i'.
+** ----------------------------------------------------------------- */
+#define JFCB_VOLS       5
+#define JFCBX_VOLS      15
+#define JFCBX_VOL_AT    4
+
+static int
+jfcb_volume(const JFCB *jfcb, int i, char vol[7])
+{
+    const unsigned char *ext;
+    const void *serial;
+
+    if (i < JFCB_VOLS) {
+        serial = jfcb->jfcbvols + i * 6;
+    } else {
+        ext = swa_block(jfcb->jfcbexad);
+        for (i -= JFCB_VOLS; ext && i >= JFCBX_VOLS; i -= JFCBX_VOLS)
+            ext = swa_block(ext);
+        if (!ext)
+            return -1;
+        serial = ext + JFCBX_VOL_AT + i * 6;
+    }
+
+    memcpy(vol, serial, 6);
+    vol[6] = '\0';
+
+    return 0;
+}
+
+/* --------------------------------------------------------------------
 ** Helper: the data set name and volume on DD 'ddname'.
 **
 ** The JFCB of the DD holds the data set name and the volume that OPEN
@@ -276,18 +342,11 @@ ftpd_mvs_free_dd(ftpd_session_t *sess)
 static int
 dd_name(const char *ddname, char dsn[45], char vol[7])
 {
-    DSAB *dsab = get_dsab(0, ddname);
-    TIOTDD *dd;
-    const JFCB *jfcb;
+    const JFCB *jfcb = dd_jfcb(ddname);
     int n;
 
-    if (!dsab || !(dd = dsab->dsabtiot))
+    if (!jfcb)
         return -1;
-
-    /* TIOEJFCB points 16 bytes in front of the JFCB, in the SWA */
-    jfcb = (const JFCB *)(((unsigned char)dd->TIOEJFCB[0] << 16
-                           | (unsigned char)dd->TIOEJFCB[1] << 8
-                           | (unsigned char)dd->TIOEJFCB[2]) + 16);
 
     memcpy(dsn, jfcb->jfcbdsnm, 44);
     for (n = 44; n > 0 && dsn[n - 1] == ' '; n--)
@@ -416,29 +475,25 @@ volume_retained(const char *dsn, const char *vol, ftpd_ret_date_t *until)
 /* --------------------------------------------------------------------
 ** Helper: the expiration date on the volume that OPEN EXTEND works on.
 **
-** For a data set on several volumes that is the last volume of the catalog
-** entry which holds the data set, not the first one.  The catalog is asked,
-** under the name on the DD: a JFCB lists five volumes only.  A list that
-** does not fit into one work area of __locate() is not looked at.
+** For a data set on several volumes that is the last volume of the DD which
+** holds the data set, not the first one.  The volumes are those of the DD's
+** JFCB, the list OPEN works with.
 ** ----------------------------------------------------------------- */
 static int
-extend_retained(const char *dsn, ftpd_ret_date_t *until)
+extend_retained(const char *ddname, const char *dsn, ftpd_ret_date_t *until)
 {
-    LOCWORK lw;
+    const JFCB *jfcb = dd_jfcb(ddname);
     char vol[7];
     int rc;
     int i;
 
-    memset(&lw, 0, sizeof(lw));
-    if (__locate(dsn, &lw) != 0)
+    if (!jfcb)
         return 0;
 
-    i = catvol_count(&lw);
-    if (i > CATVOL_MAX)
-        return 0;
-
+    i = (unsigned char)jfcb->jfcbnvol;
     while (--i > 0) {           /* the first volume is the caller's */
-        catvol_serial(&lw, i, vol);
+        if (jfcb_volume(jfcb, i, vol) != 0)
+            continue;
         rc = volume_retained(dsn, vol, until);
         if (rc >= 0)
             return rc;
@@ -475,7 +530,7 @@ dd_retained(const char *ddname, int extend, ftpd_ret_date_t *until)
     if (volume_retained(dsn, vol, until) == 1)
         return 1;
 
-    return extend && extend_retained(dsn, until);
+    return extend && extend_retained(ddname, dsn, until);
 }
 
 /* --------------------------------------------------------------------
