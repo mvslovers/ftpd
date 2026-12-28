@@ -1800,7 +1800,8 @@ fi
 #
 # DELE and RNTO of a member open the PDS for output too.  A PDS that is under
 # retention AND holds a member cannot be built over FTP (every STOR into one
-# that MKD created with RETPD is refused), so a batch job builds it.
+# that MKD created with RETPD is refused), so a batch job builds it.  It does so
+# twice: with a retention period, and with day 000 of a coming year.
 #
 # Needs RETPD (SITE RETPD, #130).  Expiration is one day ahead, so the data
 # sets are deleted at the end: DELE and RMD of a whole data set do not ask for
@@ -1884,11 +1885,16 @@ else
     tail -8 "$FTP_OUT" | sed 's/^/    /'
 fi
 
-DSN_RETM="${HLQ}.TEST.RETMBR"
-ftp_run "rmdir '$DSN_RETM'" /dev/null
+# retm_case <dsn> <LABEL= value> <pattern of the 550 reply> <name>
+# A batch job builds a retained PDS with member M1; DELE and RNTO of the member
+# must be refused at once and leave the PDS as it was.
+retm_case() {
+    local dsn="$1" label="$2" reply="$3" name="$4"
+    local job="" ready=0 refused
 
-info "DELE and RNTO of a member in a retained PDS -> '$DSN_RETM'"
-cat > "$TMPDIR/retm.jcl" <<JCLEOF
+    ftp_run "rmdir '$dsn'" /dev/null
+    info "DELE and RNTO of a member in a PDS $name -> '$dsn'"
+    cat > "$TMPDIR/retm.jcl" <<JCLEOF
 //FTPD12   JOB (ACCT),'FTPD TEST',CLASS=A,MSGCLASS=X
 //STEP1    EXEC PGM=IEBGENER
 //SYSPRINT DD SYSOUT=*
@@ -1896,56 +1902,69 @@ cat > "$TMPDIR/retm.jcl" <<JCLEOF
 //SYSUT1   DD *
 RETAINED-MEMBER
 /*
-//SYSUT2   DD DSN=$DSN_RETM(M1),DISP=(NEW,CATLG),
-//            UNIT=SYSDA,SPACE=(TRK,(1,1,2)),LABEL=RETPD=1,
+//SYSUT2   DD DSN=$dsn(M1),DISP=(NEW,CATLG),
+//            UNIT=SYSDA,SPACE=(TRK,(1,1,2)),LABEL=$label,
 //            DCB=(RECFM=FB,LRECL=80,BLKSIZE=3120)
 JCLEOF
-FTP_OUT="$TMPDIR/ftp_ret_job.log"
-ftp_run "site filetype=jes
+    FTP_OUT="$TMPDIR/ftp_ret_job.log"
+    ftp_run "site filetype=jes
 type ascii
 put $TMPDIR/retm.jcl retm.jcl" "$FTP_OUT"
-RETM_JOB=$(grep -o 'JOB[0-9][0-9][0-9][0-9][0-9]' "$FTP_OUT" | head -1)
-RETM_READY=0
-for _ in $(seq 30); do
-    [ -n "$RETM_JOB" ] || break
-    ftp_run "site filetype=jes
+    job=$(grep -o 'JOB[0-9][0-9][0-9][0-9][0-9]' "$FTP_OUT" | head -1)
+    for _ in $(seq 30); do
+        [ -n "$job" ] || break
+        ftp_run "site filetype=jes
 ls" "$FTP_OUT"
-    if grep -q " $RETM_JOB .*OUTPUT" "$FTP_OUT"; then
-        RETM_READY=1
-        break
-    fi
-    sleep 2
-done
-FTP_OUT="$TMPDIR/ftp_ret_mbr_before.log"
-ftp_run "ls '$DSN_RETM(*)'" "$FTP_OUT"
-grep -q '^M1' "$FTP_OUT" || RETM_READY=0
+        if grep -q " $job .*OUTPUT" "$FTP_OUT"; then
+            ready=1
+            break
+        fi
+        sleep 2
+    done
+    FTP_OUT="$TMPDIR/ftp_ret_mbr_before.log"
+    ftp_run "ls '$dsn(*)'" "$FTP_OUT"
+    grep -q '^M1' "$FTP_OUT" || ready=0
 
-if [ "$RETM_READY" -eq 1 ]; then
+    if [ "$ready" -ne 1 ]; then
+        fail "PDS $name with a member was not built (job '$job')"
+        tail -6 "$FTP_OUT" | sed 's/^/    /'
+        ftp_run_wd "rmdir '$dsn'" /dev/null
+        return
+    fi
+
     FTP_OUT="$TMPDIR/ftp_ret_mbr.log"
-    ftp_run_wd "delete '$DSN_RETM(M1)'
-rename '$DSN_RETM(M1)' '$DSN_RETM(M2)'
+    ftp_run_wd "delete '$dsn(M1)'
+rename '$dsn(M1)' '$dsn(M2)'
 quote PWD" "$FTP_OUT"
-    RETM_REFUSED=$(grep -cE "^550 .* is retained until [0-9]{4}-[0-9]{2}-[0-9]{2} \([0-9]{4}\.[0-9]{3}\)" "$FTP_OUT")
-    if [ "$RETM_REFUSED" -eq 2 ] && grep -q "^257 " "$FTP_OUT"; then
-        pass "DELE and RNTO of a member in a retained PDS answer 550 with the date"
+    refused=$(grep -cE "^550 .* $reply" "$FTP_OUT")
+    if [ "$refused" -eq 2 ] && grep -q "^257 " "$FTP_OUT"; then
+        pass "DELE and RNTO of a member in a PDS $name answer 550 with the date"
     else
-        fail "member of a retained PDS: $RETM_REFUSED of 2 (DELE, RNTO) answered 550 with a date (a hang is IEC507D)"
+        fail "member of a PDS $name: $refused of 2 (DELE, RNTO) answered 550 with a date (a hang is IEC507D)"
         tail -8 "$FTP_OUT" | sed 's/^/    /'
     fi
 
     FTP_OUT="$TMPDIR/ftp_ret_mbr_after.log"
-    ftp_run_wd "ls '$DSN_RETM(*)'" "$FTP_OUT"
+    ftp_run_wd "ls '$dsn(*)'" "$FTP_OUT"
     if grep -q '^M1' "$FTP_OUT" && ! grep -q '^M2' "$FTP_OUT"; then
-        pass "The retained PDS is unchanged"
+        pass "The PDS $name is unchanged"
     else
-        fail "retained PDS changed or not listed"
+        fail "PDS $name changed or not listed"
         tail -6 "$FTP_OUT" | sed 's/^/    /'
     fi
-else
-    fail "retained PDS with a member was not built (job '$RETM_JOB')"
-    tail -6 "$FTP_OUT" | sed 's/^/    /'
-fi
-ftp_run_wd "rmdir '$DSN_RETM'" /dev/null
+    ftp_run_wd "rmdir '$dsn'" /dev/null
+}
+
+retm_case "${HLQ}.TEST.RETMBR" "RETPD=1" \
+    "is retained until [0-9]{4}-[0-9]{2}-[0-9]{2} \([0-9]{4}\.[0-9]{3}\)" \
+    "with a retention period"
+
+# Day 000 of a coming year: no calendar day, OPEN asks all the same.  Two
+# years ahead, so that the clocks of this host and of MVS cannot disagree.
+RETM_DAY0=$(printf '%02d000' $(( (10#$(date +%y) + 2) % 100 )))
+retm_case "${HLQ}.TEST.RETMBR0" "EXPDT=$RETM_DAY0" \
+    "has the expiration date $RETM_DAY0 " \
+    "with the expiration date $RETM_DAY0"
 
 info "DELE and RMD of the retained data sets"
 FTP_OUT="$TMPDIR/ftp_ret_clean.log"

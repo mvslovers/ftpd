@@ -67,13 +67,12 @@ main(void)
     /* 99000 is a date by no calendar, yet OPEN for output asks the operator
     ** for it (IEC507D, measured on MVS/CE, #204). */
     b[0] = 99; b[1] = 0x00; b[2] = 0x00;
-    CHECK(ftpd_ret_unexpired(b, 2026, 293, &d) == 1 && d.open_ended == 1
-          && !d.permanent && d.year == 2099 && d.yday == 0
-          && d.month == 0 && d.day == 0,
-          "99000 is retained, open-ended");
+    CHECK(ftpd_ret_unexpired(b, 2026, 293, &d) == 1 && !d.permanent
+          && d.year == 2099 && d.yday == 0 && d.month == 0 && d.day == 0,
+          "99000 is retained and no calendar day");
     b[0] = 98; b[1] = 0x00; b[2] = 0x01;
-    CHECK(ftpd_ret_unexpired(b, 2026, 293, &d) == 1 && d.open_ended == 0,
-          "98001 is a date, not open-ended");
+    CHECK(ftpd_ret_unexpired(b, 2026, 293, &d) == 1 && d.month == 1,
+          "98001 is a date");
 
     b[0] = 0x1A; b[1] = 0x01; b[2] = 0x43;
     CHECK(ftpd_ret_unexpired(b, 2026, 294, &d) == 1 && d.year == 2026
@@ -83,11 +82,28 @@ main(void)
     CHECK(ftpd_ret_unexpired(b, 2026, 293, &d) == 1 && d.year == 2026
           && d.yday == 294, "a year byte of 126 is the year since 1900");
 
-    expdt(b, 2026, 0);
-    CHECK(ftpd_ret_unexpired(b, 2026, 293, NULL) == 0,
-          "26000 is not a date and not 99000: no retention");
+    /* Days that no calendar has: compared like any other. */
+    expdt(b, 2027, 0);
+    CHECK(ftpd_ret_unexpired(b, 2026, 293, &d) == 1 && !d.permanent
+          && d.year == 2027 && d.yday == 0 && d.month == 0 && d.day == 0,
+          "27000 is retained and no calendar day");
+    CHECK(active(2026, 0, 2026, 1) == 0, "26000 has passed in 2026");
+    CHECK(active(2020, 0, 2026, 293) == 0, "20000 has passed");
     expdt(b, 2030, 400);
-    CHECK(ftpd_ret_unexpired(b, 2026, 293, NULL) == 0, "day 400 is not a date");
+    CHECK(ftpd_ret_unexpired(b, 2026, 293, &d) == 1 && d.month == 0
+          && d.day == 0 && d.yday == 400, "30400 is retained, no calendar day");
+    CHECK(active(2020, 400, 2026, 293) == 0, "20400 has passed");
+    expdt(b, 2027, 366);
+    CHECK(ftpd_ret_unexpired(b, 2026, 293, &d) == 1 && d.month == 0,
+          "day 366 of 2027 is no calendar day");
+    b[0] = 99; b[1] = 0x01; b[2] = 0x90;
+    CHECK(ftpd_ret_unexpired(b, 2026, 293, &d) == 1 && !d.permanent
+          && d.month == 0, "99400 is not the permanent retention");
+
+    /* All zero is no date, also on a clock that has not reached 2000. */
+    b[0] = b[1] = b[2] = 0;
+    CHECK(ftpd_ret_unexpired(b, 1999, 1, NULL) == 0,
+          "an all-zero expdt is no retention in 1999 either");
 
     expdt(b, 2026, 294);
     CHECK(ftpd_ret_unexpired(b, 2026, 293, &d) == 1 && d.year == 2026

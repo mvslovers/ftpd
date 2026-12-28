@@ -195,6 +195,7 @@ free_ddname(const char *ddname)
 #define S99_OLD     0x01        /* DALSTATS values                       */
 #define S99_SHR     0x08
 #define S99_RLSE    1
+#define S99_EXTEND  2           /* alloc_for_open(): OPEN EXTEND        */
 #define S99_NOVOL   -2          /* alloc_existing(): volume not mounted  */
 #define S99_DENIED  -3          /* alloc_for_open(): OPEN would be refused */
 #define S99_RETAINED -4         /* alloc_for_open(): OPEN would ask IEC507D */
@@ -361,28 +362,48 @@ open_refused(ftpd_session_t *sess, const char *ddname, int attr)
 }
 
 /* --------------------------------------------------------------------
-** Helper: is the data set on 'ddname' under a retention period?
+** The volume list __locate() leaves in its work area: a halfword count,
+** then per volume the device type (4), the volume serial (6) and the data
+** set sequence number (2).  CATALOG takes the list in the same form.
+** ----------------------------------------------------------------- */
+#define CATVOL_ENTRY    12
+#define CATVOL_MAX      20      /* what one work area holds */
+
+static int
+catvol_count(const LOCWORK *lw)
+{
+    const unsigned char *w = (const unsigned char *)lw;
+
+    return (w[0] << 8) | w[1];
+}
+
+/* Volume serial of entry i.  For an entry cataloged as "******", the
+** system residence volume, LOCATE has put the real serial here. */
+static void
+catvol_serial(const LOCWORK *lw, int i, char vol[7])
+{
+    const unsigned char *w = (const unsigned char *)lw;
+
+    memcpy(vol, w + 2 + i * CATVOL_ENTRY + 4, 6);
+    vol[6] = '\0';
+}
+
+/* --------------------------------------------------------------------
+** Helper: the expiration date of 'dsn' on volume 'vol'.
 **
-** OPEN for output of a data set whose expiration date has not passed does not
-** write: it raises IEC507D and the thread waits for an operator reply that
-** nobody sends (#198).  Asking the DSCB first lets the command answer 550
-** instead.  The DSCB of the base data set decides, for a PDS member as well:
-** a PDS that MKD created under SITE RETPD refuses its first member too.
-**
-** Returns 1 and the date when retained.  0 when it is not -- and when the
-** DSCB cannot be read: OPEN then finds no expiration date either and
-** answers for itself.
+** Returns 1 and the date when the data set is retained there, 0 when it is
+** not, -1 when there is no DSCB to read.
 ** ----------------------------------------------------------------- */
 static int
-dd_retained(const char *ddname, ftpd_ret_date_t *until)
+volume_retained(const char *dsn, const char *vol, ftpd_ret_date_t *until)
 {
-    char dsn[45];
     DSCB dscb;
     time_t now;
     struct tm tm;
 
-    if (dd_dscb(ddname, dsn, &dscb) != 0)
-        return 0;
+    memset(&dscb, 0, sizeof(dscb));
+    if (__dscbdv(dsn, vol, &dscb) != 0)
+        return -1;
 
     now = time(NULL);
     if (localtime_r(&now, &tm) == NULL)
@@ -393,11 +414,77 @@ dd_retained(const char *ddname, ftpd_ret_date_t *until)
 }
 
 /* --------------------------------------------------------------------
+** Helper: the expiration date on the volume that OPEN EXTEND works on.
+**
+** For a data set on several volumes that is the last volume of the catalog
+** entry which holds the data set, not the first one.  The catalog is asked,
+** under the name on the DD: a JFCB lists five volumes only.  A list that
+** does not fit into one work area of __locate() is not looked at.
+** ----------------------------------------------------------------- */
+static int
+extend_retained(const char *dsn, ftpd_ret_date_t *until)
+{
+    LOCWORK lw;
+    char vol[7];
+    int rc;
+    int i;
+
+    memset(&lw, 0, sizeof(lw));
+    if (__locate(dsn, &lw) != 0)
+        return 0;
+
+    i = catvol_count(&lw);
+    if (i > CATVOL_MAX)
+        return 0;
+
+    while (--i > 0) {           /* the first volume is the caller's */
+        catvol_serial(&lw, i, vol);
+        rc = volume_retained(dsn, vol, until);
+        if (rc >= 0)
+            return rc;
+    }
+
+    return 0;
+}
+
+/* --------------------------------------------------------------------
+** Helper: is the data set on 'ddname' under a retention period?
+**
+** OPEN for output of a data set whose expiration date has not passed does not
+** write: it raises IEC507D and the thread waits for an operator reply that
+** nobody sends (#198).  Asking the DSCB first lets the command answer 550
+** instead.  The DSCB of the base data set decides, for a PDS member as well:
+** a PDS that MKD created under SITE RETPD refuses its first member too.
+**
+** The volume of the DD is asked; for an OPEN EXTEND ('extend') the volume it
+** appends on as well.
+**
+** Returns 1 and the date when retained.  0 when it is not -- and when the
+** DSCB cannot be read: OPEN then finds no expiration date either and
+** answers for itself.
+** ----------------------------------------------------------------- */
+static int
+dd_retained(const char *ddname, int extend, ftpd_ret_date_t *until)
+{
+    char dsn[45];
+    char vol[7];
+
+    if (dd_name(ddname, dsn, vol) != 0)
+        return 0;
+
+    if (volume_retained(dsn, vol, until) == 1)
+        return 1;
+
+    return extend && extend_retained(dsn, until);
+}
+
+/* --------------------------------------------------------------------
 ** Helper: alloc_existing() for a data set that is going to be opened.
 **
 ** 'until' is not NULL for an OPEN that writes: a data set under a retention
 ** period is then refused as well.  Both questions are put to the DD, so they
-** are about the data set and the volume that OPEN is going to work on.
+** are about the data set and the volume that OPEN is going to work on; opts
+** S99_EXTEND tells that the OPEN appends.
 **
 ** The DD goes into sess->cur_dd.  Returns what alloc_existing() returns,
 ** S99_DENIED when the OPEN would be refused, or S99_RETAINED, with the date
@@ -415,7 +502,7 @@ alloc_for_open(ftpd_session_t *sess, const char *dsn, char status, int opts,
 
     if (open_refused(sess, sess->cur_dd, attr))
         rc = S99_DENIED;
-    else if (until && dd_retained(sess->cur_dd, until))
+    else if (until && dd_retained(sess->cur_dd, opts & S99_EXTEND, until))
         rc = S99_RETAINED;
 
     if (rc != 0)
@@ -489,12 +576,13 @@ retained_reply(ftpd_session_t *sess, const char *verb, const char *dsn,
 {
     const char *what = strcmp(verb, "APPE") == 0 ? "appending" : "writing";
 
-    if (until->open_ended) {
-        ftpd_log(LOG_INFO, "%s: %s has the expiration date 99000, refused",
-                 verb, dsn);
+    /* 99000, 27000: the date as the DSCB has it, there is no calendar day */
+    if (!until->permanent && until->month == 0) {
+        ftpd_log(LOG_INFO, "%s: %s has the expiration date %02d%03d, refused",
+                 verb, dsn, until->year % 100, until->yday);
         ftpd_session_reply(sess, FTP_550,
-            "%s has the expiration date 99000 and is not opened for %s.",
-            dsn, what);
+            "%s has the expiration date %02d%03d and is not opened for %s.",
+            dsn, until->year % 100, until->yday, what);
         return;
     }
 
@@ -543,33 +631,6 @@ member_rename(ftpd_session_t *sess, const char *dsn, const char *from,
     ftpd_acee_leave(sess);
 
     return arc;
-}
-
-/* --------------------------------------------------------------------
-** The volume list __locate() leaves in its work area: a halfword count,
-** then per volume the device type (4), the volume serial (6) and the data
-** set sequence number (2).  CATALOG takes the list in the same form.
-** ----------------------------------------------------------------- */
-#define CATVOL_ENTRY    12
-#define CATVOL_MAX      20      /* what one work area holds */
-
-static int
-catvol_count(const LOCWORK *lw)
-{
-    const unsigned char *w = (const unsigned char *)lw;
-
-    return (w[0] << 8) | w[1];
-}
-
-/* Volume serial of entry i.  For an entry cataloged as "******", the
-** system residence volume, LOCATE has put the real serial here. */
-static void
-catvol_serial(const LOCWORK *lw, int i, char vol[7])
-{
-    const unsigned char *w = (const unsigned char *)lw;
-
-    memcpy(vol, w + 2 + i * CATVOL_ENTRY + 4, 6);
-    vol[6] = '\0';
 }
 
 /* --------------------------------------------------------------------
@@ -3305,7 +3366,8 @@ mvs_store(ftpd_session_t *sess, const char *arg, int append)
     fp = NULL;
     ftpd_acee_enter(sess);
     rc = alloc_for_open(sess, dsn, member[0] ? S99_SHR : S99_OLD,
-                        allocated_new ? S99_RLSE : 0,
+                        (allocated_new ? S99_RLSE : 0)
+                            | (mode[0] == 'a' ? S99_EXTEND : 0),
                         allocated_new ? sess->alloc.retpd : 0,
                         RACF_ATTR_UPDATE, &until);
     if (rc == 0) {
