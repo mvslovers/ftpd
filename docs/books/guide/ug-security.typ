@@ -128,10 +128,29 @@ A refusal is answered with the name of the data set:
 550 Access denied to IBMUSER.PAYROLL.DATA
 ```
 
-When no profile covers a data set that exists, RAKF says so, and FTPD allows the access.
-This is the answer that data set OPEN, IDCAMS and the catalog accept as well. A
-system without #cmd("DATASET") profiles lets every user do everything with
-every data set that exists, and FTPD only shows that.
+#idx("RACF indicator")#idx("data set", "without a profile")#idx("S913")
+*A data set that exists and that no profile covers* is open or closed to FTP
+according to its _RACF indicator_, a flag in its entry in the VTOC. The data
+sets of a standard system have the indicator.
+
+- *With the indicator* FTPD does not open the data set. #cmd("get"),
+  #cmd("put"), #cmd("append"), a list of the members, and delete and rename of a
+  member answer #cmd("550 Access denied to NAME"). Nothing is changed, and the
+  session goes on. The one exception is the user whose user ID is the first
+  qualifier of the name: RAKF permits that user without a profile. Everyone else
+  is refused, administrators included.
+- *Without the indicator* FTPD allows the access.
+
+This is so since FTPD 1.4.0. Before, a data set with the indicator and no
+profile ended #cmd("get"), #cmd("put"), #cmd("append"), a list of the members
+and the rename of a member in the abend S913 and the reply #cmd("451").
+
+Delete and rename of a whole data set do not open it. FTPD lets them pass when
+no profile covers the name, and MVS then applies its own check.
+
+To let others reach a data set, define a profile for it. MVS/CE and TK5 ship the
+profile #cmd("*") in the class #cmd("DATASET"). It covers every name, so while
+it is there, no data set is without a profile.
 
 #idx("data set", "creating")#idx("ALTER")#idx("550", "access denied")
 *Creating a data set needs ALTER.* This holds for #cmd("put") and
@@ -147,12 +166,43 @@ only when RAKF says yes:
 A name that no profile covers is refused like a name whose profile refuses
 ALTER. The reply is #cmd("550 Access denied to NAME"), no data set is created,
 and the session goes on. The log has a line with the access that was refused,
-the data set and the user ID. When FTPD refuses ALTER for a new data set, the
-line also has the return code of RAKF: 4 when no profile covers the name, 8
-when a profile refuses it. To let users create data sets outside their own
+the data set and the user ID. When FTPD refuses ALTER for a new data set, or
+does not open a data set because of its RACF indicator, the line also has the
+return code of RAKF: 4 when no profile covers the name, 8 when a profile
+refuses it. To let users create data sets outside their own
 qualifier, define a profile that gives them ALTER
 (`docs/FTPD_RAKF_SETUP.md`). A new member of a partitioned data set that exists
 needs UPDATE only.
+
+#idx("master catalog")#idx("SYS1.MCAT.*")#idx("SYS1.VSAM.MASTER.CAT")
+#idx("550", "cannot allocate data set")#idx("550", "cannot create")#idx("RAKF000A")
+*In the master catalog, ALTER is not enough.* When the first qualifier of the
+new name has no alias, MVS catalogs the data set in the master catalog, and the
+user also needs UPDATE on that catalog. This holds for a name under the own user
+ID too. Without the access, #cmd("put") and #cmd("append") answer
+#cmd("550 Cannot allocate dataset NAME"), #cmd("mkdir") answers
+#cmd("550 Cannot create NAME"), no data set is created, and the console shows
+#cmd("RAKF000A") with the name of the master catalog.
+
+The following commands give the group #cmd("USER") that access. Put your own
+group or user ID in its place. After them, reload the profiles with
+#cmd("S RAKFPROF"). On TK5 Update 6 the profile #cmd("SYS1.MCAT.*") is there
+already:
+
+#screen(```
+PERMIT 'SYS1.MCAT.*' ID(USER) ACCESS(UPDATE)
+```)
+
+On MVS/CE, define the profile first:
+
+#screen(```
+ADDSD SYS1.VSAM.MASTER.CAT UACC(READ)
+PERMIT SYS1.VSAM.MASTER.CAT ID(USER) ACCESS(UPDATE)
+```)
+
+This access holds for the whole master catalog. A name whose first qualifier
+has an alias is cataloged in a user catalog, and needs no UPDATE on the master
+catalog.
 
 #note[*A list of data sets shows names, not contents.* A catalog list
 (#cmd("LIST") without a partitioned data set as working directory) returns

@@ -152,7 +152,13 @@ last column is the section with the session.
     [#cmd("550 Access denied to NAME")],
       [RAKF does not allow the access. To write into a data set that exists
       needs UPDATE. To create one needs ALTER. A name that no profile covers is
-      refused then, unless its first qualifier is your user ID.], [@ug-security-dsn],
+      refused when you create it, and, for a data set that is RACF indicated,
+      when FTPD has to open it, unless its first qualifier is your user ID.],
+      [@ug-security-dsn],
+    [#cmd("550 Cannot allocate dataset NAME") or #cmd("550 Cannot create NAME")],
+      [MVS did not create the data set. One cause: the first qualifier has no
+      alias, and you have no UPDATE on the master catalog. The console then
+      shows #cmd("RAKF000A") with that catalog.], [@ug-security-dsn],
     [#cmd("550 NAME is retained until DATE ... and is not opened for writing before then.")],
       [The data set has not reached its expiration date and is not overwritten.
       Delete it, or store under another name.], [@ug-data-retained],

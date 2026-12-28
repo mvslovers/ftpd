@@ -455,6 +455,53 @@ In the MVS view the replies to a delete that fails are:
 #cmd("DELE") of a catalog entry whose data set is not on its volume removes the
 entry.
 
+== Access to Data Sets <ref-cmd-access>
+
+#idx("data set", "access")#idx("RACF indicator")#idx("S913")#idx("550", "access denied")
+In the MVS view FTPD asks RAKF for the logged-in user before a command reads or
+changes a data set (class #cmd("DATASET")):
+
+#tab(caption: [Access checked per command])[
+  #table(columns: (3.4in, 1fr),
+    [Command], [Access],
+    [#cmd("RETR"), #cmd("LIST") and #cmd("NLST") of members], [READ],
+    [#cmd("STOR"), #cmd("APPE") of a data set or a member of a data set that
+      exists], [UPDATE],
+    [#cmd("STOR"), #cmd("APPE") and #cmd("MKD") that create a data set], [ALTER],
+    [#cmd("DELE"), #cmd("RMD"), #cmd("RNFR"), #cmd("RNTO")], [ALTER],
+  )
+]
+
+A refusal is #cmd("550 Access denied to NAME"). When no profile covers the name,
+the answer depends on the case:
+
+#tab(caption: [A name that no profile covers])[
+  #table(columns: (3.4in, 1fr),
+    [Case], [FTPD],
+    [The first qualifier is the user ID], [Allows: RAKF permits it.],
+    [A data set that #cmd("STOR"), #cmd("APPE") or #cmd("MKD") would create],
+      [Refuses with #cmd("550").],
+    [A data set that is RACF indicated, and #cmd("RETR"), #cmd("STOR"),
+      #cmd("APPE"), a member list, or #cmd("DELE"), #cmd("RNFR") or #cmd("RNTO")
+      of a member], [Refuses with #cmd("550") (FTPD 1.4.0; before, abend S913,
+      and #cmd("550") for #cmd("DELE") of a member).],
+    [A data set without the RACF indicator], [Allows.],
+    [#cmd("DELE"), #cmd("RMD"), #cmd("RNTO") of a whole data set], [Lets it
+      pass. MVS applies its own check.],
+  )
+]
+
+The RACF indicator is a flag in the VTOC entry of a data set. The data sets of a
+standard system have it. For a catalog alias, FTPD asks about the name of the
+data set that it opens when that data set has the indicator.
+
+#idx("master catalog")
+A new data set whose first qualifier has no alias is cataloged in the master
+catalog, and also needs UPDATE on that catalog. Without it the reply is
+#cmd("550 Cannot allocate dataset NAME") (#cmd("STOR"), #cmd("APPE")) or
+#cmd("550 Cannot create NAME") (#cmd("MKD")). The _FTPD User's Guide_,
+"Controlling Access to Data Sets", has the RAKF commands.
+
 == Renaming a Data Set <ref-cmd-rename>
 
 #idx("rename", "data set")#idx("RNTO", "data set")#idx("VSAM")

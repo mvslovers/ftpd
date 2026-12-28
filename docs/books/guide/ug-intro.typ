@@ -140,6 +140,12 @@ book explains the subject:
       for UPDATE only, and a creation that the system refused ended in abend
       S130 or in #cmd("550 Cannot allocate dataset") or
       #cmd("550 Cannot create").], [@ug-security-dsn],
+    [A data set that is RACF indicated and that no profile covers is not opened:
+      #cmd("get"), #cmd("put"), #cmd("append"), a list of the members and the
+      rename of a member answer #cmd("550 Access denied to NAME"). Before, they
+      ended in the abend S913 with #cmd("451"). The delete of a member answers
+      #cmd("550"), as before. A user's own data sets are not affected.],
+      [@ug-security-dsn],
     [A command line of more than 510 bytes is discarded with
       #cmd("500 Command line too long"). Before, FTPD ran the front of it as a
       command and the rest as the next one.],

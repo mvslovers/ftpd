@@ -407,6 +407,31 @@ nothing is allocated. RAKF answers RC 0 for a name under the user's own userid
 even when no profile covers it, so users can still create those. To let them
 create data sets elsewhere, define a profile that gives them ALTER.
 
+**In the master catalog, ALTER is not enough.** When the first qualifier of the
+new name has no alias, MVS catalogs the data set in the master catalog, and the
+user also needs UPDATE on that catalog, for a name under their own userid too.
+Without it, `STOR` and `APPE` answer `550 Cannot allocate dataset <dsn>`, `MKD`
+answers `550 Cannot create <dsn>`, no data set is created, and the console shows
+`RAKF000A` with the name of the master catalog. To give the group `USER` that
+access on TK5 Update 6, where the profile is there already:
+
+```
+PERMIT 'SYS1.MCAT.*' ID(USER) ACCESS(UPDATE)
+S RAKFPROF
+```
+
+On MVS/CE, define the profile first:
+
+```
+ADDSD SYS1.VSAM.MASTER.CAT UACC(READ)
+PERMIT SYS1.VSAM.MASTER.CAT ID(USER) ACCESS(UPDATE)
+S RAKFPROF
+```
+
+This access holds for the whole master catalog. A name whose first qualifier has
+an alias is cataloged in a user catalog and needs no UPDATE on the master
+catalog.
+
 Note what RC 4 means in practice for existing data sets. FTPD does not stop a
 logged-in user from reading or changing a data set that no profile covers and
 that is not RACF indicated. A RACF-indicated data set that no profile covers
