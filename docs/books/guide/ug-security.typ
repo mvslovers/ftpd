@@ -197,8 +197,13 @@ On MVS/CE, define the profile first:
 
 #screen(```
 ADDSD SYS1.VSAM.MASTER.CAT UACC(READ)
+PERMIT SYS1.VSAM.MASTER.CAT ID(ADMIN) ACCESS(ALTER)
 PERMIT SYS1.VSAM.MASTER.CAT ID(USER) ACCESS(UPDATE)
 ```)
+
+The line for #cmd("ADMIN") is needed because the new profile hides the lines of
+#cmd("DATASET *") for this catalog. Without it, the group #cmd("ADMIN") loses
+the ALTER access that it has there through #cmd("DATASET *").
 
 This access holds for the whole master catalog. A name whose first qualifier
 has an alias is cataloged in a user catalog, and needs no UPDATE on the master

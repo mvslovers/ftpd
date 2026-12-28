@@ -424,9 +424,14 @@ On MVS/CE, define the profile first:
 
 ```
 ADDSD SYS1.VSAM.MASTER.CAT UACC(READ)
+PERMIT SYS1.VSAM.MASTER.CAT ID(ADMIN) ACCESS(ALTER)
 PERMIT SYS1.VSAM.MASTER.CAT ID(USER) ACCESS(UPDATE)
 S RAKFPROF
 ```
+
+The line for `ADMIN` is needed because the new profile hides the lines of
+`DATASET *` for this catalog. Without it, the group `ADMIN` loses the ALTER
+access that it has there through `DATASET *`.
 
 This access holds for the whole master catalog. A name whose first qualifier has
 an alias is cataloged in a user catalog and needs no UPDATE on the master
@@ -973,7 +978,7 @@ after `S RAKFPROF`.
 | `ADDUSER`, `PERMIT` and the other RAKF commands refuse to run | The user lacks the SPECIAL authority (column 30 of `USERS`, RAKF 2.0.0) — section 1 |
 | `530 Login incorrect` for a valid user | Wrong password, or the user is not in `USERS`. A user added without `S RAKF` does not exist yet |
 | `530 Not authorized for FTP access` | `FTPAUTH` denies this user — check the group in columns 53–60 |
-| `550 Access denied to <dsn>` | A `DATASET` profile refuses the access under the **client's** identity, not FTPD's. For a new data set also: no profile gives that user ALTER (section 4) |
+| `550 Access denied to <dsn>` | A `DATASET` profile refuses the access under the **client's** identity, not FTPD's. For a new data set also: no profile gives that user ALTER. For an existing data set also: it is RACF indicated, the command has to open it, no profile covers it, and its first qualifier is not the userid (section 4) |
 | Everyone can reach everything | No `DATASET` profiles — section 4. Creating a new data set outside the own userid is refused all the same |
 | `S RAKFPROF` ends with `ABEND S000 U0400` | A profile line with an id has no line without an id for the same entity — section 7. The old tables stay in effect |
 | `S RAKFPROF` ends with `ABEND S000 U0300` or `U0500` | A second line for the same resource and group (`RAKFPROF3  I/P RECORDS OUT OF ORDER`), or a line without a permission (`RAKFPROF6  ENTITY RECORD WITH NO ACCESS AUTHORITY`). The `RAKFPROF8` line before the message is the record that stopped the load. Section 7, "Writing `PROFILES` by hand" |
