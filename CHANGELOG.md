@@ -63,6 +63,9 @@ when it belongs to uid 0 with mode `0755`.
   catalog**, as creating a data set there does. Without it the reply is
   `550 Rename fails: <new> cannot be cataloged.` Before, a data set from a user
   catalog was answered `250` there, but was not found under its new name.
+- A data set in the master catalog can be renamed to the user's own high level
+  qualifier in a user catalog with only READ on the master catalog. Before, the
+  reply was `550`.
 
 ### Fixed
 
