@@ -9,13 +9,16 @@
 ** The test compiles ftpd#mvs.c into this program with SVC 99, fopen(),
 ** idcams(), __renmemv() and __renamev() replaced, so it needs no volume
 ** that is not mounted: the replaced SVC 99 gives the answer MVS gives for
-** one.  The replaced commands open and delete nothing.  The data set rename
-** at the end is real.
+** one.  The replaced commands open and delete nothing.  The data set renames
+** at the end are real, and so are the catalog aliases: a member named
+** through an alias has to reach DELETE and __renmemv() under the real name,
+** and a data set rename has to keep the aliases of the data set.
 **
 ** PARM='<name>' is a data set name that must not exist, default
-** IBMUSER.FTPD.TNVL; "<name>.NEW" must not exist either.  The test
-** allocates the first, so that the commands find a data set, and deletes it
-** again.
+** IBMUSER.FTPD.TNVL; no data set or alias may exist under it or under
+** "<name>." either.  The test allocates the data set, so that the commands
+** find one, a PDS "<name>.LIB" and the aliases "<name>.ALIAS" and
+** "<name>.LIBA", and deletes them again.
 **
 ** MVS only: the catalog, SVC 99, and the MVS headers ftpd#mvs.c needs.
 */
@@ -52,6 +55,10 @@ static int      opens_by_name;      /* ... of anything but "DD:"        */
 static int      utilities;          /* idcams() and __renmemv()         */
 static int      deletes_on_dd;      /* idcams() DELETE ... FILE(our DD) */
 static char     renmem_vol[7];      /* volume given to __renmemv()      */
+static char     renmem_dsn[45];     /* ... and the data set name        */
+static char     delete_cmd[128];    /* the last idcams() DELETE         */
+static int      alias_fails;        /* DEFINE ALIAS is to fail          */
+static char     wtos[512];          /* what went to the console         */
 static int      renames;            /* __renamev()                      */
 static int      renames_fail;       /* ... and it is to fail            */
 
@@ -100,18 +107,38 @@ tstnvl_idcams(const char *fmt, ...)
     vsnprintf(cmd, sizeof(cmd), fmt, ap);
     va_end(ap);
 
+    /* real: it is what keeps the aliases of a renamed data set */
+    if (strstr(cmd, "DEFINE ALIAS "))
+        return alias_fails ? 8 : idcams("%s", cmd);
+
     utilities++;
+    snprintf(delete_cmd, sizeof(delete_cmd), "%s", cmd);
     if (strstr(cmd, "DELETE ") && strstr(cmd, " FILE(TSTNVLDD)"))
         deletes_on_dd++;
     return 8;
+}
+
+static void
+tstnvl_wto(const char *fmt, ...)
+{
+    char line[128];
+    va_list ap;
+    size_t used = strlen(wtos);
+
+    va_start(ap, fmt);
+    vsnprintf(line, sizeof(line), fmt, ap);
+    va_end(ap);
+
+    snprintf(wtos + used, sizeof(wtos) - used, "%s\n", line);
 }
 
 static int
 tstnvl_renmemv(const char *dsn, const char *vol, const char *oldmem,
                const char *newmem)
 {
-    (void)dsn; (void)oldmem; (void)newmem;
+    (void)oldmem; (void)newmem;
     utilities++;
+    snprintf(renmem_dsn, sizeof(renmem_dsn), "%s", dsn);
     if (vol)
         snprintf(renmem_vol, sizeof(renmem_vol), "%s", vol);
     return 8;
@@ -122,6 +149,10 @@ tstnvl_renamev(const char *dsn, const char *vol, const char *newdsn)
 {
     renames++;
     if (renames_fail) {
+        /* 2: take the new name's catalog entry away, so that the
+        ** UNCATALOG of the rollback fails too */
+        if (renames_fail == 2)
+            idcams(" DELETE '%s' NOSCRATCH", newdsn);
         errno = EIO;
         return 8;
     }
@@ -133,12 +164,14 @@ tstnvl_renamev(const char *dsn, const char *vol, const char *newdsn)
 #define idcams      tstnvl_idcams
 #define __renmemv   tstnvl_renmemv
 #define __renamev   tstnvl_renamev
+#define ftpd_log_wto    tstnvl_wto
 #include "../src/ftpd#mvs.c"
 #undef __svc99
 #undef fopen
 #undef idcams
 #undef __renmemv
 #undef __renamev
+#undef ftpd_log_wto
 
 /* The replaced SVC 99: count, and answer svc99_error. */
 static int
@@ -192,6 +225,10 @@ fresh(int error)
     utilities = 0;
     deletes_on_dd = 0;
     renmem_vol[0] = '\0';
+    renmem_dsn[0] = '\0';
+    delete_cmd[0] = '\0';
+    alias_fails = 0;
+    wtos[0] = '\0';
     renames = 0;
     renames_fail = 0;
     last_code = 0;
@@ -235,6 +272,11 @@ main(int argc, char **argv)
     char qm[FTPD_MAX_DSN_LEN + 12];
     char other[FTPD_MAX_DSN_LEN + 12];
     char newdsn[FTPD_MAX_DSN_LEN + 8];
+    char lib[FTPD_MAX_DSN_LEN + 8];
+    char liba[FTPD_MAX_DSN_LEN + 8];
+    char dsna[FTPD_MAX_DSN_LEN + 8];
+    char want[FTPD_MAX_DSN_LEN + 32];
+    struct catlist *cl;
     char ddname[9];
     LOCWORK lw;
 
@@ -360,6 +402,73 @@ main(int argc, char **argv)
     strcpy(session.rnfr_path, newdsn);
     ftpd_mvs_rnto(&session, q);
     CHECK(last_code == FTP_250, "RNTO back: 250");
+
+    /* The rollback cannot remove the new entry: it says so. */
+    fresh(0);
+    renames_fail = 2;
+    strcpy(session.rnfr_path, dsn);
+    ftpd_mvs_rnto(&session, other);
+    CHECK(last_code == FTP_550 && strstr(wtos, "FTPD083W") != NULL,
+          "RNTO, rollback failed: FTPD083W on the console");
+
+    /* --- catalog aliases --------------------------------------------- */
+    snprintf(lib, sizeof(lib), "%s.LIB", dsn);
+    snprintf(liba, sizeof(liba), "%s.LIBA", dsn);
+    snprintf(dsna, sizeof(dsna), "%s.ALIAS", dsn);
+    if (__dsalcf(ddname, "DSN=%s;DISP=(NEW,CATLG,DELETE);DSORG=PO;DIRBLKS=2;"
+                 "RECFM=FB;LRECL=80;BLKSIZE=800;SPACE=TRK(1,1)", lib) != 0) {
+        CHECK(0, "the scratch PDS could be allocated");
+        return mbt_test_summary("TSTNVL");
+    }
+    __dsfree(ddname);
+    CHECK(idcams(" DEFINE ALIAS (NAME(%s) RELATE(%s))", liba, lib) == 0 &&
+          idcams(" DEFINE ALIAS (NAME(%s) RELATE(%s))", dsna, dsn) == 0,
+          "the aliases are defined");
+
+    fresh(0);
+    snprintf(qm, sizeof(qm), "'%s(A)'", liba);
+    ftpd_mvs_dele(&session, qm);
+    snprintf(want, sizeof(want), " DELETE '%s(A)' FILE(", lib);
+    CHECK(strstr(delete_cmd, want) != NULL,
+          "DELE member through an alias: DELETE under the real name");
+
+    fresh(0);
+    snprintf(session.rnfr_path, sizeof(session.rnfr_path), "%s(A)", liba);
+    snprintf(qm, sizeof(qm), "'%s(B)'", liba);
+    ftpd_mvs_rnto(&session, qm);
+    CHECK(strcmp(renmem_dsn, lib) == 0,
+          "RNTO member through an alias: __renmemv() under the real name");
+
+    /* DELE of the alias itself keeps the name: it removes the alias only */
+    fresh(0);
+    snprintf(qm, sizeof(qm), "'%s'", liba);
+    ftpd_mvs_dele(&session, qm);
+    snprintf(want, sizeof(want), " DELETE '%s' FILE(", liba);
+    CHECK(strstr(delete_cmd, want) != NULL,
+          "DELE of an alias: DELETE under the alias name");
+
+    fresh(0);
+    strcpy(session.rnfr_path, dsn);
+    ftpd_mvs_rnto(&session, other);
+    memset(&lw, 0, sizeof(lw));
+    CHECK(last_code == FTP_250 && strstr(last_text, "alias") == NULL &&
+          __locate(dsna, &lw) == 0,
+          "RNTO of a data set with an alias: the alias is kept");
+    cl = catlist_read(dsna);
+    CHECK(cl && cl->is_alias && strcmp(cl->real, newdsn) == 0,
+          "... and stands for the new name");
+    free(cl);
+
+    fresh(0);
+    alias_fails = 1;
+    strcpy(session.rnfr_path, newdsn);
+    ftpd_mvs_rnto(&session, q);
+    CHECK(last_code == FTP_250 &&
+          strstr(last_text, "not every alias") != NULL &&
+          strstr(wtos, "FTPD084W") != NULL,
+          "RNTO, alias not defined again: 250 says so, FTPD084W");
+
+    CHECK(idcams(" DELETE '%s'", lib) == 0, "the scratch PDS is deleted");
 
     CHECK(idcams(" DELETE '%s'", dsn) == 0, "the scratch data set is deleted");
 

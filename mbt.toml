@@ -294,9 +294,10 @@ sources = ["test/tstrcl.c", "src/ftpd#log.c",
 
 # Volumes that are not mounted (#494): every command that works on an existing
 # data set allocates it with S99NOMNT and opens the DD.  MVS-only: the test
-# includes ftpd#mvs.c with SVC 99, fopen(), idcams() and __renmem() replaced,
-# so it needs no such volume.  parm is a scratch data set name, created and
-# deleted by the test.
+# includes ftpd#mvs.c with SVC 99, fopen(), idcams(), __renmemv() and
+# __renamev() replaced, so it needs no such volume.  parm is a scratch data set
+# name: the test creates data sets and catalog aliases under it and deletes
+# them.
 [test.TSTNVL]
 host = false
 parm = "IBMUSER.FTPD.TNVL"

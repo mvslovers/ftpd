@@ -37,6 +37,14 @@ when it belongs to uid 0 with mode `0755`.
   work as before.
 - `DELE`, `RMD` and `RNTO` of a data set that another job holds answer
   `550 ... could not be allocated, it may be in use`.
+- A renamed data set does not take over the owner and the expiration date that
+  were recorded in its old catalog entry.
+- A catalog alias stays with its data set when the data set is renamed. It
+  cannot stand for an entry of another catalog: renamed to a high level
+  qualifier in another catalog, the data set loses its aliases, and the reply and
+  `FTPD084W` say which. A data set with more than 32 aliases is not renamed.
+- A catalog entry whose data set is not on the volume can no longer be renamed
+  (`550 ... is not a data set on volume ...`). `DELE` removes such an entry.
 
 ### Fixed
 

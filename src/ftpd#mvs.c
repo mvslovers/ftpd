@@ -307,48 +307,6 @@ volume_missing(ftpd_session_t *sess, const char *dsn)
 }
 
 /* --------------------------------------------------------------------
-** Helper: IDCAMS DELETE of a data set, or of one member of it (member ""
-** for the data set), on a DD of our own.
-**
-** DELETE by name alone allocates the data set itself and without
-** S99NOMNT: a volume that is not mounted is then requested from the
-** operator.  With FILE() IDCAMS works on the DD it is given, which is
-** allocated here with S99NOMNT -- so there is no DELETE without FILE() in
-** this module, however the allocation turned out.  DISP=OLD for a member
-** too: IDCAMS by name asks for the data set exclusively, and a DELE stays
-** refused while another job uses it.
-**
-** Returns 0 when IDCAMS ran, with its condition code in *cc; otherwise
-** what alloc_existing() returned, and nothing was deleted.
-** ----------------------------------------------------------------- */
-static int
-delete_on_dd(ftpd_session_t *sess, const char *dsn, const char *member,
-             int *cc)
-{
-    char cmd[128];
-    int rc;
-
-    ftpd_acee_enter(sess);
-    rc = alloc_existing(dsn, S99_OLD, 0, 0, sess->cur_dd);
-    if (rc == 0) {
-        if (member[0])
-            snprintf(cmd, sizeof(cmd), " DELETE '%s(%s)' FILE(%s)",
-                     dsn, member, sess->cur_dd);
-        else
-            snprintf(cmd, sizeof(cmd), " DELETE '%s' FILE(%s)",
-                     dsn, sess->cur_dd);
-        *cc = idcams("%s", cmd);
-        ftpd_mvs_free_dd(sess);
-    }
-    ftpd_acee_leave(sess);
-
-    if (rc == 0 && *cc != 0)
-        ftpd_log(LOG_ERROR, "%s: idcams(\"%s\") rc=%d", __func__, cmd, *cc);
-
-    return rc;
-}
-
-/* --------------------------------------------------------------------
 ** The volume list __locate() leaves in its work area: a halfword count,
 ** then per volume the device type (4), the volume serial (6) and the data
 ** set sequence number (2).  CATALOG takes the list in the same form.
@@ -373,6 +331,174 @@ catvol_serial(const LOCWORK *lw, int i, char vol[7])
 
     memcpy(vol, w + 2 + i * CATVOL_ENTRY + 4, 6);
     vol[6] = '\0';
+}
+
+/* --------------------------------------------------------------------
+** What LISTCAT says about one catalog entry: for an alias the name it
+** stands for, for a data set the aliases defined for it.  LISTCAT reads
+** the catalog only, so no volume is asked for.
+** ----------------------------------------------------------------- */
+#define ALIAS_MAX       32
+
+struct catlist {
+    int     seen;                   /* the entry itself was listed      */
+    int     is_alias;
+    char    real[45];               /* alias: the name it stands for    */
+    int     aliases;                /* may exceed ALIAS_MAX             */
+    char    alias[ALIAS_MAX][45];
+};
+
+/* One SYSPRINT line.  It runs in IDCAMS's output exit: only copy.
+** text[0] is the carriage control; an entry starts in the next column as
+** "NONVSAM ------- name" or "ALIAS --------- name", and what belongs to it
+** follows indented as "NONVSAM--name" or "ALIAS----name". */
+static void
+catlist_line(void *arg, int msgno, const char *text, int len)
+{
+    struct catlist *cl = arg;
+    char *name;
+    int i = 1;
+    int n;
+
+    if (msgno || len < 17)
+        return;
+
+    if (memcmp(text + 1, "NONVSAM ------- ", 16) == 0) {
+        cl->seen = 1;
+        return;
+    }
+    if (memcmp(text + 1, "ALIAS --------- ", 16) == 0) {
+        cl->seen = 1;
+        cl->is_alias = 1;
+        return;
+    }
+
+    while (i < len && text[i] == ' ')
+        i++;
+    if (i + 9 >= len)
+        return;
+
+    if (cl->is_alias && memcmp(text + i, "NONVSAM--", 9) == 0) {
+        name = cl->real;
+    } else if (!cl->is_alias && memcmp(text + i, "ALIAS----", 9) == 0) {
+        if (cl->aliases >= ALIAS_MAX) {
+            cl->aliases++;
+            return;
+        }
+        name = cl->alias[cl->aliases++];
+    } else {
+        return;
+    }
+
+    for (i += 9, n = 0; n < 44 && i + n < len && text[i + n] != ' '; n++)
+        name[n] = text[i + n];
+    name[n] = '\0';
+}
+
+/* The caller frees the result.  NULL when the entry cannot be listed. */
+static struct catlist *
+catlist_read(const char *dsn)
+{
+    struct catlist *cl = calloc(1, sizeof(*cl));
+    int rc;
+
+    if (!cl)
+        return NULL;
+
+    rc = idcams_sysprint(catlist_line, cl, " LISTCAT ENTRIES(%s) ALL", dsn);
+    if (!cl->seen) {
+        ftpd_log(LOG_ERROR, "%s: LISTCAT %s rc=%d", __func__, dsn, rc);
+        free(cl);
+        return NULL;
+    }
+
+    return cl;
+}
+
+/* --------------------------------------------------------------------
+** Helper: the name a member operation has to use.
+**
+** A catalog alias has no VTOC entry.  Neither DELETE ... FILE() nor a
+** member rename that names the volume resolves one, so 'out' gets the name
+** the alias stands for.  Any other name is copied as it is: a data set in
+** the VTOC, and one whose volume is not mounted, which the allocation then
+** reports.
+** ----------------------------------------------------------------- */
+static void
+member_base(const char *dsn, char out[45])
+{
+    struct catlist *cl;
+    LOCWORK lw;
+    DSCB dscb;
+    char vol[7];
+    int rc;
+
+    snprintf(out, 45, "%s", dsn);
+
+    memset(&lw, 0, sizeof(lw));
+    if (__locate(dsn, &lw) != 0)
+        return;
+
+    catvol_serial(&lw, 0, vol);
+    rc = __dscbdv(dsn, vol, &dscb);
+    if (rc == 0 || rc == 4)
+        return;
+
+    cl = catlist_read(dsn);
+    if (cl && cl->is_alias && cl->real[0])
+        snprintf(out, 45, "%s", cl->real);
+    free(cl);
+}
+
+/* --------------------------------------------------------------------
+** Helper: IDCAMS DELETE of a data set, or of one member of it (member ""
+** for the data set), on a DD of our own.
+**
+** DELETE by name alone allocates the data set itself and without
+** S99NOMNT: a volume that is not mounted is then requested from the
+** operator.  With FILE() IDCAMS works on the DD it is given, which is
+** allocated here with S99NOMNT -- so there is no DELETE without FILE() in
+** this module, however the allocation turned out.  DISP=OLD for a member
+** too: IDCAMS by name asks for the data set exclusively, and a DELE stays
+** refused while another job uses it.
+**
+** A member named through a catalog alias is deleted under the real name,
+** see member_base().  DELETE of an alias as a whole keeps the alias name:
+** it removes the alias and leaves the data set.
+**
+** Returns 0 when IDCAMS ran, with its condition code in *cc; otherwise
+** what alloc_existing() returned, and nothing was deleted.
+** ----------------------------------------------------------------- */
+static int
+delete_on_dd(ftpd_session_t *sess, const char *dsn, const char *member,
+             int *cc)
+{
+    char cmd[128];
+    char base[45];
+    int rc;
+
+    ftpd_acee_enter(sess);
+    if (member[0]) {
+        member_base(dsn, base);
+        dsn = base;
+    }
+    rc = alloc_existing(dsn, S99_OLD, 0, 0, sess->cur_dd);
+    if (rc == 0) {
+        if (member[0])
+            snprintf(cmd, sizeof(cmd), " DELETE '%s(%s)' FILE(%s)",
+                     dsn, member, sess->cur_dd);
+        else
+            snprintf(cmd, sizeof(cmd), " DELETE '%s' FILE(%s)",
+                     dsn, sess->cur_dd);
+        *cc = idcams("%s", cmd);
+        ftpd_mvs_free_dd(sess);
+    }
+    ftpd_acee_leave(sess);
+
+    if (rc == 0 && *cc != 0)
+        ftpd_log(LOG_ERROR, "%s: idcams(\"%s\") rc=%d", __func__, cmd, *cc);
+
+    return rc;
 }
 
 /* --------------------------------------------------------------------
@@ -430,6 +556,9 @@ catalog_svc(unsigned flags, const char *dsn, const void *vollist)
 ** whichever step fails: catalog the new name, rename on the volumes, and
 ** only then uncatalog the old name.
 **
+** UNCATALOG takes the aliases of an entry with it.  They are read before
+** anything changes and defined again for the new name.
+**
 ** A VSAM cluster has no VTOC entry under its name: OBTAIN makes one up for
 ** it, marked VSAM, and RENAME finds nothing.  ALTER is not used here, so a
 ** cluster is refused.
@@ -448,13 +577,17 @@ enum ren_rc {
     REN_NOCAT,          /* the new name cannot be cataloged              */
     REN_FAILED,         /* RENAME failed, nothing changed                */
     REN_EXISTS,         /* the new name is taken on a volume             */
-    REN_PARTIAL         /* some volumes renamed and not renamed back     */
+    REN_PARTIAL,        /* some volumes renamed and not renamed back     */
+    REN_ALIAS_LOST,     /* renamed; an alias could not be defined again  */
+    REN_NOLIST,         /* the catalog entry cannot be listed            */
+    REN_ALIASES         /* more aliases than ALIAS_MAX                   */
 };
 
 static enum ren_rc
 rename_dataset(ftpd_session_t *sess, const char *src, const char *dsn,
                char vol[7])
 {
+    struct catlist *cl = NULL;
     LOCWORK lw;
     DSCB dscb;
     enum ren_rc result = REN_OK;
@@ -493,6 +626,16 @@ rename_dataset(ftpd_session_t *sess, const char *src, const char *dsn,
         }
     }
 
+    cl = catlist_read(src);
+    if (!cl) {
+        result = REN_NOLIST;
+        goto done;
+    }
+    if (cl->aliases > ALIAS_MAX) {
+        result = REN_ALIASES;
+        goto done;
+    }
+
     rc = catalog_svc(CAMLST_CAT, dsn, &lw);
     if (rc != 0) {
         ftpd_log(LOG_ERROR, "%s: CATALOG %s rc=%d", __func__, dsn, rc);
@@ -524,11 +667,15 @@ rename_dataset(ftpd_session_t *sess, const char *src, const char *dsn,
         }
 
         /* with volumes under both names, both stay cataloged */
-        if (result != REN_PARTIAL)
-            catalog_svc(CAMLST_UNCAT, dsn, NULL);
-        else
+        if (result == REN_PARTIAL) {
             ftpd_log_wto("FTPD078W %s PARTLY RENAMED TO %s, CHECK THE VOLUMES",
                          src, dsn);
+            goto done;
+        }
+        rc = catalog_svc(CAMLST_UNCAT, dsn, NULL);
+        if (rc != 0)
+            ftpd_log_wto("FTPD083W RENAME FAILED, CATALOG ENTRY %s LEFT, RC=%d",
+                         dsn, rc);
         goto done;
     }
 
@@ -537,9 +684,21 @@ rename_dataset(ftpd_session_t *sess, const char *src, const char *dsn,
         ftpd_log_wto("FTPD079W %s RENAMED, OLD CATALOG ENTRY LEFT, RC=%d",
                      src, rc);
         result = REN_OLD_LEFT;
+        goto done;
+    }
+
+    for (i = 0; i < cl->aliases; i++) {
+        rc = idcams(" DEFINE ALIAS (NAME(%s) RELATE(%s))", cl->alias[i], dsn);
+        if (rc != 0) {
+            ftpd_log_wto("FTPD084W RENAME DROPPED ALIAS %s, RC=%d",
+                         cl->alias[i], rc);
+            ftpd_log_wto("FTPD084W DEFINE IT AGAIN FOR %s", dsn);
+            result = REN_ALIAS_LOST;
+        }
     }
 
 done:
+    free(cl);
     ftpd_mvs_free_dd(sess);
     return result;
 }
@@ -3518,6 +3677,7 @@ ftpd_mvs_rnto(ftpd_session_t *sess, const char *arg)
     char tmember[FTPD_MAX_MBR_LEN + 1];
     char src[FTPD_MAX_DSN_LEN + 2];
     char smember[FTPD_MAX_MBR_LEN + 1];
+    char base[45];
     LOCWORK lw;
     char vol[7] = "";
     enum ren_rc ren;
@@ -3597,7 +3757,8 @@ ftpd_mvs_rnto(ftpd_session_t *sess, const char *arg)
         catvol_serial(&lw, 0, vol);
 
         ftpd_acee_enter(sess);
-        rc = __renmemv(dsn, vol, smember, tmember);
+        member_base(dsn, base);
+        rc = __renmemv(base, vol, smember, tmember);
         ftpd_acee_leave(sess);
 
         switch (rc) {
@@ -3659,6 +3820,18 @@ ftpd_mvs_rnto(ftpd_session_t *sess, const char *arg)
     case REN_OLD_LEFT:
         ftpd_session_reply(sess, FTP_250,
             "%s renamed to %s; %s is still cataloged.", src, dsn, src);
+        break;
+    case REN_ALIAS_LOST:
+        ftpd_session_reply(sess, FTP_250,
+            "%s renamed to %s; not every alias of it was kept.", src, dsn);
+        break;
+    case REN_NOLIST:
+        ftpd_session_reply(sess, FTP_550,
+            "Rename fails: the catalog entry of %s cannot be listed.", src);
+        break;
+    case REN_ALIASES:
+        ftpd_session_reply(sess, FTP_550,
+            "Rename fails: %s has more than %d aliases.", src, ALIAS_MAX);
         break;
     case REN_NOVOL:
         novol_reply(sess, src);
