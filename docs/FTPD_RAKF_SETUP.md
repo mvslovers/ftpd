@@ -71,7 +71,7 @@ IBMUSER  ADMIN   *SYS1     Y
 | Columns | Field |
 |:-------:|-------|
 | 1 – 8 | userid |
-| 9 | blank. RAKF 1.2.x reads the default group flag here, see the second box below |
+| 9 | blank on RAKF 2.0.0. RAKF 2.1.0 and later keep the record type here (`1` or `2`); use the commands there. RAKF 1.2.x reads the default group flag here, see the second box below |
 | 10 – 17 | group |
 | 18 | `*` marks the **default group** of the user, on RAKF 2.0.0 and later. One line of each user has it, also the only line of a user with one group; a line for an additional group has a blank here. If several lines of a user have it, the last of them in sorted order names the default group |
 | 19 – 26 | password |
@@ -460,9 +460,10 @@ keeps the line they have and gets a second line for `CATUPD` **without `*`**.
 - **RAKF 1.2.x:** column 18 does not count. Put a `*` in **column 9** of the line
   the user has (with several lines, of the one whose group is to stay the
   default), or `CATUPD` can become the default group. Write the second line by
-  hand, at its place in sorted order and with the same password and Operations
-  flag as the line the user has: RAKF takes both from the first line of the user,
-  and the `CATUPD` line can come first.
+  hand, at its place in sorted order (by userid, then by group; the `*` in
+  column 9 does not count) and with the same password and Operations flag as the
+  line the user has: RAKF takes both from the first line of the user, and the
+  `CATUPD` line can come first.
 
 On TK5 Update 6 the profile is there already:
 

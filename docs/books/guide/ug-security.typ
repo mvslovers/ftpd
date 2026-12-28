@@ -229,7 +229,8 @@ keeps it, so the default group stays as it is.
 On RAKF 1.2.x column 18 does not count. Put a #cmd("*") in column 9 of the line
 the user has (with several lines, of the one whose group is to stay the
 default), or #cmd("CATUPD") can become the default group. Write the second line
-by hand, at its place in sorted order and with the same password and Operations
+by hand, at its place in sorted order (by userid, then by group; the
+#cmd("*") in column 9 does not count) and with the same password and Operations
 flag as the line the user has: RAKF takes both from the first line of the user,
 and the #cmd("CATUPD") line can come first.
 
