@@ -98,8 +98,7 @@ The third refusal ends the connection: #cmd("530 Not authorized for FTP access. 
 
 #note[*Define the profile.* When no profile covers #cmd("FTPAUTH"), RAKF
 answers that the resource is not protected, and FTPD lets the user in. This is
-not a safe default. RAKF gives ALTER access to resources that have no profile,
-so every user who knows a password can use FTP. Create it with
+not a safe default: every user who knows a password can use FTP. Create it with
 #cmd("RDEFINE") and #cmd("PERMIT") (@ug-install-rakfsetup).]
 
 == Controlling Access to Data Sets <ug-security-dsn>
@@ -115,7 +114,9 @@ identity of the started task for this check.
     [#cmd("RETR")], [READ],
     [#cmd("LIST") and #cmd("NLST") of the members of a partitioned data set],
       [READ],
-    [#cmd("STOR"), #cmd("APPE")], [UPDATE],
+    [#cmd("STOR") and #cmd("APPE") of a data set that exists, or of a member of
+      a partitioned data set that exists], [UPDATE],
+    [#cmd("STOR") and #cmd("APPE") that create a data set], [ALTER],
     [#cmd("DELE"), #cmd("MKD"), #cmd("RMD")], [ALTER],
     [#cmd("RNFR")\; #cmd("RNTO") for the new name too], [ALTER],
   )
@@ -127,10 +128,28 @@ A refusal is answered with the name of the data set:
 550 Access denied to IBMUSER.PAYROLL.DATA
 ```
 
-When no profile covers the data set, RAKF says so, and FTPD allows the access.
+When no profile covers a data set that exists, RAKF says so, and FTPD allows the access.
 This is the answer that data set OPEN, IDCAMS and the catalog accept as well. A
 system without #cmd("DATASET") profiles lets every user do everything with
-every data set, and FTPD only shows that.
+every data set that exists, and FTPD only shows that.
+
+#idx("data set", "creating")#idx("ALTER")#idx("550", "access denied")
+*Creating a data set needs ALTER.* This holds for #cmd("put") and
+#cmd("append") of a name that does not exist, and for #cmd("mkdir")
+(#cmd("STOR"), #cmd("APPE") and #cmd("MKD")), since FTPD 1.4.0. FTPD goes on
+only when RAKF says yes:
+
+- a profile gives the user ALTER for the name,
+- a profile covers the name and the user has Operations authority, or
+- the first qualifier of the name is the user ID. Such a name needs no profile.
+
+A name that no profile covers is refused like a name whose profile refuses
+ALTER. The reply is #cmd("550 Access denied to NAME"), no data set is created,
+and the session goes on. The log has a line with the name, the user ID and the
+return code of RAKF: 4 when no profile covers the name, 8 when a profile
+refuses it. To let users create data sets outside their own qualifier, define a
+profile that gives them ALTER (`docs/FTPD_RAKF_SETUP.md`). A new member of a
+partitioned data set that exists needs UPDATE only.
 
 #note[*A list of data sets shows names, not contents.* A catalog list
 (#cmd("LIST") without a partitioned data set as working directory) returns

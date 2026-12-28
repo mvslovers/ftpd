@@ -320,7 +320,10 @@ The client command #cmd("put") sends #cmd("STOR"). It writes the data FTPD
 receives to a data set or to a member. A data set that does not exist is
 created, with the attributes of the session (@ug-data-create). A data set or a
 member that exists is replaced, unless its retention period has not expired
-(@ug-data-retained). FTPD checks that the user may update the data set, sends
+(@ug-data-retained). FTPD asks RAKF for the access first: UPDATE for a data set
+that exists, and ALTER for one that it has to create (@ug-security-dsn). Without
+the access the reply is #cmd("550 Access denied to NAME"), and nothing is created or
+changed. Otherwise FTPD sends
 #cmd("125 Storing data set NAME"), reads the data and ends with
 #cmd("250 Transfer completed successfully.") when every record has reached the
 data set. The session stores a text file and a binary file, and fetches them
@@ -513,7 +516,8 @@ statistics, so the listing shows the names only.
 
 A member can only be stored into a partitioned data set that exists. The
 first #cmd("put") shows the reply for a name with a parenthesis, and #cmd("mkdir")
-creates the partitioned data set (@ug-data-manage). The attributes of the
+creates the partitioned data set (@ug-data-manage). #cmd("mkdir") needs ALTER
+for the new name (@ug-security-dsn). The attributes of the
 session apply (@ug-data-create), and #cmd("site directory=n") sets the number
 of directory blocks.
 
@@ -710,8 +714,8 @@ tries to append to a partitioned data set, renames a data set, and deletes:
 #cmd("append") sends #cmd("125 Appending to data set NAME") for a sequential
 data set that exists, and the data goes to the end: the file #cmd("b.txt") is
 now the end of #cmd("REPORT"). A data set or a member that does not exist is
-created, as #cmd("put") creates it, and the data is its first content
-(#cmd("NEWAPP")). A partitioned data set named without a member is refused
+created, as #cmd("put") creates it and with the same access
+(@ug-security-dsn), and the data is its first content (#cmd("NEWAPP")). A partitioned data set named without a member is refused
 with #cmd("550 APPE needs a sequential data set or a new member"). A member
 that exists is refused as well, and the member is not touched:
 

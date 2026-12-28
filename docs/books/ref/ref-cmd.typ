@@ -356,7 +356,12 @@ The rules for names are in the _FTPD User's Guide_, "Working with Data Sets".
       of a job (@ref-cmd-jes).],
     [#cmd("STOR")], [MVS: #cmd("125 Storing data set NAME"), the data, and
       #cmd("250 Transfer completed successfully."). Creates the data set or
-      replaces it. A new data set gets the retention period of
+      replaces it. The user needs UPDATE for a data set that exists, or for a
+      member of a partitioned data set that exists, and ALTER to create a data
+      set (FTPD 1.4.0). Without the access the reply is
+      #cmd("550 Access denied to NAME"), and nothing is created or changed
+      (_FTPD User's Guide_, "Controlling Access to Data Sets"). A new data set
+      gets the retention period of
       #cmd("SITE RETPD") (@ref-site-retpd). A data set whose retention period
       has not expired gets a #cmd("550") with the date
       (@ref-site-retained). A member that finds no room in the directory of its
@@ -377,7 +382,9 @@ The rules for names are in the _FTPD User's Guide_, "Working with Data Sets".
       submits the data as a job.],
     [#cmd("APPE")], [MVS: appends to a sequential data set
       (#cmd("125 Appending to data set NAME")). Creates a data set or a member
-      that does not exist. A member that exists, or a partitioned data set
+      that does not exist. The access is that of #cmd("STOR"): UPDATE, and ALTER
+      to create a data set, otherwise #cmd("550 Access denied to NAME"). A
+      member that exists, or a partitioned data set
       without a member, gets #cmd("550"), and so does a data set whose
       retention period has not expired (@ref-site-retained). A member that
       does not exist and finds no room in the directory of its partitioned
@@ -406,7 +413,11 @@ Guide_, "Working with Data Sets", for the rules.]
       (@ref-cmd-jes).],
     [#cmd("MKD")], [MVS: creates a partitioned data set (#cmd("257 'NAME' created.")\; #cmd("501") for a name with a member, @ref-cmd-member); #cmd("SITE DIRECTORY")
       sets the directory blocks, #cmd("DEFDIRECTORY") by default (10), and
-      #cmd("SITE RETPD") the retention period (@ref-site-retpd). UFS: #cmd("257 \"PATH\" directory created").],
+      #cmd("SITE RETPD") the retention period (@ref-site-retpd). The user needs
+      ALTER for the name. A name that no profile covers is refused, unless its
+      first qualifier is the user ID. Without the access the reply is
+      #cmd("550 Access denied to NAME"), and nothing is created (FTPD 1.4.0).
+      UFS: #cmd("257 \"PATH\" directory created").],
     [#cmd("RMD")], [MVS: deletes a data set, never a member (#cmd("501") for a name with a member, @ref-cmd-member). UFS: #cmd("250 Directory removed")\; a directory that is not empty gets #cmd("550").],
     [#cmd("RNFR")], [MVS: #cmd("350 RNFR accepted. Please supply new name for RNTO."). UFS: #cmd("350 File exists, ready for destination").],
     [#cmd("RNTO")], [MVS: renames a data set or a member (#cmd("250 OLD renamed to NEW")). The command must
