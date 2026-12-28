@@ -229,6 +229,19 @@ parm = "IBMUSER.FTPD.TPRM"
 sources = ["test/tstprm.c", "src/ftpd#cfg.c", "src/ftpd#log.c",
            "src/ftpd#adr.c", "src/ftpd#ret.c"]
 
+# mvs_store() and ftpd_mvs_mkd() -- a new data set is allocated only when
+# RAKF answers 0 for ALTER (#491).  The test compiles ftpd#mvs.c into itself
+# with the RAKF check, the allocation calls and fopen() replaced, so nothing
+# is allocated or opened.  MVS-only: the catalog lookups are real, and
+# ftpd#mvs.c needs the MVS headers.  parm is the name of a data set that must
+# not be cataloged.
+[test.TSTCRT]
+host = false
+parm = "IBMUSER.FTPD.TCRT.NEW"
+sources = ["test/tstcrt.c", "src/ftpd#log.c",
+           "src/ftpd#dsn.c", "src/ftpd#lmp.c", "src/ftpd#lvl.c",
+           "src/ftpd#lse.c", "src/ftpd#rec.c", "src/ftpd#ret.c", "src/ftpd#xlt.c"]
+
 # ftpd_session_queue() -- a connection the worker pool refuses is answered
 # 421 and released, session and socket both (#177).  MVS-only: real thread
 # manager and loopback sockets.  The sources are the whole of src/ftpd#*.c
