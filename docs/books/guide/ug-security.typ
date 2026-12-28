@@ -222,17 +222,31 @@ group. The user keeps the line they have and gets a second line for
 #cmd("CATUPD") without #cmd("*"). The #cmd("*") marks the default group of the
 user.
 
-On RAKF 2.0.0 and later the #cmd("*") is in column 18. The line the user has
-keeps it, so the default group stays as it is.
-#cmd("CONNECT userid GROUP(CATUPD)") writes the second line.
+#idx("default group")#idx("U0200")On RAKF 2.0.0 and later the #cmd("*") is in
+column 18, and #cmd("CONNECT userid GROUP(CATUPD)") writes the second line. The
+line the user has keeps its #cmd("*"), so the default group stays as it is. On
+RAKF 2.0.0, first check that a line of the user has a #cmd("*") in column 18. If
+none has, also run #cmd("ALTUSER userid DFLTGRP(group)") with the group that is
+to stay the default, before you reload. Otherwise #cmd("CATUPD") can become the
+default group.
 
-On RAKF 1.2.x column 18 does not count. Put a #cmd("*") in column 9 of the line
-the user has (with several lines, of the one whose group is to stay the
-default), or #cmd("CATUPD") can become the default group. Write the second line
-by hand, at its place in sorted order (by userid, then by group; the
-#cmd("*") in column 9 does not count) and with the same password and Operations
-flag as the line the user has: RAKF takes both from the first line of the user,
-and the #cmd("CATUPD") line can come first.
+On RAKF 1.2.x column 18 does not count. Write the second line by hand, with the
+same password and Operations flag as the line the user has: RAKF takes both from
+the first line of the user, and the #cmd("CATUPD") line can come first. Keep the
+lines sorted by userid, then by group. Column 9 depends on where the group that
+is to stay the default sorts among all groups of the user, #cmd("CATUPD")
+included:
+
+- *First* (for example #cmd("ADMIN")): leave column 9 blank in all lines of the
+  user.
+- *Last* (for example #cmd("USER")): put a #cmd("*") in column 9 of that line,
+  and only there.
+- *In between:* RAKF 1.2.x cannot keep it as the default group. Use another
+  group name instead of #cmd("CATUPD"), one that makes the default group sort
+  first or last.
+
+A #cmd("*") in a line whose group does not sort last can make the reload end
+with #cmd("U0200"). RAKF then keeps the old table.
 
 On TK5 Update 6 the profile #cmd("SYS1.MCAT.*") is there already:
 

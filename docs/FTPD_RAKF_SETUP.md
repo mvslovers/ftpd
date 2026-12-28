@@ -73,7 +73,7 @@ IBMUSER  ADMIN   *SYS1     Y
 | 1 – 8 | userid |
 | 9 | blank on RAKF 2.0.0. RAKF 2.1.0 and later keep the record type here (`1` or `2`); use the commands there. RAKF 1.2.x reads the default group flag here, see the second box below |
 | 10 – 17 | group |
-| 18 | `*` marks the **default group** of the user, on RAKF 2.0.0 and later. One line of each user has it, also the only line of a user with one group; a line for an additional group has a blank here. If several lines of a user have it, the last of them in sorted order names the default group |
+| 18 | `*` marks the **default group** of the user, on RAKF 2.0.0 and later. A line for an additional group has a blank here. If several lines of a user have it, the last of them in sorted order names the default group; if none has it, the first line does |
 | 19 – 26 | password |
 | 28 | Operations authority, `Y` or `N` |
 | 30 | Special authority, `Y` or `N` — RAKF 2.0.0 only, see the first box below |
@@ -91,7 +91,9 @@ IBMUSER  ADMIN   *SYS1     Y
 > **RAKF 1.2.x:** the default group flag is in **column 9**. RAKF 1.2.x does
 > not read column 18: a `*` there, as in the sample table of RAKF 1.2.x, has no
 > effect. Without a `*` in column 9 the default group is the group of the first
-> line of the user in sorted order.
+> line of the user in sorted order. Only the last line of a user can have the
+> `*`: the line whose group sorts last among the groups of the user
+> (section 4).
 
 ### PROFILES
 
@@ -454,16 +456,28 @@ RAKF gives access to groups. So connect the few users concerned to a group of
 their own in `USERS` (section 1), here `CATUPD`, and permit that group. The user
 keeps the line they have and gets a second line for `CATUPD` **without `*`**.
 
-- **RAKF 2.0.0 and later:** the line the user has keeps its `*` in column 18, so
-  the default group stays as it is. `CONNECT userid GROUP(CATUPD)` writes the
-  second line.
-- **RAKF 1.2.x:** column 18 does not count. Put a `*` in **column 9** of the line
-  the user has (with several lines, of the one whose group is to stay the
-  default), or `CATUPD` can become the default group. Write the second line by
-  hand, at its place in sorted order (by userid, then by group; the `*` in
-  column 9 does not count) and with the same password and Operations flag as the
-  line the user has: RAKF takes both from the first line of the user, and the
-  `CATUPD` line can come first.
+- **RAKF 2.0.0 and later:** `CONNECT userid GROUP(CATUPD)` writes the second
+  line. The line the user has keeps its `*` in column 18, so the default group
+  stays as it is. On RAKF 2.0.0, first check that a line of the user has a `*`
+  there. If none has, also run `ALTUSER userid DFLTGRP(group)` with the group
+  that is to stay the default, before you reload; otherwise `CATUPD` can become
+  the default group.
+- **RAKF 1.2.x:** column 18 does not count. Write the second line by hand, with
+  the same password and Operations flag as the line the user has: RAKF takes
+  both from the first line of the user, and the `CATUPD` line can come first.
+  Keep the lines sorted by userid, then by group. Column 9 depends on where the
+  group that is to stay the default sorts among all groups of the user, `CATUPD`
+  included:
+  - **first** (for example `ADMIN`): leave column 9 blank in all lines of the
+    user.
+  - **last** (for example `USER`): put a `*` in **column 9** of that line, and
+    only there.
+  - **in between:** RAKF 1.2.x cannot keep it as the default group. Use another
+    group name instead of `CATUPD`, one that makes the default group sort first
+    or last.
+
+  A `*` in a line whose group does not sort last can make the reload end with
+  `U0200`. RAKF then keeps the old table.
 
 On TK5 Update 6 the profile is there already:
 
