@@ -60,6 +60,10 @@
 # new data sets), for example with `eval "$(mvsce-target status NAME)"`.
 # Without the URL, or without python3, Test 23 is reported as SKIPPED.
 #
+# After a FAIL the directory named at the start ("Temp:") is kept, also when
+# the run is cut off before the summary: it holds the client logs and the
+# received files.
+#
 # Test 18 changes SYS1.SECURE.CNTL(PROFILES) and (USERS) of the system under
 # test and puts them back.  Run it against a throwaway container only.
 # ============================================================
@@ -95,7 +99,7 @@ section() { echo -e "\n${CYAN}${BOLD}=== $1 ===${NC}"; }
 
 # --- Setup ---
 mkdir -p "$TMPDIR"
-cleanup() { rm -rf "$TMPDIR"; }
+cleanup() { [ "$FAILED" -gt 0 ] || rm -rf "$TMPDIR"; }
 trap cleanup EXIT
 
 echo -e "${BOLD}FTPD Comprehensive Test Suite${NC}"
@@ -115,6 +119,35 @@ ftp_run() {
         | ftp -n -v -p -P "$PORT" "$HOST" > "$capture" 2>&1
     return $?
 }
+
+# ============================================================
+# Helper: the reply lines of a client log.  tnftp writes its own lines into
+# it that look like a reply, such as "250 bytes sent in 00:00".
+# ============================================================
+ftp_replies() {
+    grep -E '^[1-5][0-9][0-9] ' "$1" \
+        | grep -vE '^[0-9]+ bytes (sent|received) in ' | tr -d '\r'
+}
+
+# ============================================================
+# Helper: what one RETR did, for a session with a single get
+# Usage: retr_result <client log> <local file>, before the get the local
+# file must not exist.  RETR_REPLY is the last reply apart from the 221 of
+# QUIT, RETR_GOT tells "no file created" from an empty file, and retr_ok is
+# true only if the transfer ended with 226 or 250 (ftpd#489).
+# ============================================================
+retr_result() {
+    RETR_REPLY=$(ftp_replies "$1" | grep -v '^221' | tail -1)
+    if [ ! -f "$2" ]; then
+        RETR_GOT="no file created"
+    elif [ ! -s "$2" ]; then
+        RETR_GOT="file empty (0 bytes received)"
+    else
+        RETR_GOT="$(wc -c < "$2" | tr -d ' ') bytes received"
+    fi
+}
+retr_ok() { echo "$RETR_REPLY" | grep -qE '^(226|250) '; }
+retr_said() { echo "RETR reply '${RETR_REPLY:-none}', $RETR_GOT"; }
 
 # ============================================================
 # Helper: generate binary test file (FB 80 XMIT-like)
@@ -1147,7 +1180,7 @@ MEMRECS=47
 
 # xfer_reply <log>: the reply that ended the transfer -- not the 221 of QUIT
 xfer_reply() {
-    grep -E "^(226|250|[45][0-9][0-9]) " "$1" | tail -1
+    ftp_replies "$1" | grep -E "^(226|250|[45][0-9][0-9]) " | tail -1
 }
 
 # mkmem <file> <tag> [records]: MEMRECS records (default), each starting with the tag
@@ -1231,6 +1264,7 @@ put $TMPDIR/full_r1.txt '$DSN_FULL(M1)'" "$FTP_OUT"
         rm -f "$TMPDIR/full_m1back.txt"
         ftp_run "type ascii
 get '$DSN_FULL(M1)' $TMPDIR/full_m1back.txt" "$FTP_OUT"
+        retr_result "$FTP_OUT" "$TMPDIR/full_m1back.txt"
         OLD=$(grep -c "^MEMBER1-" "$TMPDIR/full_m1back.txt" 2>/dev/null)
         NEW=$(grep -c "^REPLACE1-" "$TMPDIR/full_m1back.txt" 2>/dev/null)
         OLD=${OLD:-0}
@@ -1243,10 +1277,10 @@ get '$DSN_FULL(M1)' $TMPDIR/full_m1back.txt" "$FTP_OUT"
         else
             pass "An overwrite into the full PDS answers 552"
         fi
-        if [ "$OLD" -eq "$MEMRECS" ] && [ "$NEW" -eq 0 ]; then
+        if retr_ok && [ "$OLD" -eq "$MEMRECS" ] && [ "$NEW" -eq 0 ]; then
             pass "The failed overwrite left M1 with its $MEMRECS old records"
         else
-            fail "The failed overwrite left M1 with $OLD old and $NEW new records (libc370#524: is the sysroot older than 2.10.3?)"
+            fail "The failed overwrite left M1 with $OLD old and $NEW new records; $(retr_said) (libc370#524: is the sysroot older than 2.10.3?)"
         fi
 
         # The failed STORs left nothing behind (#265, #282).  A DCB still
@@ -1346,11 +1380,15 @@ mkapp() {
         'BEGIN{for(i=1;i<=n;i++) printf "%s%06d\n", t, i}' > "$1"
 }
 
-# fetch <dsn> <local>: RETR as text, trailing blanks of the FB records cut
+# fetch <dsn> <local>: RETR as text, trailing blanks of the FB records cut.
+# The client log of each call is <local>.log, the file as received
+# <local>.raw.  fetch judges nothing (Test 15 expects a 550 from one call);
+# the callers in Test 9 check retr_ok.
 fetch() {
     rm -f "$2.raw"
     ftp_run "type ascii
-get '$1' $2.raw" "$TMPDIR/ftp_fetch.log"
+get '$1' $2.raw" "$2.log"
+    retr_result "$2.log" "$2.raw"
     if [ -f "$2.raw" ]; then
         sed 's/[[:space:]]*$//' "$2.raw" | tr -d '\r' > "$2"
     else
@@ -1390,24 +1428,26 @@ else
 fi
 
 fetch "$DSN_APP" "$TMPDIR/app_seq_back.txt"
-if diff -q "$TMPDIR/app_ab.txt" "$TMPDIR/app_seq_back.txt" > /dev/null 2>&1; then
+if retr_ok && diff -q "$TMPDIR/app_ab.txt" "$TMPDIR/app_seq_back.txt" > /dev/null 2>&1; then
     pass "APPE kept the $APPRECS old records and added $APPRECS after them"
 else
     OLD=$(grep -c "^FIRST-" "$TMPDIR/app_seq_back.txt")
     NEW=$(grep -c "^SECOND-" "$TMPDIR/app_seq_back.txt")
-    fail "APPE to a sequential data set left $OLD old and $NEW new records (expected $APPRECS and $APPRECS, old first)"
+    fail "APPE to a sequential data set left $OLD old and $NEW new records (expected $APPRECS and $APPRECS, old first); $(retr_said)"
 fi
 
 # A second APPE goes behind the first, not over it
 FTP_OUT="$TMPDIR/ftp_app_seq2.log"
 ftp_run "type ascii
 append $TMPDIR/app_a.txt '$DSN_APP'" "$FTP_OUT"
+APP_REPLY=$(xfer_reply "$FTP_OUT")
 fetch "$DSN_APP" "$TMPDIR/app_seq_back2.txt"
 cat "$TMPDIR/app_ab.txt" "$TMPDIR/app_a.txt" > "$TMPDIR/app_aba.txt"
-if diff -q "$TMPDIR/app_aba.txt" "$TMPDIR/app_seq_back2.txt" > /dev/null 2>&1; then
+if echo "$APP_REPLY" | grep -q "^2" && retr_ok \
+   && diff -q "$TMPDIR/app_aba.txt" "$TMPDIR/app_seq_back2.txt" > /dev/null 2>&1; then
     pass "A second APPE appends again ($((APPRECS * 3)) records)"
 else
-    fail "A second APPE left $(wc -l < "$TMPDIR/app_seq_back2.txt") records (expected $((APPRECS * 3)))"
+    fail "A second APPE left $(wc -l < "$TMPDIR/app_seq_back2.txt") records (expected $((APPRECS * 3))); APPE reply '${APP_REPLY:-none}', $(retr_said)"
 fi
 
 # --- 9b: data set that does not exist -------------------------------
@@ -1426,11 +1466,11 @@ CMDS
 )" "$FTP_OUT"
 APP_REPLY=$(xfer_reply "$FTP_OUT")
 fetch "$DSN_APPN" "$TMPDIR/app_new_back.txt"
-if echo "$APP_REPLY" | grep -q "^2" \
+if echo "$APP_REPLY" | grep -q "^2" && retr_ok \
    && diff -q "$TMPDIR/app_a.txt" "$TMPDIR/app_new_back.txt" > /dev/null 2>&1; then
     pass "APPE to a missing data set creates it with the $APPRECS records"
 else
-    fail "APPE to a missing data set: $APP_REPLY, $(wc -l < "$TMPDIR/app_new_back.txt") records back"
+    fail "APPE to a missing data set: $APP_REPLY, $(wc -l < "$TMPDIR/app_new_back.txt") records back; $(retr_said)"
     tail -5 "$FTP_OUT" | sed 's/^/    /'
 fi
 
@@ -1454,10 +1494,10 @@ CMDS
 )" "$FTP_OUT"
 
 fetch "$DSN_APPP(NEW)" "$TMPDIR/app_mnew_back.txt"
-if diff -q "$TMPDIR/app_b.txt" "$TMPDIR/app_mnew_back.txt" > /dev/null 2>&1; then
+if retr_ok && diff -q "$TMPDIR/app_b.txt" "$TMPDIR/app_mnew_back.txt" > /dev/null 2>&1; then
     pass "APPE to a missing PDS member creates it"
 else
-    fail "APPE to a missing PDS member: $(wc -l < "$TMPDIR/app_mnew_back.txt") records back"
+    fail "APPE to a missing PDS member: $(wc -l < "$TMPDIR/app_mnew_back.txt") records back; $(retr_said)"
     tail -8 "$FTP_OUT" | sed 's/^/    /'
 fi
 
@@ -1469,10 +1509,10 @@ else
 fi
 
 fetch "$DSN_APPP(OLD)" "$TMPDIR/app_mold_back.txt"
-if diff -q "$TMPDIR/app_a.txt" "$TMPDIR/app_mold_back.txt" > /dev/null 2>&1; then
+if retr_ok && diff -q "$TMPDIR/app_a.txt" "$TMPDIR/app_mold_back.txt" > /dev/null 2>&1; then
     pass "The refused APPE left the member with its $APPRECS old records"
 else
-    fail "The refused APPE left OLD with $(grep -c "^FIRST-" "$TMPDIR/app_mold_back.txt") of its $APPRECS old records and $(grep -c "^SECOND-" "$TMPDIR/app_mold_back.txt") of the appended ones"
+    fail "The refused APPE left OLD with $(grep -c "^FIRST-" "$TMPDIR/app_mold_back.txt") of its $APPRECS old records and $(grep -c "^SECOND-" "$TMPDIR/app_mold_back.txt") of the appended ones; $(retr_said)"
 fi
 
 # --- 9e: UFS ---------------------------------------------------------
@@ -2274,21 +2314,22 @@ CMDS
     FTP_OUT="$TMPDIR/ftp_vb_dn_$RF.log"
     ftp_run "type ascii
 get '$DSN_VB' $VBBACK" "$FTP_OUT"
+    retr_result "$FTP_OUT" "$VBBACK"
     if [ -f "$VBBACK" ]; then
         BACKLINES=$(tr -d '\r' < "$VBBACK" | wc -l)
-        if [ "$BACKLINES" -eq "$VBLINES" ]; then
+        if retr_ok && [ "$BACKLINES" -eq "$VBLINES" ]; then
             pass "RECFM=$RF: $VBLINES lines in, $BACKLINES lines out"
         else
-            fail "RECFM=$RF: $VBLINES lines in, $BACKLINES lines out"
+            fail "RECFM=$RF: $VBLINES lines in, $BACKLINES lines out; $(retr_said)"
         fi
         if tr -d '\r' < "$VBBACK" | diff -q "$VBFILE" - > /dev/null 2>&1; then
             pass "RECFM=$RF: text reads back line for line"
         else
-            fail "RECFM=$RF: text differs after the roundtrip"
+            fail "RECFM=$RF: text differs after the roundtrip; $(retr_said)"
             tr -d '\r' < "$VBBACK" | diff -u "$VBFILE" - | head -20 | sed 's/^/    /'
         fi
     else
-        fail "RECFM=$RF: text RETR produced no file"
+        fail "RECFM=$RF: text RETR produced no file; $(retr_said)"
         tail -5 "$FTP_OUT" | sed 's/^/    /'
     fi
 
@@ -2819,7 +2860,7 @@ jw_restore() {
     fi
     JW_CUR=""
 }
-cleanup() { jw_restore; [ "$JW_KEEP" = 1 ] || rm -rf "$TMPDIR"; }
+cleanup() { jw_restore; [ "$JW_KEEP" = 1 ] || [ "$FAILED" -gt 0 ] || rm -rf "$TMPDIR"; }
 
 jw_users() { echo $JW_TABLE | tr ' ' '\n' | cut -d: -f1; }
 
