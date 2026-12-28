@@ -140,16 +140,19 @@ every data set that exists, and FTPD only shows that.
 only when RAKF says yes:
 
 - a profile gives the user ALTER for the name,
-- a profile covers the name and the user has Operations authority, or
+- a profile covers the name, the user has Operations authority, and the profile
+  has no line for the user or for one of the user's groups, or
 - the first qualifier of the name is the user ID. Such a name needs no profile.
 
 A name that no profile covers is refused like a name whose profile refuses
 ALTER. The reply is #cmd("550 Access denied to NAME"), no data set is created,
-and the session goes on. The log has a line with the name, the user ID and the
-return code of RAKF: 4 when no profile covers the name, 8 when a profile
-refuses it. To let users create data sets outside their own qualifier, define a
-profile that gives them ALTER (`docs/FTPD_RAKF_SETUP.md`). A new member of a
-partitioned data set that exists needs UPDATE only.
+and the session goes on. The log has a line with the access that was refused,
+the data set and the user ID. When FTPD refuses ALTER for a new data set, the
+line also has the return code of RAKF: 4 when no profile covers the name, 8
+when a profile refuses it. To let users create data sets outside their own
+qualifier, define a profile that gives them ALTER
+(`docs/FTPD_RAKF_SETUP.md`). A new member of a partitioned data set that exists
+needs UPDATE only.
 
 #note[*A list of data sets shows names, not contents.* A catalog list
 (#cmd("LIST") without a partitioned data set as working directory) returns
