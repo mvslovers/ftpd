@@ -173,6 +173,9 @@ sees are the reply codes in @ref-reply.
     [#cmd("FTPD073W COULD NOT SCRATCH dsn, IDCAMS RC=n")], [FTPD wanted to delete
       the data set that a failed #cmd("STOR") had created, and the delete
       failed. The data set stays and is incomplete. Delete it by hand.],
+    [#cmd("FTPD073W COULD NOT SCRATCH dsn, NOT ALLOCATED")], [The same, but
+      FTPD could not allocate the data set, so no delete was run. Delete it by
+      hand.],
     [#cmd("FTPD074I SCRATCHED dsn AFTER A FAILED TRANSFER")], [FTPD deleted the
       incomplete data set.],
     [#cmd("FTPD075E ABEND WHILE SCRATCHING dsn -- IDENTITY RESTORED, DATA SET LEFT")], [The delete itself ended in an ABEND. The identity of the started
@@ -210,15 +213,35 @@ sees are the reply codes in @ref-reply.
   )
 ]
 
-== Trace (080 to 082) <apx-messages-trc>
+== Renaming and Trace (078 to 084) <apx-messages-trc>
 
-#tab(caption: [Messages 080 to 082])[
+In the rename messages, old and new are data set names, and n is the return code
+of the catalog operation or of IDCAMS.
+
+#tab(caption: [Messages 078 to 084])[
   #table(columns: (2.5in, 1fr),
     [Message], [Meaning and action],
+    [#cmd("FTPD078W old PARTLY RENAMED TO new, CHECK THE VOLUMES")], [A data set
+      on several volumes was renamed on some of them, and not all of these could
+      be renamed back. Both names stay cataloged. Look at the VTOC of each
+      volume and rename by hand.],
+    [#cmd("FTPD079W old RENAMED, OLD CATALOG ENTRY LEFT, RC=n")], [The data set
+      has the new name, but the catalog entry of the old name could not be
+      removed. Remove it.],
     [#cmd("FTPD080I TRACE ENABLED")], [The answer to #cmd("TRACE ON").],
     [#cmd("FTPD081I TRACE DISABLED")], [The answer to #cmd("TRACE OFF").],
     [#cmd("FTPD082I TRACE DUMPED, n ENTRIES")], [The answer to
       #cmd("TRACE DUMP"). The entries are in the DD name #cmd("STDOUT").],
+    [#cmd("FTPD083W RENAME FAILED, CATALOG ENTRY new LEFT, RC=n")], [A rename
+      failed, and the catalog entry that FTPD had made for the new name could
+      not be removed. Remove it.],
+    [#cmd("FTPD084W RENAME DROPPED ALIAS alias, RC=n")], [The data set is
+      renamed, but this alias could not be defined for the new name. An RC of
+      #cmd("-1") means that no command was run, because the listed alias is not
+      a data set name.],
+    [#cmd("FTPD084W DEFINE IT AGAIN FOR new")], [Follows the message before it.
+      Define the alias again with #cmd("DEFINE ALIAS"), if the catalog of the new
+      name allows it.],
   )
 ]
 

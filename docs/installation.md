@@ -1455,8 +1455,9 @@ Three namespaces, selected per session:
   z/OS-compatible `SITE` keywords for `RECFM`, `LRECL`, `BLKSIZE`, `SPACE`,
   `UNIT` and `VOLUME`. **The volumes must be mounted beforehand.** FTPD does
   not ask the operator to mount one: from 1.4.0, a transfer, delete or rename
-  of a data set whose volume is not mounted, and a listing of its members,
-  answers `550 <dsn> is on a volume that is not mounted.` at once. This also
+  of a data set whose volume is not mounted answers
+  `550 <dsn> is on a volume that is not mounted.` at once. A member list of such
+  a data set answers `550 No data sets found.` The refusal also
   holds for a data set on several volumes when one of them is missing.
 - **JES** — `quote site filetype=jes`; submit a job, list your jobs, retrieve
   spool output. Needs nothing in the procedure: see *JES mode needs no DDs* in step 7.

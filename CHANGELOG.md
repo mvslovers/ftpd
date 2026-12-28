@@ -73,8 +73,10 @@ when it belongs to uid 0 with mode `0755`.
   (`550 <dsn> is on a volume that is not mounted.`). Before, FTPD asked the
   operator to mount the volume (`IEF238D`) and the client got no reply until the
   request was answered. **Volumes needed for a transfer now have to be mounted
-  beforehand.** This applies to `RETR`, `STOR`, `APPE`, `DELE`, `RMD`, `RNFR`,
-  `RNTO` and to listing the members of a partitioned data set.
+  beforehand.** This applies to `RETR`, `STOR`, `APPE`, `DELE`, `RMD`, `RNFR`
+  and `RNTO`, and to listing a partitioned data set whose volume is taken away
+  after the `CWD` into it. `LIST 'DSN(*)'` for a data set on a volume that is
+  not mounted answers `550 No data sets found.`, as before.
 - **A data set renamed to another high level qualifier is found under its new
   name.** Before, the new name could be entered in the catalog of the old one,
   where nothing looked for it.

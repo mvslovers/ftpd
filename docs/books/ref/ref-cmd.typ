@@ -325,7 +325,9 @@ The rules for names are in the _FTPD User's Guide_, "Working with Data Sets".
       list had the header, no entry and #cmd("226"). The forms #cmd("LIST DSN") without parentheses, and
       #cmd("LIST pattern") inside a partitioned data set after #cmd("CWD"), are
       as before, except that a data set listing that shows nothing is
-      #cmd("550") (see the MVS row above).],
+      #cmd("550") (see the MVS row above). The members of a partitioned data set
+      on a volume that is not mounted get the same #cmd("550 No data sets found.")
+      (@ref-cmd-volume).],
     [UFS], [#cmd("150 Opening data connection for file list") and
       #cmd("226 Transfer complete"). The lines are in the Unix long format.
       Owner and group are the numbers of the user and the group, as UFSD 2.0
@@ -393,6 +395,10 @@ The rules for names are in the _FTPD User's Guide_, "Working with Data Sets".
   )
 ]
 
+In the MVS view #cmd("RETR"), #cmd("STOR") and #cmd("APPE") of a data set or a
+member on a volume that is not mounted get
+#cmd("550 NAME is on a volume that is not mounted.") (@ref-cmd-volume).
+
 The data goes over a data connection that the client opened with
 #cmd("PORT"), #cmd("PASV") or #cmd("EPSV") before the transfer command. When it
 has not, or FTPD cannot reach the client, the reply is #cmd("425"). The
@@ -421,9 +427,133 @@ Guide_, "Working with Data Sets", for the rules.]
     [#cmd("RMD")], [MVS: deletes a data set, never a member (#cmd("501") for a name with a member, @ref-cmd-member). UFS: #cmd("250 Directory removed")\; a directory that is not empty gets #cmd("550").],
     [#cmd("RNFR")], [MVS: #cmd("350 RNFR accepted. Please supply new name for RNTO."). UFS: #cmd("350 File exists, ready for destination").],
     [#cmd("RNTO")], [MVS: renames a data set or a member (#cmd("250 OLD renamed to NEW")). The command must
-      follow #cmd("RNFR") at once. UFS: #cmd("502 Rename not supported for UFS").],
+      follow #cmd("RNFR") at once. For a data set see @ref-cmd-rename.
+      UFS: #cmd("502 Rename not supported for UFS").],
   )
 ]
+
+In the MVS view the replies to a delete that fails are:
+
+#tab(caption: [Replies to a DELE or RMD that fails])[
+  #table(columns: (3in, 1fr),
+    [Reply], [When],
+    [#cmd("550 DELE fails: NAME does not exist.")], [#cmd("DELE"), the name is
+      not cataloged. #cmd("RMD") answers #cmd("550 \"NAME\" data set does not exist.").],
+    [#cmd("550 NAME is on a volume that is not mounted.")], [@ref-cmd-volume.],
+    [#cmd("550 DELE fails: NAME could not be allocated, it may be in use.")],
+      [#cmd("DELE"), FTPD cannot allocate the data set, as a rule because
+      another job holds it.],
+    [#cmd("550 Cannot remove NAME, it could not be allocated and may be in use.")],
+      [The same for #cmd("RMD").],
+    [#cmd("550 DELE fails: NAME could not be deleted -- reason (IDCAMS rc=n).")],
+      [#cmd("DELE"), IDCAMS did not delete.],
+    [#cmd("550 Cannot remove NAME -- reason (IDCAMS rc=n).")],
+      [The same for #cmd("RMD").],
+  )
+]
+
+#cmd("DELE") of a catalog entry whose data set is not on its volume removes the
+entry.
+
+== Renaming a Data Set <ref-cmd-rename>
+
+#idx("rename", "data set")#idx("RNTO", "data set")#idx("VSAM")
+#idx("generation data group")#idx("alias")
+#cmd("RNFR") of a data set checks ALTER and that the name is cataloged, and
+answers #cmd("350"). #cmd("RNTO") does the rename: FTPD catalogs the new name,
+renames the data set on each of its volumes and uncatalogs the old name. Every
+volume has to be mounted. The new catalog entry carries the volumes and device
+types; an owner or expiration date of the old entry is not carried over, and an
+entry for the system residence volume gets the serial number of that volume.
+The aliases of the data set are defined again for the new name, which is not
+possible in another catalog. A new name that belongs into the master catalog
+needs UPDATE on that catalog.
+
+In the table, OLD is the name of #cmd("RNFR"), NEW the name of #cmd("RNTO") and
+VOL a volume serial. With every #cmd("550") but the one for a rename that
+failed part way, the data set keeps its old name.
+
+#tab(caption: [Replies to RNTO for a data set])[
+  #table(columns: (3in, 1fr),
+    [Reply], [When],
+    [#cmd("250 OLD renamed to NEW")], [The data set is renamed.],
+    [#cmd("250 OLD renamed to NEW; OLD is still cataloged.")], [Renamed, but the
+      old catalog entry could not be removed (#cmd("FTPD079W")).],
+    [#cmd("250 OLD renamed to NEW; not every alias of it was kept.")], [Renamed,
+      but an alias could not be defined for NEW (#cmd("FTPD084W")).],
+    [#cmd("550 Rename fails: NEW already exists.")], [NEW is cataloged.],
+    [#cmd("550 Access denied to NEW")], [No ALTER for NEW.],
+    [#cmd("550 OLD is on a volume that is not mounted.")], [@ref-cmd-volume.],
+    [#cmd("550 Rename fails: OLD could not be allocated, it may be in use.")],
+      [Another job holds the data set, as a rule.],
+    [#cmd("550 Rename fails: OLD does not exist.")], [OLD is no longer
+      cataloged.],
+    [#cmd("550 Rename fails: OLD is on too many volumes.")], [More than 20
+      volumes.],
+    [#cmd("550 Rename fails: OLD is not a data set on volume VOL.")], [The VTOC
+      of a cataloged volume has no such data set. A catalog alias gets this
+      reply too.],
+    [#cmd("550 Rename fails: OLD is a VSAM data set.")], [VSAM data sets are
+      not renamed.],
+    [#cmd("550 Rename fails: the catalog entry of OLD cannot be listed.")],
+      [FTPD could not read the entry.],
+    [#cmd("550 Rename fails: OLD is a catalog alias.")], [OLD is an alias, and
+      the volume holds a data set of the alias name.],
+    [#cmd("550 Rename fails: OLD has more than 32 aliases.")], [Such a data set
+      is not renamed.],
+    [#cmd("550 Rename fails: OLD is a generation of a generation data group.")],
+      [Generations are not renamed.],
+    [#cmd("550 Rename fails: NEW would be a generation of a generation data group.")],
+      [NEW has the form #cmd("group.GnnnnVnn") and the group exists.],
+    [#cmd("550 Rename fails: cannot tell whether NEW would be a generation.")],
+      [NEW has that form, and FTPD could not find out whether the group
+      exists.],
+    [#cmd("550 Rename fails: NEW cannot be cataloged.")], [The catalog refused
+      the new entry: a name of the form #cmd("group.GnnnnVnn") without a group,
+      no UPDATE on the master catalog, or another catalog error.],
+    [#cmd("550 Rename fails: NEW already exists on volume VOL.")], [The volume
+      holds a data set of the new name that is not cataloged.],
+    [#cmd("550 Rename of OLD to NEW failed on volume VOL.")], [The rename on the
+      volume failed. Volumes renamed before are renamed back. When the new
+      catalog entry cannot be removed, the console shows #cmd("FTPD083W").],
+    [#cmd("550 Rename of OLD to NEW failed part way; both names are cataloged.")],
+      [A volume could not be renamed back (#cmd("FTPD078W")).],
+  )
+]
+
+== Volumes That Are Not Mounted <ref-cmd-volume>
+
+#idx("volume", "not mounted")#idx("550", "volume not mounted")
+FTPD does not ask the operator to mount a volume. A volume that a command needs
+has to be mounted and its device online, every volume of a data set on several
+volumes. The reply is #cmd("550 NAME is on a volume that is not mounted."),
+with the name of the data set, also for a member. FTPD 1.3.4 and earlier let the
+system ask for the mount (#cmd("IEF238D")) and sent no reply until the request
+was answered.
+
+#tab(caption: [Commands on a volume that is not mounted])[
+  #table(columns: (2.5in, 1fr),
+    [Command], [Reply],
+    [#cmd("RETR"), #cmd("STOR"), #cmd("APPE") (data set and member)],
+      [the #cmd("550") above],
+    [#cmd("DELE") (data set and member), #cmd("RMD")], [the #cmd("550") above],
+    [#cmd("RNFR") of a member], [the #cmd("550") above],
+    [#cmd("RNTO") of a member, when the volume is taken away after the
+      #cmd("RNFR")], [the #cmd("550") above],
+    [#cmd("RNFR") of a data set], [#cmd("350")\; the #cmd("RNTO") that follows
+      gets the #cmd("550")],
+    [#cmd("LIST"), #cmd("NLST") of the members, after a #cmd("CWD") into the
+      data set made while the volume was mounted], [the #cmd("550") above],
+    [#cmd("LIST"), #cmd("NLST") of #cmd("'DSN(pattern)'")],
+      [#cmd("550 No data sets found.")],
+    [#cmd("CWD")], [#cmd("250"), the name becomes a prefix],
+    [#cmd("LIST"), #cmd("NLST") of data set names], [the names\; #cmd("LIST")
+      shows the volume and no attributes],
+  )
+]
+
+#cmd("SITE VOLUME") refuses a volume that is not mounted when it is given
+(@ref-site).
 
 == Member Names <ref-cmd-member>
 

@@ -73,7 +73,9 @@ texts that this book quotes are the ones of FTPD 1.3.4.
     [#cmd("550")], [The action did not happen: the name does not exist, access
       is denied (in UFS also: the session got no UFS access, @ref-reply-ufs), the name exists already, the data set is under retention
       (@ref-site-retained), a data set listing shows nothing
-      (#cmd("550 No data sets found.")), or the view does not fit. A JOB statement
+      (#cmd("550 No data sets found.")), the volume of a data set is not mounted
+      (@ref-cmd-volume), a rename is refused (@ref-cmd-rename), or the view does
+      not fit. A JOB statement
       that cannot take the credentials gets its own reply: @ref-reply-550-job.],
     [#cmd("552")], [The storage or the directory is used up and a retry gives the same answer:
       @ref-reply-552.],

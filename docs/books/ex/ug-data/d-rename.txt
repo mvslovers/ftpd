@@ -1,0 +1,20 @@
+ftp> rename TEST.VSAM TEST.VSAM2
+350 RNFR accepted. Please supply new name for RNTO.
+550 Rename fails: HERC01.TEST.VSAM is a VSAM data set.
+ftp> rename TEST.SEQ TEST.GDG.G0002V00
+350 RNFR accepted. Please supply new name for RNTO.
+550 Rename fails: HERC01.TEST.GDG.G0002V00 would be a generation of a generation data group.
+ftp> rename TEST.GDG.G0001V00 TEST.OUT
+350 RNFR accepted. Please supply new name for RNTO.
+550 Rename fails: HERC01.TEST.GDG.G0001V00 is a generation of a generation data group.
+ftp> rename TEST.SEQ TEST.NOGRP.G0001V00
+350 RNFR accepted. Please supply new name for RNTO.
+550 Rename fails: HERC01.TEST.NOGRP.G0001V00 cannot be cataloged.
+ftp> rename TEST.GHOST TEST.GHOST2
+350 RNFR accepted. Please supply new name for RNTO.
+550 Rename fails: HERC01.TEST.GHOST is not a data set on volume WORK01.
+ftp> delete TEST.GHOST
+250 HERC01.TEST.GHOST deleted.
+ftp> rename TEST.SEQ TEST.MOVED
+350 RNFR accepted. Please supply new name for RNTO.
+250 HERC01.TEST.SEQ renamed to HERC01.TEST.MOVED

@@ -483,8 +483,9 @@ The client gets one of three replies:
 
 When a #cmd("STOR") had just created the data set, FTPD scratches it, because
 what is left is incomplete. #cmd("FTPD074I SCRATCHED dsn AFTER A FAILED TRANSFER") tells that it worked. #cmd("FTPD073W COULD NOT SCRATCH dsn, IDCAMS RC=n") means that the data set stays, and the user or the operator has to
-delete it. #cmd("FTPD075E") means that the scratch itself ended in an ABEND.
-The data set stays in that case too.
+delete it. #cmd("FTPD073W COULD NOT SCRATCH dsn, NOT ALLOCATED") means the same:
+FTPD could not allocate the data set. #cmd("FTPD075E") means that the scratch
+itself ended in an ABEND. The data set stays in that case too.
 #cmd("FTPD076W") tells that the cleanup of the file after the ABEND did not go
 cleanly. When the close of the file ended in an ABEND, FTPD looks in the task
 I/O table of the started task for the DD of the file and says what it found:
@@ -513,3 +514,13 @@ sessions go on.
 A message for every session is a defect. Look for the dump in #cmd("SYSUDUMP")
 and the line of the failing command in the log, and report the ABEND code with
 the FTP command.]
+
+== Messages After a Rename <ug-ops-rename>
+
+#idx("rename", "messages")
+#idx("FTPD078W")#idx("FTPD079W")#idx("FTPD083W")#idx("FTPD084W")
+A rename of a data set can leave work for the operator. #cmd("FTPD078W") says
+that a data set on several volumes is renamed on some of them only.
+#cmd("FTPD079W") and #cmd("FTPD083W") say that a catalog entry is left that
+should be gone. #cmd("FTPD084W") names an alias that has to be defined again.
+The _FTPD Reference_, "Messages", has the texts.

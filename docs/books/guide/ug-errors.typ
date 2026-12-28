@@ -110,8 +110,15 @@ last column is the section with the session.
     [#cmd("550 No data sets found.")],
       [No data set fits the name or the pattern, or nothing is cataloged below
       the working directory, or the partitioned data set has no member that
-      fits. There is no empty list behind it: FTPD answers before it opens the
-      data connection.], [@ug-data-list-none],
+      fits. The members of a partitioned data set on a volume that is not
+      mounted get this reply too. There is no empty list behind it: FTPD answers
+      before it opens the data connection.],
+      [@ug-data-list-none, @ug-data-volume],
+    [#cmd("550 NAME is on a volume that is not mounted.")],
+      [The data set is cataloged on a volume that is not mounted or whose device
+      is offline. Ask the operator to mount the volume, then send the command
+      again. The same reply answers #cmd("put"), #cmd("append"),
+      #cmd("delete"), #cmd("rmdir") and #cmd("rename").], [@ug-data-volume],
     [#cmd("501 ** must be preceded and followed by a period or blank")],
       [A #cmd("**") of the pattern is not a qualifier of its own, as in
       #cmd("**ASM") or #cmd("SYS2.A**"), or three or more #cmd("*") stand in
@@ -158,6 +165,70 @@ last column is the section with the session.
     [#cmd("550 DELE fails: NAME does not exist.")],
       [There is no data set of that name below the working directory. Quote the
       full name.], [@ug-data-manage],
+  )
+]
+
+#tab(caption: [Errors when renaming and deleting data sets])[
+  #table(columns: (1.8in, 1fr, 1.5in),
+    [Reply], [Cause and remedy], [Section],
+    [#cmd("550 ... could not be allocated ... in use.")],
+      [#cmd("delete"), #cmd("rmdir") or #cmd("rename") of a data set that
+      another job holds, as a rule. Try again when it is free.],
+      [@ug-data-manage],
+    [#cmd("550 Rename fails: NAME does not exist.")],
+      [The data set is no longer cataloged, for example because it was deleted
+      after the client named it. Check the name with #cmd("dir").],
+      [@ug-data-rename],
+    [#cmd("550 Rename fails: NAME is a VSAM data set.")],
+      [A VSAM data set cannot be renamed.], [@ug-data-rename],
+    [#cmd("550 Rename fails: NAME is a generation of a generation data group.")],
+      [A generation cannot be renamed.], [@ug-data-rename],
+    [#cmd("550 Rename fails: NEW would be a generation of a generation data group.")],
+      [The new name has the form of a generation, and the group exists. Choose
+      another name.], [@ug-data-rename],
+    [#cmd("550 Rename fails: cannot tell whether NEW would be a generation.")],
+      [FTPD could not find out whether the group exists. Choose a name of
+      another form.], [@ug-data-rename],
+    [#cmd("550 Rename fails: NAME is on too many volumes.")],
+      [The data set is on more than 20 volumes. FTPD does not rename such a
+      data set.], [_FTPD Reference_, "Renaming a Data Set"],
+    [#cmd("550 Rename fails: the catalog entry of NAME cannot be listed.")],
+      [FTPD could not read the catalog entry, and nothing is renamed. Try
+      again. If the reply comes back, tell the administrator: the log of FTPD
+      (#cmd("STDOUT")) shows the return code of #cmd("LISTCAT").],
+      [_FTPD Reference_, "Renaming a Data Set"],
+    [#cmd("550 Rename fails: NEW cannot be cataloged.")],
+      [The new name has the form of a generation and there is no such group, or
+      it belongs into the master catalog and you have no UPDATE on that
+      catalog, or the catalog refused it for another reason.],
+      [@ug-data-rename],
+    [#cmd("550 Rename fails: NAME is not a data set on volume VOL.")],
+      [The catalog names a volume that does not hold a data set of this name, or
+      the name is a catalog alias. #cmd("delete") removes the entry, or the
+      alias. To rename the data set of an alias, give its own name.],
+      [@ug-data-rename],
+    [#cmd("550 Rename fails: NEW already exists on volume VOL.")],
+      [The volume holds a data set of the new name that is not cataloged.
+      Choose another name.], [@ug-data-rename],
+    [#cmd("550 Rename fails: NAME is a catalog alias.")],
+      [Rename the data set, not its alias.], [@ug-data-rename],
+    [#cmd("550 Rename fails: NAME has more than 32 aliases.")],
+      [FTPD does not rename such a data set.], [@ug-data-rename],
+    [#cmd("550 Rename of OLD to NEW failed on volume VOL.")],
+      [The rename on the volume failed, and the data set keeps its old name. Tell
+      the administrator: the log of FTPD shows the return code, and
+      #cmd("FTPD083W") on the console means that a catalog entry of the new
+      name is left.], [_FTPD Reference_, "Renaming a Data Set"],
+    [#cmd("550 Rename of OLD to NEW failed part way; both names are cataloged.")],
+      [The data set has volumes under both names. Tell the operator
+      (#cmd("FTPD078W")).], [_FTPD Reference_, "Renaming a Data Set"],
+    [#cmd("250 OLD renamed to NEW; OLD is still cataloged.")],
+      [The rename worked, but the old catalog entry is left. Ask the
+      administrator to remove it (#cmd("FTPD079W")).],
+      [_FTPD Reference_, "Renaming a Data Set"],
+    [#cmd("250 OLD renamed to NEW; not every alias of it was kept.")],
+      [The rename worked. Ask the administrator to define the aliases again; the
+      console names them (#cmd("FTPD084W")).], [@ug-data-rename],
   )
 ]
 
