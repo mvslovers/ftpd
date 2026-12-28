@@ -436,30 +436,22 @@ catlist_read(const char *dsn)
 /* --------------------------------------------------------------------
 ** Helper: the name a member operation has to use.
 **
-** A catalog alias has no VTOC entry.  Neither DELETE ... FILE() nor a
-** member rename that names the volume resolves one, so 'out' gets the name
-** the alias stands for.  Any other name is copied as it is: a data set in
-** the VTOC, and one whose volume is not mounted, which the allocation then
-** reports.
+** Neither DELETE ... FILE() nor a member rename that names the volume
+** resolves a catalog alias, so for one 'out' gets the name the alias stands
+** for; any other name is copied as it is.  Only the catalog can tell: an
+** uncataloged data set on the same volume may have the name of an alias, so
+** a VTOC entry under 'dsn' says nothing.
 ** ----------------------------------------------------------------- */
 static void
 member_base(const char *dsn, char out[45])
 {
     struct catlist *cl;
     LOCWORK lw;
-    DSCB dscb;
-    char vol[7];
-    int rc;
 
     snprintf(out, 45, "%s", dsn);
 
     memset(&lw, 0, sizeof(lw));
     if (__locate(dsn, &lw) != 0)
-        return;
-
-    catvol_serial(&lw, 0, vol);
-    rc = __dscbdv(dsn, vol, &dscb);
-    if (rc == 0 || rc == 4)
         return;
 
     cl = catlist_read(dsn);
@@ -598,6 +590,7 @@ enum ren_rc {
     REN_PARTIAL,        /* some volumes renamed and not renamed back     */
     REN_ALIAS_LOST,     /* renamed; an alias could not be defined again  */
     REN_NOLIST,         /* the catalog entry cannot be listed            */
+    REN_ISALIAS,        /* the name to rename is a catalog alias         */
     REN_ALIASES         /* more aliases than ALIAS_MAX                   */
 };
 
@@ -647,6 +640,11 @@ rename_dataset(ftpd_session_t *sess, const char *src, const char *dsn,
     cl = catlist_read(src);
     if (!cl) {
         result = REN_NOLIST;
+        goto done;
+    }
+    /* RENAME would act on an uncataloged data set of the alias's name */
+    if (cl->is_alias) {
+        result = REN_ISALIAS;
         goto done;
     }
     if (cl->aliases > ALIAS_MAX) {
@@ -3849,6 +3847,10 @@ ftpd_mvs_rnto(ftpd_session_t *sess, const char *arg)
     case REN_NOLIST:
         ftpd_session_reply(sess, FTP_550,
             "Rename fails: the catalog entry of %s cannot be listed.", src);
+        break;
+    case REN_ISALIAS:
+        ftpd_session_reply(sess, FTP_550,
+            "Rename fails: %s is a catalog alias.", src);
         break;
     case REN_ALIASES:
         ftpd_session_reply(sess, FTP_550,

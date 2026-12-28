@@ -288,6 +288,32 @@ refused(const char *label)
     CHECK(session.cur_dd[0] == '\0', msg);
 }
 
+/* An empty data set on 'vol' that no catalog knows, and its deletion. */
+static int
+uncataloged(const char *dsn, const char *vol, const char *dcb)
+{
+    char ddname[9];
+
+    if (__dsalcf(ddname, "DSN=%s;DISP=(NEW,KEEP);UNIT=SYSDA;VOLSER=%s;%s;"
+                 "RECFM=FB;LRECL=80;BLKSIZE=800;SPACE=TRK(1,1)",
+                 dsn, vol, dcb) != 0)
+        return 0;
+    __dsfree(ddname);
+    return 1;
+}
+
+static int
+scratched(const char *dsn, const char *vol)
+{
+    char ddname[9];
+
+    if (__dsalcf(ddname, "DSN=%s;DISP=(OLD,DELETE);UNIT=SYSDA;VOLSER=%s",
+                 dsn, vol) != 0)
+        return 0;
+    __dsfree(ddname);
+    return 1;
+}
+
 typedef int (*command_t)(ftpd_session_t *, const char *);
 
 static void
@@ -312,6 +338,8 @@ main(int argc, char **argv)
     char want[FTPD_MAX_DSN_LEN + 32];
     struct catlist *cl;
     char ddname[9];
+    char vol[7];
+    char libvol[7];
     LOCWORK lw;
 
     printf("=== FTPD volume not mounted tests (#494) ===\n");
@@ -472,6 +500,45 @@ main(int argc, char **argv)
     ftpd_mvs_rnto(&session, qm);
     CHECK(strcmp(renmem_dsn, lib) == 0,
           "RNTO member through an alias: __renmemv() under the real name");
+
+    /* An uncataloged data set on the same volume may have the name of an
+    ** alias.  The alias stays an alias: nothing may act on that data set. */
+    /* each on the volume of the alias's target */
+    memset(&lw, 0, sizeof(lw));
+    __locate(dsn, &lw);
+    catvol_serial(&lw, 0, vol);
+    memset(&lw, 0, sizeof(lw));
+    __locate(lib, &lw);
+    catvol_serial(&lw, 0, libvol);
+    CHECK(uncataloged(dsna, vol, "DSORG=PS") &&
+          uncataloged(liba, libvol, "DSORG=PO;DIRBLKS=2"),
+          "uncataloged data sets under the alias names");
+
+    fresh(0);
+    snprintf(qm, sizeof(qm), "'%s(A)'", liba);
+    ftpd_mvs_dele(&session, qm);
+    snprintf(want, sizeof(want), " DELETE '%s(A)' FILE(", lib);
+    CHECK(strstr(delete_cmd, want) != NULL,
+          "... DELE member through the alias: still under the real name");
+
+    fresh(0);
+    snprintf(session.rnfr_path, sizeof(session.rnfr_path), "%s(A)", liba);
+    snprintf(qm, sizeof(qm), "'%s(B)'", liba);
+    ftpd_mvs_rnto(&session, qm);
+    CHECK(strcmp(renmem_dsn, lib) == 0,
+          "... RNTO member through the alias: still under the real name");
+
+    fresh(0);
+    strcpy(session.rnfr_path, dsna);
+    ftpd_mvs_rnto(&session, other);
+    memset(&lw, 0, sizeof(lw));
+    CHECK(last_code == FTP_550 &&
+          strstr(last_text, "is a catalog alias") != NULL && renames == 0 &&
+          __locate(newdsn, &lw) != 0,
+          "... RNTO of the data set alias: 550, nothing renamed");
+
+    CHECK(scratched(dsna, vol) && scratched(liba, libvol),
+          "the uncataloged data sets are deleted");
 
     /* DELE of the alias itself keeps the name: it removes the alias only */
     fresh(0);
