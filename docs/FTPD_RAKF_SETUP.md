@@ -17,6 +17,13 @@ tables and adds TSO commands for them (`ADDUSER`, `ALTUSER`, `DELUSER`,
 `LISTUSER`, `ADDSD`, `RDEFINE`, `PERMIT`, `RDELETE`), a password file
 `SYS1.SECURE.SHADOW`, and the mapping of a started task by its name
 (section 2). Where RAKF 2.0.0 changes something, this guide says so in a box.
+RAKF 2.1.0 (MVS/CE 4.1.2) and 2.1.1 (TK5 Update 6) have the same commands;
+they keep the password hash in `USERS` itself and have no
+`SYS1.SECURE.SHADOW`.
+
+> **Do not edit `USERS` by hand on RAKF 2.0.0 or later.** Maintain users with
+> `ADDUSER`, `ALTUSER`, `CONNECT` and `DELUSER`, then reload with
+> `S RAKFUSER`. `LISTUSER` shows a user. Editing the member is for RAKF 1.2.x.
 
 > **Do not edit `PROFILES` by hand; RAKF's maintainer recommends the
 > commands.** Create profiles with `RDEFINE`, `PERMIT` and `ADDSD`, then reload
@@ -76,7 +83,11 @@ IBMUSER  ADMIN   *SYS1     Y
 | 19 – 26 | password |
 | 28 | Operations authority, `Y` or `N` |
 | 30 | Special authority, `Y` or `N` — RAKF 2.0.0 only, see the box below |
-| 31 – 50 | comment |
+| 31 – 50 | comment — RAKF 2.1.0 and later use the columns from 32 for the password hash, and column 9 for a record type |
+
+The layout is for reading the member. Write it by hand only on RAKF 1.2.x, then
+run `S RAKFUSER` and look for `RAKFUIDS4  USER TABLE UPDATED` before the next
+IPL.
 
 > **RAKF 2.0.0:** column 30 is the SPECIAL authority. A user needs it to run
 > `ADDUSER`, `ALTUSER`, `DELUSER`, `LISTUSER`, `ADDSD`, `RDEFINE`, `PERMIT` and
@@ -84,8 +95,10 @@ IBMUSER  ADMIN   *SYS1     Y
 > `USERS` table that you keep from an earlier RAKF has no entries in column 30:
 > before you use these commands, put a `Y` in column 30 of every line of the
 > administrator's entries and reload (`S RAKF`). The commands cannot do this
-> for you, because they need the flag themselves. The password column 19 – 26
-> is not used; the password is kept as a hash in `SYS1.SECURE.SHADOW`.
+> for you, because they need the flag themselves. This is the one hand edit that
+> RAKF 2.0.0 needs: look for `RAKFUIDS4  USER TABLE UPDATED` after the reload,
+> before the next IPL. The password column 19 – 26 is not used; the password is
+> kept as a hash in `SYS1.SECURE.SHADOW`.
 
 ### PROFILES
 
@@ -166,7 +179,9 @@ After **any** change to either member:
 S RAKF
 ```
 
-After a change of `PROFILES` alone, `S RAKFPROF` is enough.
+After a change of `PROFILES` alone, `S RAKFPROF` is enough, after a change of
+`USERS` alone `S RAKFUSER`. After a hand edit on RAKF 1.2.x, read the console
+before the next IPL.
 
 That is the whole procedure, on every system. There is no MODIFY command; RAKF
 reads the tables when it starts. A successful users-table load reports:
@@ -249,7 +264,10 @@ After any change to the tables, `S RAKF`.
 >   The line it writes is `FACILITYSVC244` and the group `STARTED` with `READ`
 >   in columns 61 and on.
 > - The user is created with `ADDUSER FTPD PASSWORD(pw) DFLTGRP(STARTED)`.
->   Do not code `OPERATIONS`. `LISTUSER FTPD` shows the authority it got.
+>   Do not code `OPERATIONS`. `LISTUSER FTPD` shows the authority it got, after
+>   the reload. `LISTUSER` needs APF authorization: where it is not in the table
+>   of authorized TSO commands it ends with `ABEND S047` (see the RAKF
+>   documentation).
 >   Both commands need the SPECIAL authority (section 1). Then `S RAKF`.
 
 > **Upgrading from FTPD 1.2.0 or earlier:** those releases logged on as
