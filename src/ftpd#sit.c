@@ -458,10 +458,9 @@ site_apply_one(ftpd_session_t *sess,
         **
         ** Refusing the value and keeping the current one is the same shape as
         ** an out-of-range PRIMARY, and it answers the client in the session
-        ** where it asked.  RESIDUAL: a volume that goes offline between this
-        ** check and the transfer is back to the operator prompt; closing that
-        ** needs S99NOMNT on the allocation itself, which __dsalc() does not
-        ** set (mvslovers/libc370#181). */
+        ** where it asked.  A volume that goes offline after this check fails
+        ** the allocation: __dsalc() sets S99NOMNT when a unit or a volume is
+        ** named. */
         if (!ftpdcfg_volume_online(uval, NULL)) {
             site_warn(warn, warnsz,
                 "VOLUME is not mounted; keeping the current value");

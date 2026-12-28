@@ -613,6 +613,10 @@ ftpd_session_recover(ftpd_session_t *sess, unsigned abcode, const char *verb)
         }
     }
 
+    /* 8. A DD that no FILE had taken over yet: the ABEND came between the
+    ** allocation and the open, or during a directory read. */
+    ftpd_mvs_free_dd(sess);
+
     return 0;
 }
 

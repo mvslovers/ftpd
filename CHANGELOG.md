@@ -35,6 +35,12 @@ when it belongs to uid 0 with mode `0755`.
 
 ### Fixed
 
+- **A data set on a volume that is not mounted is answered `550` at once**
+  (`550 <dsn> is on a volume that is not mounted.`). Before, FTPD asked the
+  operator to mount the volume (`IEF238D`) and the client got no reply until the
+  request was answered. **Volumes needed for a transfer now have to be mounted
+  beforehand.** This applies to `RETR`, `STOR`, `APPE`, `DELE`, `RMD`, `RNFR`,
+  `RNTO` and to listing the members of a partitioned data set.
 - **Creating a data set without ALTER is refused with
   `550 Access denied to <dsn>`.** This applies to `STOR` and `APPE` to a new
   name and to `MKD`, both when a profile refuses ALTER and when no profile covers

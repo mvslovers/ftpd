@@ -292,6 +292,18 @@ sources = ["test/tstrcl.c", "src/ftpd#log.c",
            "src/ftpd#dsn.c", "src/ftpd#lmp.c", "src/ftpd#lvl.c",
            "src/ftpd#lse.c", "src/ftpd#rec.c", "src/ftpd#ret.c", "src/ftpd#xlt.c"]
 
+# Volumes that are not mounted (#494): every command that works on an existing
+# data set allocates it with S99NOMNT and opens the DD.  MVS-only: the test
+# includes ftpd#mvs.c with SVC 99, fopen(), idcams() and __renmem() replaced,
+# so it needs no such volume.  parm is a scratch data set name, created and
+# deleted by the test.
+[test.TSTNVL]
+host = false
+parm = "IBMUSER.FTPD.TNVL"
+sources = ["test/tstnvl.c", "src/ftpd#log.c",
+           "src/ftpd#dsn.c", "src/ftpd#lmp.c", "src/ftpd#lvl.c",
+           "src/ftpd#lse.c", "src/ftpd#rec.c", "src/ftpd#ret.c", "src/ftpd#xlt.c"]
+
 # ftpd_ufs_retr() -- a read error on a UFS file must end the RETR with 451
 # (426 when the data connection is gone), never 226 (#313).  MVS-only:
 # ftpd#ufs.c includes ftpd.h and so the libc370 MVS headers.  The test includes

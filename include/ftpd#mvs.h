@@ -129,4 +129,10 @@ int ftpd_mvs_dcbmodel(ftpd_session_t *sess, const char *dsn,
 int ftpd_mvs_scratch(ftpd_session_t *sess, const char *dsn)
                                                     asm("FTPMVSCR");
 
+/*
+** Release the DD in sess->cur_dd, if there is one.  ABEND recovery calls
+** it after the transfer's FILE is gone.
+*/
+void ftpd_mvs_free_dd(ftpd_session_t *sess)         asm("FTPMVFDD");
+
 #endif /* FTPD_MVS_H */

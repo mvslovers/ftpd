@@ -91,6 +91,204 @@ check_create_access(ftpd_session_t *sess, const char *dsn)
 }
 
 /* --------------------------------------------------------------------
+** SVC 99 request block and text unit, shared by the dynamic allocation
+** helpers below (types only, no module data).
+** ----------------------------------------------------------------- */
+typedef struct s99_rb {
+    char            len;
+    char            verb;
+    char            flag1;
+    char            flag2;
+    short           error;
+    short           info;
+    void            *txtptr;
+    void            *rbx99;
+    unsigned        flag3;
+} s99_rb_t;
+
+typedef struct s99_tu {
+    short           key;
+    short           numparms;
+    short           parm1_len;
+    char            parm1[98];
+} s99_tu_t;
+
+/* Fill one text unit.  A key without a value (DALCYL, DALRLSE) passes
+** nparms 0; one whose value the system returns (DALRTDDN) passes no data. */
+static void
+tu_put(s99_tu_t *tu, int key, int nparms, int len, const void *data)
+{
+    tu->key = (short)key;
+    tu->numparms = (short)nparms;
+    tu->parm1_len = (short)len;
+    if (data && len > 0)
+        memcpy(tu->parm1, data, len);
+}
+
+/* Text unit carrying an unsigned number in 1..3 big-endian bytes. */
+static void
+tu_put_num(s99_tu_t *tu, int key, int nbytes, int value)
+{
+    char b[3];
+
+    b[0] = (char)((value >> 16) & 0xFF);
+    b[1] = (char)((value >> 8) & 0xFF);
+    b[2] = (char)(value & 0xFF);
+    tu_put(tu, key, 1, nbytes, b + (3 - nbytes));
+}
+
+/* --------------------------------------------------------------------
+** Helper: unallocate a ddname via SVC99.
+** ----------------------------------------------------------------- */
+static void
+free_ddname(const char *ddname)
+{
+    s99_rb_t rb;
+    s99_tu_t tu;
+    void *tu_list[2];
+
+    memset(&rb, 0, sizeof(rb));
+    memset(&tu, 0, sizeof(tu));
+
+    tu_list[0] = &tu;
+    tu.key = 0x0001;             /* DALDDNAM */
+    tu.numparms = 1;
+    tu.parm1_len = (short)strlen(ddname);
+    memcpy(tu.parm1, ddname, tu.parm1_len);
+
+    tu_list[0] = (void *)((unsigned long)tu_list[0] | 0x80000000);
+    tu_list[1] = 0;
+
+    rb.len = 20;
+    rb.verb = 0x02;              /* S99VRBUN = UNALLOCATE */
+    rb.txtptr = tu_list;
+
+    __svc99(&rb);
+}
+
+/* --------------------------------------------------------------------
+** Helper: allocate an existing data set and keep the DD.  Returns the
+** ddname in ddout (8 characters and the terminator).
+**
+** S99NOMNT: a data set on a volume that is not mounted fails HERE.  Without
+** it SVC 99 asks the operator to mount the volume (IEF238D) and waits, and
+** an FTP client has no way to see or answer that.  So every command that
+** works on an existing data set allocates it through this function and opens
+** "DD:<ddname>"; a name handed to fopen() would be allocated by libc370
+** without S99NOMNT, and created anew when that fails (#494).
+**
+** status is S99_SHR or S99_OLD.  opts: S99_RLSE releases the unused space at
+** CLOSE.  retpd > 0 puts a retention period on the DD.
+**
+** SITE RETPD for STOR: a data set that already carries a retention period
+** is not opened for output without the operator's say-so (IEC507D), so the
+** period cannot be given to the NEW allocation that STOR makes.  OPEN output
+** of an unretained data set, with the period on the DD instead, does not
+** ask, and CLOSE writes the date from the DD's JFCB into the DSCB.
+**
+** Returns 0, S99_NOVOL when the volume is not mounted, or -1.
+** ----------------------------------------------------------------- */
+#define S99_OLD     0x01        /* DALSTATS values                       */
+#define S99_SHR     0x08
+#define S99_RLSE    1
+#define S99_NOVOL   -2          /* alloc_existing(): volume not mounted  */
+#define S99_ERR_NOVOL 0x0218    /* S99ERROR: not mounted, mount refused */
+
+static int
+alloc_existing(const char *dsn, char status, int opts, int retpd,
+               char *ddout)
+{
+    s99_rb_t rb;
+    s99_tu_t tu[5];
+    void *tu_list[5];
+    int n = 0;
+    int err;
+    int i;
+
+    ddout[0] = '\0';
+    memset(&rb, 0, sizeof(rb));
+    memset(tu, 0, sizeof(tu));
+
+    tu_put(&tu[n++], 0x0055, 1, 8, NULL);                     /* DALRTDDN */
+    tu_put(&tu[n++], 0x0002, 1, (int)strlen(dsn), dsn);       /* DALDSNAM */
+    tu_put(&tu[n++], 0x0004, 1, 1, &status);                  /* DALSTATS */
+    if (retpd > 0)
+        tu_put_num(&tu[n++], 0x0023, 2, retpd);               /* DALRETPD */
+    if (opts & S99_RLSE)
+        tu_put(&tu[n++], 0x000D, 0, 0, NULL);                 /* DALRLSE  */
+
+    for (i = 0; i < n; i++)
+        tu_list[i] = &tu[i];
+    tu_list[n - 1] = (void *)((unsigned long)tu_list[n - 1] | 0x80000000);
+
+    rb.len = 20;
+    rb.verb = 0x01;             /* S99VRBAL = ALLOCATE */
+    rb.flag1 = 0x40 | 0x20;     /* S99NOCNV | S99NOMNT */
+    rb.txtptr = tu_list;
+
+    err = __svc99(&rb);
+    if (err) {
+        ftpd_log(LOG_INFO, "%s: SVC99 alloc failed for %s, rc=%d "
+                 "err=%04X info=%04X", __func__, dsn, err,
+                 (unsigned short)rb.error, (unsigned short)rb.info);
+        return rb.error == S99_ERR_NOVOL ? S99_NOVOL : -1;
+    }
+
+    memcpy(ddout, tu[0].parm1, 8);
+    ddout[8] = '\0';
+
+    return 0;
+}
+
+/* Release the DD that no FILE owns, if there is one.  Also the step of ABEND
+** recovery for an ABEND between the allocation and the point where the FILE
+** takes the DD over. */
+void
+ftpd_mvs_free_dd(ftpd_session_t *sess)
+{
+    char ddname[sizeof(sess->cur_dd)];
+
+    if (!sess->cur_dd[0])
+        return;
+
+    /* cleared first: a failing unallocation is not tried twice */
+    memcpy(ddname, sess->cur_dd, sizeof(ddname));
+    sess->cur_dd[0] = '\0';
+    free_ddname(ddname);
+}
+
+/* --------------------------------------------------------------------
+** Helper: the one reply for a data set whose volume is not mounted.
+** ----------------------------------------------------------------- */
+static void
+novol_reply(ftpd_session_t *sess, const char *dsn)
+{
+    ftpd_session_reply(sess, FTP_550,
+        "%s is on a volume that is not mounted.", dsn);
+}
+
+/* --------------------------------------------------------------------
+** Helper: is 'dsn' on a volume that is not mounted?
+**
+** For the commands that leave the allocation to somebody else -- IDCAMS
+** DELETE and ALTER, __renmem() -- which would ask for the mount.  The data
+** set is allocated with S99NOMNT and released again at once.  Any other
+** failure is left to the command itself to report.
+** ----------------------------------------------------------------- */
+static int
+volume_missing(ftpd_session_t *sess, const char *dsn)
+{
+    int rc;
+
+    ftpd_acee_enter(sess);
+    rc = alloc_existing(dsn, S99_SHR, 0, 0, sess->cur_dd);
+    ftpd_mvs_free_dd(sess);
+    ftpd_acee_leave(sess);
+
+    return rc == S99_NOVOL;
+}
+
+/* --------------------------------------------------------------------
 ** Helper: sanitize a client-supplied PDS member name into a valid MVS
 ** member name:
 **   - strip any extension (everything from the first '.')
@@ -1031,6 +1229,7 @@ ftpd_mvs_list(ftpd_session_t *sess, const char *arg, int nlst)
         int count;
         int list_errno;
         int recfm_errno;
+        int arc;
 
         /* Uppercase member filter */
         char filter_buf[9];
@@ -1060,11 +1259,24 @@ ftpd_mvs_list(ftpd_session_t *sess, const char *arg, int nlst)
         ** (#158).  errno is cleared first so a stale ENOMEM cannot turn an
         ** empty PDS into a storage error, and read before the window
         ** closes, since racf_set_acee() and the DEQ come after it. */
+        pds = NULL;
+        list_errno = 0;
         ftpd_acee_enter(sess);
-        errno = 0;
-        pds = __listpd(prefix, filter);
-        list_errno = errno;
+        arc = alloc_existing(prefix, S99_SHR, 0, 0, sess->cur_dd);
+        if (arc == 0) {
+            char ddfile[16];
+
+            snprintf(ddfile, sizeof(ddfile), "DD:%s", sess->cur_dd);
+            errno = 0;
+            pds = __listpd(ddfile, filter);
+            list_errno = errno;
+            ftpd_mvs_free_dd(sess);
+        }
         ftpd_acee_leave(sess);
+        if (arc == S99_NOVOL) {
+            novol_reply(sess, prefix);
+            return 0;
+        }
         if (ftpd_list_nomem(pds, list_errno)) {
             ftpd_log(LOG_ERROR, "LIST: out of storage reading the "
                      "directory of %s", prefix);
@@ -1358,12 +1570,13 @@ idcams_reason(int rc)
 ** ignoring the member entirely — so member existence needs the directory.
 ** Walks it with __walkpd() under the session identity, exactly as LIST reads
 ** it; the caller has already established that the base data set exists.
-** __walkpd() allocates nothing and stops at the first match, so the answer
-** costs the same whatever the size of the directory (#158).
+** __walkpd() stops at the first match, so the answer costs the same
+** whatever the size of the directory (#158).  It gets a "DD:" name, see
+** alloc_existing().
 **
 ** Returns 1 if the member is there, 0 if it is not (or the directory could
 ** not be read, which for the callers here means the same thing: do not
-** proceed).
+** proceed), S99_NOVOL if the volume is not mounted.
 ** ----------------------------------------------------------------- */
 struct member_find {
     char    want[8];            /* blank padded, as the directory holds it */
@@ -1396,9 +1609,18 @@ member_exists(ftpd_session_t *sess, const char *dsn, const char *member)
         mf.want[i] = member[i];
 
     ftpd_acee_enter(sess);
-    rc = __walkpd(dsn, member, member_match, &mf);
+    rc = alloc_existing(dsn, S99_SHR, 0, 0, sess->cur_dd);
+    if (rc == 0) {
+        char ddfile[16];
+
+        snprintf(ddfile, sizeof(ddfile), "DD:%s", sess->cur_dd);
+        rc = __walkpd(ddfile, member, member_match, &mf);
+        ftpd_mvs_free_dd(sess);
+    }
     ftpd_acee_leave(sess);
 
+    if (rc == S99_NOVOL)
+        return S99_NOVOL;
     if (rc < 0)
         return 0;
 
@@ -1430,6 +1652,7 @@ ftpd_mvs_retr(ftpd_session_t *sess, const char *arg)
     char dsn[FTPD_MAX_DSN_LEN + 2];
     char member[FTPD_MAX_MBR_LEN + 1];
     char fname[FTPD_MAX_DSN_LEN + FTPD_MAX_MBR_LEN + 4];
+    char ddfile[FTPD_MAX_MBR_LEN + 16];
     FILE *fp;
     const char *rmode;
     char buf[32768];
@@ -1476,14 +1699,32 @@ ftpd_mvs_retr(ftpd_session_t *sess, const char *arg)
     ** STOR writes one block per line (#245).  A text transfer of a V or U
     ** data set therefore reopens it in text mode, where fgets() returns one
     ** record or block per call.  Only the RECFM in the DCB tells which case
-    ** this is, so the first open is always "rb". */
+    ** this is, so the first open is always "rb".
+    **
+    ** The DD is allocated once, here, and opened by its name. */
+    ftpd_acee_enter(sess);
+    rc = alloc_existing(dsn, S99_SHR, 0, 0, sess->cur_dd);
+    ftpd_acee_leave(sess);
+    if (rc == S99_NOVOL) {
+        novol_reply(sess, dsn);
+        return 0;
+    }
+    if (member[0])
+        snprintf(ddfile, sizeof(ddfile), "DD:%s(%s)", sess->cur_dd, member);
+    else
+        snprintf(ddfile, sizeof(ddfile), "DD:%s", sess->cur_dd);
+
     rmode = "rb";
     for (;;) {
-        ftpd_acee_enter(sess);
-        fp = fopen(fname, rmode);
-        ftpd_acee_leave(sess);
+        fp = NULL;
+        if (rc == 0) {
+            ftpd_acee_enter(sess);
+            fp = fopen(ddfile, rmode);
+            ftpd_acee_leave(sess);
+        }
         if (fp == NULL) {
-            ftpd_log(LOG_INFO, "RETR: fopen('%s') failed", fname);
+            ftpd_mvs_free_dd(sess);
+            ftpd_log(LOG_INFO, "RETR: open of %s failed", fname);
             if (member[0])
                 ftpd_session_reply(sess, FTP_550,
                     "Request nonexistent member %s(%s) to be sent.",
@@ -1503,9 +1744,15 @@ ftpd_mvs_retr(ftpd_session_t *sess, const char *arg)
         break;
     }
 
-    /* Track the open handle so ABEND recovery can release it (DCB +
-    ** fopen's dynalloc DD) if the transfer below ABENDs. */
+    /* The FILE takes the DD over: every close below -- and recovery's --
+    ** releases it.  Relies on libc370 2.29.2 internals (FILE flags,
+    ** __fpfree): re-check on a libc370 bump.
+    **
+    ** Track the open handle so ABEND recovery can release it (DCB + DD)
+    ** if the transfer below ABENDs. */
+    fp->flags |= _FILE_FLAG_DYNAMIC;
     sess->cur_file = fp;
+    sess->cur_dd[0] = '\0';
 
     /* Read LRECL/RECFM from file handle — libc370 populates from DCB.
     ** For RECFM=U, lrecl is 0; use blksize instead (mvsmf pattern). */
@@ -1803,53 +2050,6 @@ space_operand(ftpd_session_t *sess, char *buf, size_t bufsz)
 }
 
 /* --------------------------------------------------------------------
-** SVC 99 request block and text unit, shared by the dynamic allocation
-** helpers below (types only, no module data).
-** ----------------------------------------------------------------- */
-typedef struct s99_rb {
-    char            len;
-    char            verb;
-    char            flag1;
-    char            flag2;
-    short           error;
-    short           info;
-    void            *txtptr;
-    void            *rbx99;
-    unsigned        flag3;
-} s99_rb_t;
-
-typedef struct s99_tu {
-    short           key;
-    short           numparms;
-    short           parm1_len;
-    char            parm1[98];
-} s99_tu_t;
-
-/* Fill one text unit.  A key without a value (DALCYL, DALRLSE) passes
-** nparms 0; one whose value the system returns (DALRTDDN) passes no data. */
-static void
-tu_put(s99_tu_t *tu, int key, int nparms, int len, const void *data)
-{
-    tu->key = (short)key;
-    tu->numparms = (short)nparms;
-    tu->parm1_len = (short)len;
-    if (data && len > 0)
-        memcpy(tu->parm1, data, len);
-}
-
-/* Text unit carrying an unsigned number in 1..3 big-endian bytes. */
-static void
-tu_put_num(s99_tu_t *tu, int key, int nbytes, int value)
-{
-    char b[3];
-
-    b[0] = (char)((value >> 16) & 0xFF);
-    b[1] = (char)((value >> 8) & 0xFF);
-    b[2] = (char)(value & 0xFF);
-    tu_put(tu, key, 1, nbytes, b + (3 - nbytes));
-}
-
-/* --------------------------------------------------------------------
 ** Helper: allocate a NEW dataset via SVC99 using session alloc params.
 ** Returns allocated ddname in ddout (8 chars + null).
 ** Returns 0 on success, -1 on error.
@@ -2068,9 +2268,7 @@ alloc_new_dataset(ftpd_session_t *sess, const char *dsn,
     rb.verb = 0x01;     /* S99VRBAL = ALLOCATE */
     /* S99NOCNV, and S99NOMNT so a volume that is not mounted FAILS here
     ** instead of asking the operator to mount it and waiting for an answer
-    ** that may never come (IEF238D).  Measured on mvsdev 2026-09-13 on the
-    ** STOR path, which goes through __dsalc() and cannot set this itself --
-    ** mvslovers/libc370#181. */
+    ** that may never come (IEF238D). */
     rb.flag1 = 0x40 | 0x20;
     rb.txtptr = tu_list;
 
@@ -2082,88 +2280,6 @@ alloc_new_dataset(ftpd_session_t *sess, const char *dsn,
     }
 
     /* Return allocated DDNAME */
-    memcpy(ddout, tu[0].parm1, 8);
-    ddout[8] = '\0';
-
-    return 0;
-}
-
-/* --------------------------------------------------------------------
-** Helper: unallocate a ddname via SVC99.
-** ----------------------------------------------------------------- */
-static void
-free_ddname(const char *ddname)
-{
-    s99_rb_t rb;
-    s99_tu_t tu;
-    void *tu_list[2];
-
-    memset(&rb, 0, sizeof(rb));
-    memset(&tu, 0, sizeof(tu));
-
-    tu_list[0] = &tu;
-    tu.key = 0x0001;             /* DALDDNAM */
-    tu.numparms = 1;
-    tu.parm1_len = (short)strlen(ddname);
-    memcpy(tu.parm1, ddname, tu.parm1_len);
-
-    tu_list[0] = (void *)((unsigned long)tu_list[0] | 0x80000000);
-    tu_list[1] = 0;
-
-    rb.len = 20;
-    rb.verb = 0x02;              /* S99VRBUN = UNALLOCATE */
-    rb.txtptr = tu_list;
-
-    __svc99(&rb);
-}
-
-/* --------------------------------------------------------------------
-** Helper: allocate an existing, still unretained data set DISP=OLD with a
-** retention period, and keep the DD.  Returns the ddname in ddout.
-**
-** SITE RETPD for STOR.  A data set that already carries a retention period
-** is not opened for output without the operator's say-so (IEC507D), so the
-** period cannot be given to the NEW allocation that STOR makes: the open
-** that follows would wait for a reply nobody sends.  OPEN output of an
-** unretained data set, with the period on the DD instead, does not ask, and
-** CLOSE writes the date from the DD's JFCB into the DSCB.  libc370's
-** __dsalc() has no RETPD keyword, hence the text units here.
-** Returns 0 on success, -1 on error.
-** ----------------------------------------------------------------- */
-static int
-alloc_old_retained(const char *dsn, int retpd, char *ddout)
-{
-    s99_rb_t rb;
-    s99_tu_t tu[5];
-    void *tu_list[5];
-    char old = 0x01;            /* DISP=OLD */
-    int err;
-
-    memset(&rb, 0, sizeof(rb));
-    memset(tu, 0, sizeof(tu));
-
-    tu_put(&tu[0], 0x0055, 1, 8, NULL);                       /* DALRTDDN */
-    tu_put(&tu[1], 0x0002, 1, (int)strlen(dsn), dsn);         /* DALDSNAM */
-    tu_put(&tu[2], 0x0004, 1, 1, &old);                       /* DALSTATS */
-    tu_put_num(&tu[3], 0x0023, 2, retpd);                     /* DALRETPD */
-    tu_put(&tu[4], 0x000D, 0, 0, NULL);       /* DALRLSE: STOR guessed the size */
-
-    for (int i = 0; i < 5; i++)
-        tu_list[i] = &tu[i];
-    tu_list[4] = (void *)((unsigned long)&tu[4] | 0x80000000);
-
-    rb.len = 20;
-    rb.verb = 0x01;             /* S99VRBAL = ALLOCATE */
-    rb.flag1 = 0x40 | 0x20;     /* S99NOCNV | S99NOMNT, as above */
-    rb.txtptr = tu_list;
-
-    err = __svc99(&rb);
-    if (err) {
-        ftpd_log(LOG_ERROR, "%s: SVC99 alloc failed for %s, rc=%d err=%d",
-                 __func__, dsn, err, rb.error);
-        return -1;
-    }
-
     memcpy(ddout, tu[0].parm1, 8);
     ddout[8] = '\0';
 
@@ -2260,13 +2376,11 @@ mvs_store(ftpd_session_t *sess, const char *arg, int append)
     char dsn[FTPD_MAX_DSN_LEN + 2];
     char member[FTPD_MAX_MBR_LEN + 1];
     char fname[FTPD_MAX_DSN_LEN + FTPD_MAX_MBR_LEN + 4];
+    char ddfile[FTPD_MAX_MBR_LEN + 16];
     FILE *fp;
     LOCWORK lw;
-    char ddname[9];
     int ds_exists;
     int allocated_new;
-    int held_dd = 0;            /* DD that carries SITE RETPD, opened as "DD:" */
-    int scratch_new = 0;        /* the NEW allocation worked, the retained one did not */
     int rc;
     long total;
     char netbuf[FTPD_DATA_BUF_SIZE];
@@ -2295,7 +2409,6 @@ mvs_store(ftpd_session_t *sess, const char *arg, int append)
 
     split_member(dsn, member, sizeof(member));
     allocated_new = 0;
-    ddname[0] = '\0';
 
     /* RACF access check */
     if (check_dataset_access(sess, dsn, RACF_ATTR_UPDATE) != 0)
@@ -2316,7 +2429,8 @@ mvs_store(ftpd_session_t *sess, const char *arg, int append)
     ** allocated or opened, so the member cannot be touched whatever an "ab"
     ** open of a member would do in the libc370 at hand.  A member that is not
     ** there yet is created as STOR creates it. */
-    if (append && ds_exists && member[0] && member_exists(sess, dsn, member)) {
+    if (append && ds_exists && member[0] &&
+        member_exists(sess, dsn, member) == 1) {
         ftpd_log(LOG_INFO, "APPE: %s(%s) exists, refused", dsn, member);
         ftpd_session_reply(sess, FTP_550,
             "APPE cannot append to the existing member %s(%s): appending "
@@ -2365,8 +2479,9 @@ mvs_store(ftpd_session_t *sess, const char *arg, int append)
     }
 
     /* Step 1: If dataset doesn't exist, create it via __dsalcf():
-    ** SVC 99 allocation, __dsfree() to release the DD, then fopen("wb")
-    ** reads the DCB back from the new DSCB on DASD.
+    ** SVC 99 allocation, then __dsfree() to release the DD.  Step 2
+    ** allocates it again like any other, and OPEN reads the DCB back from
+    ** the new DSCB on DASD.
     **
     ** The space quantities are the session's, with no fallback behind them.
     ** They start at DEFPRIMARY/DEFSECONDARY/DEFSPACETYPE and are range
@@ -2377,6 +2492,7 @@ mvs_store(ftpd_session_t *sess, const char *arg, int append)
     if (!ds_exists) {
         char opts[256];
         char spc[16];
+        char ddname[9];
         int  n;
 
         /* The UPDATE check above covers writing; a new name needs more. */
@@ -2409,49 +2525,23 @@ mvs_store(ftpd_session_t *sess, const char *arg, int append)
         ftpd_log(LOG_INFO, "%s: __dsalcf opts='%s'", verb, opts);
 
         /* Allocate under the logged-in user's security environment, not
-        ** the STC identity — the subsequent fopen()/OPEN runs under the
-        ** same ACEE. Running SVC 99 under FTPD would authorize against
-        ** the STC, then OPEN under the user ACEE would ABEND S130.
+        ** the STC identity — the OPEN below runs under the same ACEE.
+        ** Running SVC 99 under FTPD would authorize against the STC, then
+        ** OPEN under the user ACEE would ABEND S130.
         **
         ** NOTE (ABEND-recovery residual): this __dsalcf/__dsfree pair
-        ** completes before cur_file is set, so an ABEND in this narrow
-        ** window is NOT caught by recovery's fclose(cur_file).  It would
-        ** leak the DD and, because DISP=(NEW,CATLG,DELETE) catalogs on
-        ** normal disposition, leave an empty catalogued dataset behind.
-        ** The window is a few instructions (two SVC 99 calls) and is not
+        ** completes before anything tracks the DD, so an ABEND in this
+        ** narrow window is NOT caught by recovery.  It would leak the DD
+        ** and, because DISP=(NEW,CATLG,DELETE) catalogs on normal
+        ** disposition, leave an empty catalogued dataset behind.  The
+        ** window is a few instructions (two SVC 99 calls) and is not
         ** instrumented; total_recover in the operator log makes any such
-        ** accumulation observable.
-        **
-        ** With SITE RETPD the window is wider and its consequence is
-        ** different.  alloc_old_retained() below keeps its DD, DISP=OLD, and
-        ** that DD is not reachable from recovery until the fopen() further
-        ** down has succeeded and sess->cur_file = fp has run.  An ABEND in
-        ** between -- in the rest of this block, or in the OPEN inside
-        ** fopen() -- leaves the DD allocated and the data set exclusively
-        ** enqueued until the FTPD started task ends: every later open of it,
-        ** by any session or job, waits or fails.  The data set is the one
-        ** this STOR just created, and recovery does not scratch it either, so
-        ** it stays catalogued and empty.  Only the logged-in user's own data
-        ** set is affected.  A failing (not ABENDing) fopen() frees
-        ** the DD itself. */
+        ** accumulation observable. */
         ftpd_acee_enter(sess);
         rc = __dsalcf(ddname, "%s", opts);
         if (rc == 0)
-            __dsfree(ddname);   /* release DD — fopen will re-allocate */
-        if (rc == 0 && sess->alloc.retpd > 0 && !member[0]) {
-            /* SITE RETPD: open through a DD that carries the period, see
-            ** alloc_old_retained(). */
-            if (alloc_old_retained(dsn, sess->alloc.retpd, ddname) == 0) {
-                held_dd = 1;
-            } else {
-                rc = -1;
-                scratch_new = 1;
-            }
-        }
+            __dsfree(ddname);   /* release DD — step 2 allocates its own */
         ftpd_acee_leave(sess);
-
-        if (scratch_new)
-            ftpd_mvs_scratch(sess, dsn);
 
         if (rc != 0) {
             ftpd_log(LOG_ERROR, "%s: __dsalcf failed rc=%d", verb, rc);
@@ -2462,16 +2552,10 @@ mvs_store(ftpd_session_t *sess, const char *arg, int append)
         allocated_new = 1;
     }
 
-    /* Step 2: Build fopen filename — single-quoted for fully qualified DSN.
-    ** Always open with just "wb" — libc370 reads DCB from DSCB. */
-    if (held_dd)
-        snprintf(fname, sizeof(fname), "DD:%s", ddname);
-    else if (member[0])
-        snprintf(fname, sizeof(fname), "'%s(%s)'", dsn, member);
-    else
-        snprintf(fname, sizeof(fname), "'%s'", dsn);
-
-    /* RLSE on a data set THIS STOR created, and only then (#128).
+    /* Step 2: allocate the data set and open it by its DD name, see
+    ** alloc_existing().  SHR for a member, OLD otherwise.
+    **
+    ** RLSE on a data set THIS STOR created, and only then (#128).
     **
     ** FTP tells the server no size at STOR time and FTPD implements no ALLO,
     ** so the allocation above is a guess that has to be generous enough for
@@ -2481,45 +2565,67 @@ mvs_store(ftpd_session_t *sess, const char *arg, int append)
     **
     ** Not for a data set that already existed: its size is somebody's
     ** decision, and silently shrinking it to whatever this transfer happened
-    ** to contain is not FTPD's call to make.  libc370 ignores the request for
-    ** a PDS member either way (@@fpold.c, @@fpnew.c: !fp->member[0]).
+    ** to contain is not FTPD's call to make.
     **
-    ** Needs libc370 1.0.5 or later -- before that the mode keyword is simply
-    ** not recognised, which is the quiet half of why the toolchain pin in
-    ** project.toml moved with this change. */
+    ** SITE RETPD goes on the same DD, see alloc_existing(). */
+    ftpd_acee_enter(sess);
+    rc = alloc_existing(dsn, member[0] ? S99_SHR : S99_OLD,
+                        allocated_new ? S99_RLSE : 0,
+                        allocated_new ? sess->alloc.retpd : 0,
+                        sess->cur_dd);
+    ftpd_acee_leave(sess);
+    if (rc != 0) {
+        if (allocated_new) {
+            ftpd_mvs_scratch(sess, dsn);
+            ftpd_session_reply(sess, FTP_550,
+                "Cannot allocate dataset %s", dsn);
+        } else if (rc == S99_NOVOL) {
+            novol_reply(sess, dsn);
+        } else {
+            ftpd_session_reply(sess, FTP_550,
+                "Cannot open dataset %s for %s", dsn,
+                append ? "appending" : "writing");
+        }
+        return 0;
+    }
+
+    if (member[0]) {
+        snprintf(fname, sizeof(fname), "'%s(%s)'", dsn, member);
+        snprintf(ddfile, sizeof(ddfile), "DD:%s(%s)", sess->cur_dd, member);
+    } else {
+        snprintf(fname, sizeof(fname), "'%s'", dsn);
+        snprintf(ddfile, sizeof(ddfile), "DD:%s", sess->cur_dd);
+    }
+
     /* "ab" only where there is something to extend: an existing sequential
     ** data set.  A new data set and a new member are written from the start,
     ** and the PDS member case was refused above. */
-    mode = (allocated_new && !held_dd) ? "wb,rlse" : "wb";
-    if (append && ds_exists && !member[0])
-        mode = "ab";
+    mode = (append && ds_exists && !member[0]) ? "ab" : "wb";
 
-    ftpd_log(LOG_INFO, "%s: fopen('%s', '%s') new=%d", verb, fname,
-             mode, allocated_new);
+    ftpd_log(LOG_INFO, "%s: fopen('%s', '%s') for %s new=%d", verb, ddfile,
+             mode, fname, allocated_new);
 
     /* Switch to user's security environment for fopen */
     ftpd_acee_enter(sess);
-    fp = fopen(fname, mode);
+    fp = fopen(ddfile, mode);
     ftpd_acee_leave(sess);
     if (fp == NULL) {
-        if (held_dd)
-            free_ddname(ddname);
+        ftpd_mvs_free_dd(sess);
         ftpd_session_reply(sess, FTP_550,
             "Cannot open dataset %s for %s", dsn,
             append ? "appending" : "writing");
         return 0;
     }
 
-    /* fclose() unallocates what it allocated; mark the DD this STOR made
-    ** the same way, so every close below -- and recovery's -- releases it.
-    ** Relies on libc370 2.29.2 internals (FILE flags, __fpfree): re-check
-    ** on a libc370 bump. */
-    if (held_dd)
-        fp->flags |= _FILE_FLAG_DYNAMIC;
-
-    /* Track the open handle so ABEND recovery can release it (DCB +
-    ** fopen's dynalloc DD) if the transfer below ABENDs. */
+    /* The FILE takes the DD over: every close below -- and recovery's --
+    ** releases it.  Relies on libc370 2.29.2 internals (FILE flags,
+    ** __fpfree): re-check on a libc370 bump.
+    **
+    ** Track the open handle so ABEND recovery can release it (DCB + DD)
+    ** if the transfer below ABENDs. */
+    fp->flags |= _FILE_FLAG_DYNAMIC;
     sess->cur_file = fp;
+    sess->cur_dd[0] = '\0';
 
     /* And, when this STOR created the data set, name it so recovery can
     ** scratch it.  DISP=(NEW,CATLG,DELETE) above already says what should
@@ -2955,6 +3061,11 @@ ftpd_mvs_dele(ftpd_session_t *sess, const char *arg)
         return 0;
     }
 
+    if (volume_missing(sess, dsn)) {
+        novol_reply(sess, dsn);
+        return 0;
+    }
+
     if (member[0]) {
         /* Delete PDS member via IDCAMS */
         snprintf(cmd, sizeof(cmd), " DELETE '%s(%s)'", dsn, member);
@@ -3072,6 +3183,11 @@ ftpd_mvs_rmd(ftpd_session_t *sess, const char *arg)
         return 0;
     }
 
+    if (volume_missing(sess, dsn)) {
+        novol_reply(sess, dsn);
+        return 0;
+    }
+
     snprintf(cmd, sizeof(cmd), " DELETE '%s'", dsn);
 
     /* Switch to user's security environment for IDCAMS */
@@ -3135,7 +3251,12 @@ ftpd_mvs_rnfr(ftpd_session_t *sess, const char *arg)
         return 0;
     }
 
-    if (member[0] && !member_exists(sess, dsn, member)) {
+    rc = member[0] ? member_exists(sess, dsn, member) : 1;
+    if (rc == S99_NOVOL) {
+        novol_reply(sess, dsn);
+        return 0;
+    }
+    if (rc != 1) {
         ftpd_session_reply(sess, FTP_550,
             "RNFR fails: %s(%s) does not exist.", dsn, member);
         return 0;
@@ -3222,6 +3343,12 @@ ftpd_mvs_rnto(ftpd_session_t *sess, const char *arg)
         ** carries its own existence checks — rc 8 for a missing source and
         ** rc 4 for an occupied target are exactly the two answers __locate()
         ** could never give here (#92). */
+        if (volume_missing(sess, dsn)) {
+            novol_reply(sess, dsn);
+            sess->rnfr_path[0] = '\0';
+            return 0;
+        }
+
         ftpd_acee_enter(sess);
         rc = __renmem(dsn, smember, tmember);
         ftpd_acee_leave(sess);
@@ -3270,6 +3397,12 @@ ftpd_mvs_rnto(ftpd_session_t *sess, const char *arg)
     ** other sessions run (#64).  A denial clears the pending RNFR, like
     ** every other failure path here. */
     if (check_dataset_access(sess, dsn, RACF_ATTR_ALTER) != 0) {
+        sess->rnfr_path[0] = '\0';
+        return 0;
+    }
+
+    if (volume_missing(sess, src)) {
+        novol_reply(sess, src);
         sess->rnfr_path[0] = '\0';
         return 0;
     }
