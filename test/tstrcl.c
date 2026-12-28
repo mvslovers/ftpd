@@ -31,6 +31,7 @@
 #include <mvs/file.h>
 #include <mvs/recovery.h>
 #include <mbtcheck.h>
+#include "tstdata.h"
 
 #define DSN_ARG     "'SYS1.MACLIB(ABEND)'"
 #define DD_UNKNOWN  4           /* __dsfree(): no such DD in this TIOT */
@@ -56,22 +57,6 @@ ftpd_session_reply(ftpd_session_t *s, int code, const char *fmt, ...)
 }
 
 int ftpd_data_open(ftpd_session_t *s)  { (void)s; return data_open_rc; }
-int ftpd_data_send(ftpd_session_t *s, const void *b, int n)
-{
-    (void)s; (void)b; (void)n;
-    return 0;
-}
-void ftpd_data_close(ftpd_session_t *s) { (void)s; }
-int ftpd_data_recv(ftpd_session_t *s, void *b, int n)
-{
-    (void)s; (void)b; (void)n;
-    return 0;
-}
-int ftpd_data_printf(ftpd_session_t *s, const char *fmt, ...)
-{
-    (void)s; (void)fmt;
-    return 0;
-}
 int ftpd_racf_allowed(int rc) { (void)rc; return 1; }
 void ftpd_acee_enter(ftpd_session_t *s) { (void)s; }
 void ftpd_acee_leave(ftpd_session_t *s) { (void)s; }

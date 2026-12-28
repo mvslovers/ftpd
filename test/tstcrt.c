@@ -26,12 +26,13 @@
 #include <mvs/dynalloc.h>
 #include <mvs/racf.h>
 #include <mbtcheck.h>
+#include "tstdata.h"
 
 #define DFLT_NEW    "IBMUSER.FTPD.TCRT.NEW"
 #define OLD_PDS     "SYS1.MACLIB"
 
 static ftpd_server_t    server;
-static ftpd_session_t   sess;
+static ftpd_session_t   session;
 
 static int      rc_update;          /* RAKF's answer for UPDATE     */
 static int      rc_alter;           /* RAKF's answer for ALTER      */
@@ -55,22 +56,6 @@ ftpd_session_reply(ftpd_session_t *s, int code, const char *fmt, ...)
 }
 
 int ftpd_data_open(ftpd_session_t *s)  { (void)s; return -1; }
-int ftpd_data_send(ftpd_session_t *s, const void *b, int n)
-{
-    (void)s; (void)b; (void)n;
-    return 0;
-}
-void ftpd_data_close(ftpd_session_t *s) { (void)s; }
-int ftpd_data_recv(ftpd_session_t *s, void *b, int n)
-{
-    (void)s; (void)b; (void)n;
-    return 0;
-}
-int ftpd_data_printf(ftpd_session_t *s, const char *fmt, ...)
-{
-    (void)s; (void)fmt;
-    return 0;
-}
 int ftpd_racf_allowed(int rc) { return rc == 0 || rc == FTPD_RACF_NOTPROT; }
 void ftpd_acee_enter(ftpd_session_t *s) { (void)s; }
 void ftpd_acee_leave(ftpd_session_t *s) { (void)s; }
@@ -130,19 +115,19 @@ fresh(int update, int alter)
     static int acee;            /* any non-NULL ACEE: the stub ignores it */
 
     memset(&server, 0, sizeof(server));
-    memset(&sess, 0, sizeof(sess));
-    sess.server = &server;
-    sess.acee = (void *)&acee;
-    sess.fsmode = FS_MVS;
-    sess.type = XFER_TYPE_A;
-    strcpy(sess.user, "IBMUSER");
-    strcpy(sess.alloc.recfm, "FB");
-    sess.alloc.lrecl = 80;
-    sess.alloc.blksize = 3120;
-    strcpy(sess.alloc.spacetype, "TRK");
-    sess.alloc.primary = 1;
-    sess.alloc.secondary = 1;
-    sess.alloc.dirblks = 1;
+    memset(&session, 0, sizeof(session));
+    session.server = &server;
+    session.acee = (void *)&acee;
+    session.fsmode = FS_MVS;
+    session.type = XFER_TYPE_A;
+    strcpy(session.user, "IBMUSER");
+    strcpy(session.alloc.recfm, "FB");
+    session.alloc.lrecl = 80;
+    session.alloc.blksize = 3120;
+    strcpy(session.alloc.spacetype, "TRK");
+    session.alloc.primary = 1;
+    session.alloc.secondary = 1;
+    session.alloc.dirblks = 1;
 
     rc_update = update;
     rc_alter = alter;
@@ -166,16 +151,18 @@ typedef int (*command_t)(ftpd_session_t *, const char *);
 static void
 new_name(const char *label, command_t cmd, const char *arg)
 {
-    static const struct { int update, alter; } no[] = {
+    static const struct {
+        int update;
+        int alter;
+    } no[] = {
         { 4, 4 },               /* no profile covers the name   */
         { 0, 8 },               /* UPDATE, but not ALTER        */
     };
     char msg[128];
-    int i;
 
-    for (i = 0; i < 2; i++) {
+    for (int i = 0; i < 2; i++) {
         fresh(no[i].update, no[i].alter);
-        cmd(&sess, arg);
+        cmd(&session, arg);
         snprintf(msg, sizeof(msg), "%s new, ALTER rc=%d: 550 Access denied",
                  label, no[i].alter);
         CHECK(denied(), msg);
@@ -185,7 +172,7 @@ new_name(const char *label, command_t cmd, const char *arg)
     }
 
     fresh(0, 0);
-    cmd(&sess, arg);
+    cmd(&session, arg);
     snprintf(msg, sizeof(msg), "%s new, ALTER rc=0: allocates", label);
     CHECK(allocations == 1, msg);
 }
@@ -210,27 +197,27 @@ main(int argc, char **argv)
 
     /* An existing data set keeps needing UPDATE only. */
     fresh(0, 8);
-    ftpd_mvs_stor(&sess, old);
+    ftpd_mvs_stor(&session, old);
     CHECK(opens == 1 && !denied(), "STOR existing, UPDATE only: opens");
     CHECK(alter_asked == 0 && allocations == 0,
           "STOR existing: ALTER is not asked, nothing allocated");
 
     fresh(4, 4);
-    ftpd_mvs_stor(&sess, old);
+    ftpd_mvs_stor(&session, old);
     CHECK(opens == 1 && !denied(), "STOR existing, no profile: opens");
 
     fresh(8, 8);
-    ftpd_mvs_stor(&sess, old);
+    ftpd_mvs_stor(&session, old);
     CHECK(denied() && opens == 0, "STOR existing, no UPDATE: 550");
 
     /* MKD of an existing data set answers as before. */
     fresh(4, 4);
-    ftpd_mvs_mkd(&sess, "'" OLD_PDS "'");
+    ftpd_mvs_mkd(&session, "'" OLD_PDS "'");
     CHECK(last_code == FTP_550 && strstr(last_text, "already exists") != NULL,
           "MKD existing, no profile: already exists");
 
     fresh(8, 8);
-    ftpd_mvs_mkd(&sess, "'" OLD_PDS "'");
+    ftpd_mvs_mkd(&session, "'" OLD_PDS "'");
     CHECK(denied() && allocations == 0, "MKD existing, ALTER rc=8: 550");
 
     return mbt_test_summary("TSTCRT");
