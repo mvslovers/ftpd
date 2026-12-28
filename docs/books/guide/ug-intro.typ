@@ -128,6 +128,13 @@ book explains the subject:
     [A UFS path of 256 characters or more is refused with
       #cmd("550 Invalid path"). Before, an absolute path was cut, and the command
       could act on another entry.], [@ug-ufs-switch],
+    [To create a data set needs ALTER: #cmd("put") and #cmd("append") of a new
+      name, and #cmd("mkdir"). Without it, also when no profile covers the name,
+      the reply is #cmd("550 Access denied to NAME"). A name under the user's
+      own user ID needs no profile. Before, #cmd("put") and #cmd("append") asked
+      for UPDATE only, and a creation that the system refused ended in abend
+      S130 or in #cmd("550 Cannot allocate dataset") or
+      #cmd("550 Cannot create").], [@ug-security-dsn],
     [A command line of more than 510 bytes is discarded with
       #cmd("500 Command line too long"). Before, FTPD ran the front of it as a
       command and the rest as the next one.],

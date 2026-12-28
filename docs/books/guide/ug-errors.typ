@@ -142,6 +142,10 @@ last column is the section with the session.
       #cmd("site truncate").], [@ug-data-long],
     [#cmd("451 Write error on data set after N bytes received ...")],
       [Any other write error. The data set is incomplete.], [@ug-data-space],
+    [#cmd("550 Access denied to NAME")],
+      [RAKF does not allow the access. To write into a data set that exists
+      needs UPDATE. To create one needs ALTER. A name that no profile covers is
+      refused then, unless its first qualifier is your user ID.], [@ug-security-dsn],
     [#cmd("550 NAME is retained until DATE ... and is not opened for writing before then.")],
       [The data set has not reached its expiration date and is not overwritten.
       Delete it, or store under another name.], [@ug-data-retained],
