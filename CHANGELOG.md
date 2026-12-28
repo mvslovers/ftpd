@@ -88,6 +88,16 @@ when it belongs to uid 0 with mode `0755`.
   `550 Cannot allocate dataset` or `550 Cannot create`. On TK5, every creation
   refused with that abend left storage allocated in FTPD until the next restart.
   Replacing or extending an existing data set still needs only UPDATE.
+- **A data set that is RACF indicated and that no profile covers is refused with
+  `550 Access denied to <dsn>` where FTPD has to open it.** This applies to
+  `RETR`, `STOR`, `APPE`, to listing the members of a partitioned data set, and
+  to `DELE`, `RNFR` and `RNTO` of a member. Before, `RETR`, `STOR`, `APPE`, the
+  member list and `RNFR` of a member ended in abend S913 with `451`. Data sets
+  that a profile covers, and data sets without the RACF indicator, behave as
+  before, and so do `DELE`, `RMD` and `RNTO` of a whole data set. The data sets
+  of a standard system carry the indicator, so to give users such a data set
+  over FTP, define a profile for it. The profiles that MVS/CE and TK5 ship cover
+  every name (`DATASET *`), so nothing changes while that line is there.
 - **UFS access is refused when UFSD does not take the user ID of the session**
   (`550 UFS access refused`). Before, FTPD ignored the failure and went on.
 - **A UFS path of 256 characters or more is refused** with `550 Invalid path`.

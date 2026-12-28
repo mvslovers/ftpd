@@ -19,6 +19,7 @@
 #include "ftpd#mvs.h"
 #include "ftpd#ret.h"
 #include "ftpd#xlt.h"
+#include <mvs/dd.h>
 #include <mvs/dscb.h>
 #include <mvs/dynalloc.h>
 #include <mvs/idcams.h>
@@ -41,9 +42,11 @@ check_dataset_access(ftpd_session_t *sess, const char *dsn, int attr)
 
     rc = racf_auth(sess->acee, "DATASET", dsn, attr);
 
-    /* Not protected: no profile covers this data set.  OPEN, IDCAMS and the
-    ** catalog all proceed on that answer, so refusing here would make FTPD
-    ** stricter than every other path to the same data set on the system. */
+    /* Not protected: no profile covers this data set.  Whether it can be
+    ** opened on that answer depends on the data set, which only the DD can
+    ** say, so a command that opens asks again there, see alloc_for_open().
+    ** DELE, RMD and a data set rename do not open it, and SVC 99 and DADSM
+    ** decide for themselves. */
     if (rc == FTPD_RACF_NOTPROT)
         ftpd_log(LOG_DEBUG, "%s: %s is not protected by RAKF - allowed for %s",
                  __func__, dsn, sess->user);
@@ -193,6 +196,7 @@ free_ddname(const char *ddname)
 #define S99_SHR     0x08
 #define S99_RLSE    1
 #define S99_NOVOL   -2          /* alloc_existing(): volume not mounted  */
+#define S99_DENIED  -3          /* alloc_for_open(): OPEN would be refused */
 #define S99_ERR_NOVOL 0x0218    /* S99ERROR: not mounted, mount refused */
 
 static int
@@ -260,6 +264,106 @@ ftpd_mvs_free_dd(ftpd_session_t *sess)
 }
 
 /* --------------------------------------------------------------------
+** Helper: the data set on DD 'ddname' as OPEN will see it.
+**
+** The JFCB of the DD holds the data set name and the volume that OPEN
+** works with -- for a catalog alias the name of the data set behind it.
+** 'dsn' gets the name, 'dscb' the format 1 DSCB of that data set.
+**
+** Returns 0, or -1 when there is no such DD or its DSCB cannot be read.
+** ----------------------------------------------------------------- */
+static int
+dd_dscb(const char *ddname, char dsn[45], DSCB *dscb)
+{
+    DSAB *dsab = get_dsab(0, ddname);
+    TIOTDD *dd;
+    const JFCB *jfcb;
+    char vol[7];
+    int n;
+
+    if (!dsab || !(dd = dsab->dsabtiot))
+        return -1;
+
+    /* TIOEJFCB points 16 bytes in front of the JFCB, in the SWA */
+    jfcb = (const JFCB *)(((unsigned char)dd->TIOEJFCB[0] << 16
+                           | (unsigned char)dd->TIOEJFCB[1] << 8
+                           | (unsigned char)dd->TIOEJFCB[2]) + 16);
+
+    memcpy(dsn, jfcb->jfcbdsnm, 44);
+    for (n = 44; n > 0 && dsn[n - 1] == ' '; n--)
+        ;
+    dsn[n] = '\0';
+    memcpy(vol, jfcb->jfcbvols, 6);
+    vol[6] = '\0';
+
+    memset(dscb, 0, sizeof(*dscb));
+
+    return __dscbdv(dsn, vol, dscb) == 0 ? 0 : -1;
+}
+
+/* --------------------------------------------------------------------
+** Helper: would OPEN of the data set on 'ddname' end in abend S913?
+**
+** OPEN asks RAKF only for a data set whose DSCB carries the RACF indicator,
+** and then accepts nothing but return code 0: 4, "no profile covers this
+** name", ends in S913 like 8.  Without the indicator it opens the data set
+** without asking, so such a data set stays usable with no profile (#495).
+** RAKF is asked with the name on the DD, not with the one the client typed:
+** OPEN does not know about an alias.
+**
+** 'attr' is the access the OPEN needs, READ or UPDATE.  Returns 0 as well
+** when the DD or its DSCB cannot be read: OPEN then answers for itself.
+** ----------------------------------------------------------------- */
+static int
+open_refused(ftpd_session_t *sess, const char *ddname, int attr)
+{
+    char dsn[45];
+    DSCB dscb;
+    int rc;
+
+    if (!sess->acee)
+        return 0;   /* no ACEE available -- skip check */
+
+    if (dd_dscb(ddname, dsn, &dscb) != 0)
+        return 0;
+
+    if (!(dscb.dscb1.dsind & IND40))
+        return 0;
+
+    rc = racf_auth(sess->acee, "DATASET", dsn, attr);
+    if (rc == 0)
+        return 0;
+
+    ftpd_log(LOG_WARN, "%s: %s access denied to %s for %s (rc=%d, "
+             "RACF indicated data set)", __func__,
+             attr == RACF_ATTR_READ ? "READ" : "UPDATE",
+             dsn, sess->user, rc);
+
+    return 1;
+}
+
+/* --------------------------------------------------------------------
+** Helper: alloc_existing() for a data set that is going to be opened.
+**
+** The DD goes into sess->cur_dd.  Returns what alloc_existing() returns, or
+** S99_DENIED when the OPEN would be refused; the DD is then released.  The
+** caller sends the reply.
+** ----------------------------------------------------------------- */
+static int
+alloc_for_open(ftpd_session_t *sess, const char *dsn, char status, int opts,
+               int retpd, int attr)
+{
+    int rc = alloc_existing(dsn, status, opts, retpd, sess->cur_dd);
+
+    if (rc == 0 && open_refused(sess, sess->cur_dd, attr)) {
+        ftpd_mvs_free_dd(sess);
+        return S99_DENIED;
+    }
+
+    return rc;
+}
+
+/* --------------------------------------------------------------------
 ** Helper: hand the DD in sess->cur_dd over to the FILE opened on it.
 ** Every close of the FILE -- and recovery's -- then releases the DD.
 ** Relies on libc370 2.29.2 internals (FILE flags, __fpfree): re-check on a
@@ -287,23 +391,35 @@ novol_reply(ftpd_session_t *sess, const char *dsn)
 }
 
 /* --------------------------------------------------------------------
-** Helper: is 'dsn' on a volume that is not mounted?
+** Helper: the one reply for a data set the user may not open.
+** ----------------------------------------------------------------- */
+static void
+denied_reply(ftpd_session_t *sess, const char *dsn)
+{
+    ftpd_session_reply(sess, FTP_550, "Access denied to %s", dsn);
+}
+
+/* --------------------------------------------------------------------
+** Helper: may a member of 'dsn' be renamed?  __renmemv() allocates and
+** opens the PDS itself, so the question is put on a DD of our own ahead of
+** it.  Returns what alloc_for_open() returns.
 **
-** Only chooses the reply of a member rename.  It is not what keeps a mount
-** request away: an operation has to name its volume or work on a DD that
-** was allocated with S99NOMNT, a check ahead of it is not enough.
+** For a volume that is not mounted this only chooses the reply.  It is not
+** what keeps a mount request away: an operation has to name its volume or
+** work on a DD that was allocated with S99NOMNT, a check ahead of it is not
+** enough.
 ** ----------------------------------------------------------------- */
 static int
-volume_missing(ftpd_session_t *sess, const char *dsn)
+member_rename_check(ftpd_session_t *sess, const char *dsn)
 {
     int rc;
 
     ftpd_acee_enter(sess);
-    rc = alloc_existing(dsn, S99_SHR, 0, 0, sess->cur_dd);
+    rc = alloc_for_open(sess, dsn, S99_SHR, 0, 0, RACF_ATTR_UPDATE);
     ftpd_mvs_free_dd(sess);
     ftpd_acee_leave(sess);
 
-    return rc == S99_NOVOL;
+    return rc;
 }
 
 /* --------------------------------------------------------------------
@@ -552,7 +668,8 @@ member_base(const char *dsn, char out[45])
 ** it removes the alias and leaves the data set.
 **
 ** Returns 0 when IDCAMS ran, with its condition code in *cc; otherwise
-** what alloc_existing() returned, and nothing was deleted.
+** what alloc_existing() or alloc_for_open() returned, and nothing was
+** deleted.
 ** ----------------------------------------------------------------- */
 static int
 delete_on_dd(ftpd_session_t *sess, const char *dsn, const char *member,
@@ -564,10 +681,14 @@ delete_on_dd(ftpd_session_t *sess, const char *dsn, const char *member,
 
     ftpd_acee_enter(sess);
     if (member[0]) {
+        /* IDCAMS opens the PDS to delete a member, not to delete the whole
+        ** data set */
         member_base(dsn, base);
         dsn = base;
+        rc = alloc_for_open(sess, dsn, S99_OLD, 0, 0, RACF_ATTR_UPDATE);
+    } else {
+        rc = alloc_existing(dsn, S99_OLD, 0, 0, sess->cur_dd);
     }
-    rc = alloc_existing(dsn, S99_OLD, 0, 0, sess->cur_dd);
     if (rc == 0) {
         if (member[0])
             snprintf(cmd, sizeof(cmd), " DELETE '%s(%s)' FILE(%s)",
@@ -1794,7 +1915,7 @@ ftpd_mvs_list(ftpd_session_t *sess, const char *arg, int nlst)
         pds = NULL;
         list_errno = 0;
         ftpd_acee_enter(sess);
-        arc = alloc_existing(prefix, S99_SHR, 0, 0, sess->cur_dd);
+        arc = alloc_for_open(sess, prefix, S99_SHR, 0, 0, RACF_ATTR_READ);
         if (arc == 0) {
             char ddfile[16];
 
@@ -1807,6 +1928,10 @@ ftpd_mvs_list(ftpd_session_t *sess, const char *arg, int nlst)
         ftpd_acee_leave(sess);
         if (arc == S99_NOVOL) {
             novol_reply(sess, prefix);
+            return 0;
+        }
+        if (arc == S99_DENIED) {
+            denied_reply(sess, prefix);
             return 0;
         }
         if (ftpd_list_nomem(pds, list_errno)) {
@@ -2104,11 +2229,12 @@ idcams_reason(int rc)
 ** it; the caller has already established that the base data set exists.
 ** __walkpd() stops at the first match, so the answer costs the same
 ** whatever the size of the directory (#158).  It gets a "DD:" name, see
-** alloc_existing().
+** alloc_for_open().
 **
 ** Returns 1 if the member is there, 0 if it is not (or the directory could
 ** not be read, which for the callers here means the same thing: do not
-** proceed), S99_NOVOL if the volume is not mounted.
+** proceed), S99_NOVOL if the volume is not mounted, S99_DENIED if the user
+** may not open the PDS.
 ** ----------------------------------------------------------------- */
 struct member_find {
     char    want[8];            /* blank padded, as the directory holds it */
@@ -2141,7 +2267,7 @@ member_exists(ftpd_session_t *sess, const char *dsn, const char *member)
         mf.want[i] = member[i];
 
     ftpd_acee_enter(sess);
-    rc = alloc_existing(dsn, S99_SHR, 0, 0, sess->cur_dd);
+    rc = alloc_for_open(sess, dsn, S99_SHR, 0, 0, RACF_ATTR_READ);
     if (rc == 0) {
         char ddfile[16];
 
@@ -2151,8 +2277,8 @@ member_exists(ftpd_session_t *sess, const char *dsn, const char *member)
     }
     ftpd_acee_leave(sess);
 
-    if (rc == S99_NOVOL)
-        return S99_NOVOL;
+    if (rc == S99_NOVOL || rc == S99_DENIED)
+        return rc;
     if (rc < 0)
         return 0;
 
@@ -2235,10 +2361,14 @@ ftpd_mvs_retr(ftpd_session_t *sess, const char *arg)
     **
     ** The DD is allocated once, here, and opened by its name. */
     ftpd_acee_enter(sess);
-    rc = alloc_existing(dsn, S99_SHR, 0, 0, sess->cur_dd);
+    rc = alloc_for_open(sess, dsn, S99_SHR, 0, 0, RACF_ATTR_READ);
     ftpd_acee_leave(sess);
     if (rc == S99_NOVOL) {
         novol_reply(sess, dsn);
+        return 0;
+    }
+    if (rc == S99_DENIED) {
+        denied_reply(sess, dsn);
         return 0;
     }
     if (member[0])
@@ -2954,8 +3084,14 @@ mvs_store(ftpd_session_t *sess, const char *arg, int append)
     ** allocated or opened, so the member cannot be touched whatever an "ab"
     ** open of a member would do in the libc370 at hand.  A member that is not
     ** there yet is created as STOR creates it. */
-    if (append && ds_exists && member[0] &&
-        member_exists(sess, dsn, member) == 1) {
+    rc = 0;
+    if (append && ds_exists && member[0])
+        rc = member_exists(sess, dsn, member);
+    if (rc == S99_DENIED) {
+        denied_reply(sess, dsn);
+        return 0;
+    }
+    if (rc == 1) {
         ftpd_log(LOG_INFO, "APPE: %s(%s) exists, refused", dsn, member);
         ftpd_session_reply(sess, FTP_550,
             "APPE cannot append to the existing member %s(%s): appending "
@@ -3078,7 +3214,7 @@ mvs_store(ftpd_session_t *sess, const char *arg, int append)
     }
 
     /* Step 2: allocate the data set and open it by its DD name, see
-    ** alloc_existing().  SHR for a member, OLD otherwise.
+    ** alloc_for_open().  SHR for a member, OLD otherwise.
     **
     ** RLSE on a data set THIS STOR created, and only then (#128).
     **
@@ -3094,10 +3230,10 @@ mvs_store(ftpd_session_t *sess, const char *arg, int append)
     **
     ** SITE RETPD goes on the same DD, see alloc_existing(). */
     ftpd_acee_enter(sess);
-    rc = alloc_existing(dsn, member[0] ? S99_SHR : S99_OLD,
+    rc = alloc_for_open(sess, dsn, member[0] ? S99_SHR : S99_OLD,
                         allocated_new ? S99_RLSE : 0,
                         allocated_new ? sess->alloc.retpd : 0,
-                        sess->cur_dd);
+                        RACF_ATTR_UPDATE);
     ftpd_acee_leave(sess);
     if (rc != 0) {
         if (allocated_new) {
@@ -3106,6 +3242,8 @@ mvs_store(ftpd_session_t *sess, const char *arg, int append)
                 "Cannot allocate dataset %s", dsn);
         } else if (rc == S99_NOVOL) {
             novol_reply(sess, dsn);
+        } else if (rc == S99_DENIED) {
+            denied_reply(sess, dsn);
         } else {
             ftpd_session_reply(sess, FTP_550,
                 "Cannot open dataset %s for %s", dsn,
@@ -3587,6 +3725,10 @@ ftpd_mvs_dele(ftpd_session_t *sess, const char *arg)
         novol_reply(sess, dsn);
         return 0;
     }
+    if (rc == S99_DENIED) {
+        denied_reply(sess, dsn);
+        return 0;
+    }
     if (rc != 0) {
         ftpd_session_reply(sess, FTP_550,
             "DELE fails: %s could not be allocated, it may be in use.", dsn);
@@ -3768,6 +3910,10 @@ ftpd_mvs_rnfr(ftpd_session_t *sess, const char *arg)
         novol_reply(sess, dsn);
         return 0;
     }
+    if (rc == S99_DENIED) {
+        denied_reply(sess, dsn);
+        return 0;
+    }
     if (rc != 1) {
         ftpd_session_reply(sess, FTP_550,
             "RNFR fails: %s(%s) does not exist.", dsn, member);
@@ -3858,8 +4004,12 @@ ftpd_mvs_rnto(ftpd_session_t *sess, const char *arg)
         ** rc 4 for an occupied target are exactly the two answers __locate()
         ** could never give here (#92).  It is given the volume, and so
         ** allocates with S99NOMNT. */
-        if (volume_missing(sess, dsn)) {
-            novol_reply(sess, dsn);
+        rc = member_rename_check(sess, dsn);
+        if (rc == S99_NOVOL || rc == S99_DENIED) {
+            if (rc == S99_NOVOL)
+                novol_reply(sess, dsn);
+            else
+                denied_reply(sess, dsn);
             sess->rnfr_path[0] = '\0';
             return 0;
         }

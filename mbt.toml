@@ -292,6 +292,18 @@ sources = ["test/tstrcl.c", "src/ftpd#log.c",
            "src/ftpd#dsn.c", "src/ftpd#lmp.c", "src/ftpd#lvl.c",
            "src/ftpd#lse.c", "src/ftpd#rec.c", "src/ftpd#ret.c", "src/ftpd#xlt.c"]
 
+# No profile, no ABEND S913 (#495): a command that opens a data set asks, on
+# the DD it allocated, whether OPEN would be refused.  MVS-only: the test
+# includes ftpd#mvs.c with the RAKF check, the DSCB's indicator and everything
+# that opens replaced.  parm is a scratch data set name: the test creates data
+# sets and catalog aliases under it and deletes them.
+[test.TSTOPN]
+host = false
+parm = "IBMUSER.FTPD.TOPN"
+sources = ["test/tstopn.c", "src/ftpd#log.c",
+           "src/ftpd#dsn.c", "src/ftpd#lmp.c", "src/ftpd#lvl.c",
+           "src/ftpd#lse.c", "src/ftpd#rec.c", "src/ftpd#ret.c", "src/ftpd#xlt.c"]
+
 # Volumes that are not mounted (#494): every command that works on an existing
 # data set allocates it with S99NOMNT and opens the DD.  MVS-only: the test
 # includes ftpd#mvs.c with SVC 99, fopen(), idcams(), __renmemv() and

@@ -383,12 +383,21 @@ DATASET IBMUSER.*                                   IBMUSER ALTER
 | RC | Meaning | FTPD |
 |----|---------|------|
 | 0 | a profile permits the access | allow |
-| 4 | **no profile covers the resource** | allow, but **deny a new data set** — `550` |
+| 4 | **no profile covers the resource** | allow, but **deny a new data set**, and **deny opening a RACF-indicated data set** — `550` |
 | 8 | a profile refuses the access | deny — `550` / `530` |
 
-For an existing resource RC 4 is an allow, not a refusal: it is the same answer
-data set OPEN, IDCAMS and the catalog act on, so refusing it would make FTP the
-only path on the system that cannot reach an unprotected data set.
+For an existing data set RC 4 is an allow, unless the data set has to be opened
+and is *RACF indicated*, which is a flag in its VTOC entry (`DS1IND40`). OPEN
+asks RAKF about a data set only when the flag is set, and then accepts nothing
+but RC 0: any other answer ends it with abend S913. So `RETR`, `STOR`, `APPE`,
+a list of the members, and `DELE`, `RNFR` and `RNTO` of a member look at the
+flag once the data set is allocated. If it is set, they ask RAKF again, for the
+name that OPEN will use, which for a catalog alias is the name of the real data
+set. On any answer but RC 0 the reply is `550 Access denied to <dsn>`, nothing
+is changed, and the session goes on.
+
+`DELE`, `RMD` and `RNTO` of a whole data set do not open it. FTPD lets them pass
+on RC 4, and MVS then applies its own check.
 
 Creating a data set is different. The allocation of MVS accepts only RC 0 for
 ALTER (on TK5 any other answer ends it with abend S130). So before `STOR`,
@@ -398,10 +407,14 @@ nothing is allocated. RAKF answers RC 0 for a name under the user's own userid
 even when no profile covers it, so users can still create those. To let them
 create data sets elsewhere, define a profile that gives them ALTER.
 
-Note what RC 4 means in practice for existing data sets: FTPD does not stop any
-logged-in user from reading or changing a data set that no profile covers. The
-stock MVS/CE and TK4- configurations ship a `DATASET *` catch-all, which is why
-RC 4 never occurs for the DATASET class there.
+Note what RC 4 means in practice for existing data sets. FTPD does not stop a
+logged-in user from reading or changing a data set that no profile covers and
+that is not RACF indicated. A RACF-indicated data set that no profile covers
+cannot be opened over FTP by anyone, administrators included, and the data sets
+of a standard system carry the indicator. The stock MVS/CE, TK4- and TK5
+configurations ship a `DATASET *` catch-all, which is why RC 4 never occurs for
+the DATASET class there. If you remove or narrow that line, give every data set
+that users are to reach a profile.
 
 ---
 
