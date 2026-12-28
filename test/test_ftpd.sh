@@ -23,7 +23,8 @@
 #   10. SITE in any spelling: verb, keywords and values (quote form)
 #   11. Member STOR into a PDS with a full directory: 552 + SITE DIRECTORY=;
 #       the full PDS can then be renamed, its old name reused and deleted
-#   12. STOR and APPE on a retained data set: 550 with the date, no IEC507D
+#   12. STOR, APPE and member DELE/RNTO on a retained data set: 550 with the
+#       date, no IEC507D
 #   13. Byte counters: F FTPD,STATS counts every transferred byte once
 #       (needs FTPD_CONSOLE, see below)
 #   14. FEAT, SIZE and MDTM in the MVS and in the UFS view: one FEAT reply
@@ -1789,7 +1790,7 @@ else
 fi
 
 # ============================================================
-# Test 12: STOR and APPE on a retained data set (#198)
+# Test 12: STOR, APPE, DELE and RNTO on a retained data set (#198, #500)
 #
 # OPEN for output of a data set whose expiration date has not passed raises
 # IEC507D and waits for an operator reply.  FTPD answers 550 with the date
@@ -1797,10 +1798,15 @@ fi
 # answers; ftp_run_wd cuts such a session off, and the console still shows
 # the IEC507D to reply to.
 #
+# DELE and RNTO of a member open the PDS for output too.  A PDS that is under
+# retention AND holds a member cannot be built over FTP (every STOR into one
+# that MKD created with RETPD is refused), so a batch job builds it.
+#
 # Needs RETPD (SITE RETPD, #130).  Expiration is one day ahead, so the data
-# sets are deleted at the end: DELE and RMD do not ask for retention.
+# sets are deleted at the end: DELE and RMD of a whole data set do not ask for
+# retention.
 # ============================================================
-section "Test 12: STOR and APPE on a retained data set"
+section "Test 12: STOR, APPE, DELE and RNTO on a retained data set"
 
 DSN_RET="${HLQ}.TEST.RETSEQ"
 DSN_RETP="${HLQ}.TEST.RETPDS"
@@ -1877,6 +1883,69 @@ else
     fail "retained PDS: $RETP_REFUSED of 2 member STORs answered 550 with a date"
     tail -8 "$FTP_OUT" | sed 's/^/    /'
 fi
+
+DSN_RETM="${HLQ}.TEST.RETMBR"
+ftp_run "rmdir '$DSN_RETM'" /dev/null
+
+info "DELE and RNTO of a member in a retained PDS -> '$DSN_RETM'"
+cat > "$TMPDIR/retm.jcl" <<JCLEOF
+//FTPD12   JOB (ACCT),'FTPD TEST',CLASS=A,MSGCLASS=X
+//STEP1    EXEC PGM=IEBGENER
+//SYSPRINT DD SYSOUT=*
+//SYSIN    DD DUMMY
+//SYSUT1   DD *
+RETAINED-MEMBER
+/*
+//SYSUT2   DD DSN=$DSN_RETM(M1),DISP=(NEW,CATLG),
+//            UNIT=SYSDA,SPACE=(TRK,(1,1,2)),LABEL=RETPD=1,
+//            DCB=(RECFM=FB,LRECL=80,BLKSIZE=3120)
+JCLEOF
+FTP_OUT="$TMPDIR/ftp_ret_job.log"
+ftp_run "site filetype=jes
+type ascii
+put $TMPDIR/retm.jcl retm.jcl" "$FTP_OUT"
+RETM_JOB=$(grep -o 'JOB[0-9][0-9][0-9][0-9][0-9]' "$FTP_OUT" | head -1)
+RETM_READY=0
+for _ in $(seq 30); do
+    [ -n "$RETM_JOB" ] || break
+    ftp_run "site filetype=jes
+ls" "$FTP_OUT"
+    if grep -q " $RETM_JOB .*OUTPUT" "$FTP_OUT"; then
+        RETM_READY=1
+        break
+    fi
+    sleep 2
+done
+FTP_OUT="$TMPDIR/ftp_ret_mbr_before.log"
+ftp_run "ls '$DSN_RETM(*)'" "$FTP_OUT"
+grep -q '^M1' "$FTP_OUT" || RETM_READY=0
+
+if [ "$RETM_READY" -eq 1 ]; then
+    FTP_OUT="$TMPDIR/ftp_ret_mbr.log"
+    ftp_run_wd "delete '$DSN_RETM(M1)'
+rename '$DSN_RETM(M1)' '$DSN_RETM(M2)'
+quote PWD" "$FTP_OUT"
+    RETM_REFUSED=$(grep -cE "^550 .* is retained until [0-9]{4}-[0-9]{2}-[0-9]{2} \([0-9]{4}\.[0-9]{3}\)" "$FTP_OUT")
+    if [ "$RETM_REFUSED" -eq 2 ] && grep -q "^257 " "$FTP_OUT"; then
+        pass "DELE and RNTO of a member in a retained PDS answer 550 with the date"
+    else
+        fail "member of a retained PDS: $RETM_REFUSED of 2 (DELE, RNTO) answered 550 with a date (a hang is IEC507D)"
+        tail -8 "$FTP_OUT" | sed 's/^/    /'
+    fi
+
+    FTP_OUT="$TMPDIR/ftp_ret_mbr_after.log"
+    ftp_run_wd "ls '$DSN_RETM(*)'" "$FTP_OUT"
+    if grep -q '^M1' "$FTP_OUT" && ! grep -q '^M2' "$FTP_OUT"; then
+        pass "The retained PDS is unchanged"
+    else
+        fail "retained PDS changed or not listed"
+        tail -6 "$FTP_OUT" | sed 's/^/    /'
+    fi
+else
+    fail "retained PDS with a member was not built (job '$RETM_JOB')"
+    tail -6 "$FTP_OUT" | sed 's/^/    /'
+fi
+ftp_run_wd "rmdir '$DSN_RETM'" /dev/null
 
 info "DELE and RMD of the retained data sets"
 FTP_OUT="$TMPDIR/ftp_ret_clean.log"
