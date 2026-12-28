@@ -23,10 +23,12 @@
 #include "ftpd#mvs.h"
 #include "ftpd#dat.h"
 #include "ftpd#aut.h"
+#include <mvs/dscb.h>
 #include <mvs/dynalloc.h>
 #include <mvs/racf.h>
 #include <mbtcheck.h>
 #include "tstdata.h"
+#include "tststub.h"
 
 #define DFLT_NEW    "IBMUSER.FTPD.TCRT.NEW"
 #define OLD_PDS     "SYS1.MACLIB"
@@ -39,26 +41,6 @@ static int      rc_alter;           /* RAKF's answer for ALTER      */
 static int      alter_asked;
 static int      allocations;        /* __dsalcf() and __svc99()     */
 static int      opens;
-static int      last_code;
-static char     last_text[256];
-
-int
-ftpd_session_reply(ftpd_session_t *s, int code, const char *fmt, ...)
-{
-    va_list ap;
-
-    (void)s;
-    last_code = code;
-    va_start(ap, fmt);
-    vsnprintf(last_text, sizeof(last_text), fmt, ap);
-    va_end(ap);
-    return 0;
-}
-
-int ftpd_data_open(ftpd_session_t *s)  { (void)s; return -1; }
-int ftpd_racf_allowed(int rc) { return rc == 0 || rc == FTPD_RACF_NOTPROT; }
-void ftpd_acee_enter(ftpd_session_t *s) { (void)s; }
-void ftpd_acee_leave(ftpd_session_t *s) { (void)s; }
 
 static int
 tstcrt_racf_auth(ACEE *acee, const char *classname, const char *resource,
@@ -83,6 +65,16 @@ tstcrt_dsalcf(char *ddname, const char *fmt, ...)
     return -1;
 }
 
+/* The faked allocation returns no DD, so the DSCB of an existing data set
+** is faked too: not RACF indicated (ftpd#495, the other case is TSTOPN). */
+static int
+tstcrt_dscbdv(const char *dsn, const char *vol, DSCB *dscb)
+{
+    (void)dsn; (void)vol;
+    memset(dscb, 0, sizeof(*dscb));
+    return 0;
+}
+
 static int tstcrt_svc99(void *rb);
 
 static FILE *
@@ -96,11 +88,13 @@ tstcrt_fopen(const char *name, const char *mode)
 #define racf_auth   tstcrt_racf_auth
 #define __dsalcf    tstcrt_dsalcf
 #define __svc99     tstcrt_svc99
+#define __dscbdv    tstcrt_dscbdv
 #define fopen       tstcrt_fopen
 #include "../src/ftpd#mvs.c"
 #undef racf_auth
 #undef __dsalcf
 #undef __svc99
+#undef __dscbdv
 #undef fopen
 
 /* Count what creates a data set.  The DD of an existing data set
@@ -156,13 +150,6 @@ fresh(int update, int alter)
     opens = 0;
     last_code = 0;
     last_text[0] = '\0';
-}
-
-static int
-denied(void)
-{
-    return last_code == FTP_550
-        && strncmp(last_text, "Access denied to ", 17) == 0;
 }
 
 typedef int (*command_t)(ftpd_session_t *, const char *);
@@ -224,7 +211,8 @@ main(int argc, char **argv)
 
     fresh(4, 4);
     ftpd_mvs_stor(&session, old);
-    CHECK(opens == 1 && !denied(), "STOR existing, no profile: opens");
+    CHECK(opens == 1 && !denied(),
+          "STOR existing, no profile, not RACF indicated: opens");
 
     fresh(8, 8);
     ftpd_mvs_stor(&session, old);
