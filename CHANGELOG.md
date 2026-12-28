@@ -46,6 +46,10 @@ when it belongs to uid 0 with mode `0755`.
   data set with more than 32 aliases is not renamed.
 - A catalog entry whose data set is not on the volume can no longer be renamed
   (`550 ... is not a data set on volume ...`). `DELE` removes such an entry.
+- **Renaming a data set into the master catalog now needs UPDATE on that
+  catalog**, as creating a data set there does. Without it the reply is
+  `550 Rename fails: <new> cannot be cataloged.` Before, a data set from a user
+  catalog was answered `250` there, but was not found under its new name.
 
 ### Fixed
 
