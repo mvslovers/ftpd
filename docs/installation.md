@@ -1453,7 +1453,11 @@ Three namespaces, selected per session:
 
 - **MVS datasets** — the default. Sequential datasets and PDS members, with
   z/OS-compatible `SITE` keywords for `RECFM`, `LRECL`, `BLKSIZE`, `SPACE`,
-  `UNIT` and `VOLUME`.
+  `UNIT` and `VOLUME`. **The volumes must be mounted beforehand.** FTPD does
+  not ask the operator to mount one: from 1.4.0, a transfer, delete or rename
+  of a data set whose volume is not mounted, and a listing of its members,
+  answers `550 <dsn> is on a volume that is not mounted.` at once. This also
+  holds for a data set on several volumes when one of them is missing.
 - **JES** — `quote site filetype=jes`; submit a job, list your jobs, retrieve
   spool output. Needs nothing in the procedure: see *JES mode needs no DDs* in step 7.
 - **UFS** — the UFSD filesystem, reached by `cd` to a UFS path. Needs the UFSD
@@ -1522,6 +1526,7 @@ in step 7, and your RAKF definitions. Those are yours to delete.
 | `530 Login incorrect` for a valid user | RAKF user or password wrong — step 8 |
 | `530 Not authorized for FTP access` | The `FTPAUTH` FACILITY profile denies this user — step 8 |
 | `550 Access denied to <dsn>` | A RAKF `DATASET` profile denies it, checked under the client's identity |
+| `550 <dsn> is on a volume that is not mounted.` | The data set is cataloged on a volume that is not mounted or not online. FTPD does not ask for a mount: mount the volume (or vary its device online), then repeat the command |
 | `451` on every JES command | A `HASPCKPT`/`HASPACE1` DD in the procedure names the wrong data set or volume — delete it or correct it, step 7 |
 | `451 Read error on data set` / `451 Write error on data set` after a partial transfer | An uncorrectable I/O error on the data set itself. The transfer is incomplete and reported as such rather than as a success — the byte count in the reply says how far it got |
 | `552 ... out of space on the data set` on an upload | The data set could not grow: the space it was allocated is used up. `552` is permanent on purpose — retrying the same upload into the same allocation cannot succeed. Give the transfer more space *before* the next attempt: raise `DEFPRIMARY`/`DEFSECONDARY`/`DEFSPACETYPE` in `FTPDPRM`, or have the client send `SITE CYLINDERS PRIMARY=10 SECONDARY=10`. If FTPD created the data set for this upload it scratches it again, so the retry starts from a clean allocation. |

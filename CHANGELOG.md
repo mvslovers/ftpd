@@ -32,9 +32,52 @@ when it belongs to uid 0 with mode `0755`.
   (uid and gid), not as names.
 - The new return codes of UFSD 2.0 have replies of their own, such as
   `550 Operation not permitted` and `450 File is locked`.
+- **A VSAM data set can no longer be renamed**
+  (`550 Rename fails: <dsn> is a VSAM data set.`). `DELE` and `RMD` of one
+  work as before.
+- `DELE`, `RMD` and `RNTO` of a data set that another job holds answer
+  `550 ... could not be allocated, it may be in use`.
+- A renamed data set does not take over the owner and the expiration date that
+  were recorded in its old catalog entry.
+- A catalog alias stays with its data set when the data set is renamed. It
+  cannot stand for an entry of another catalog: renamed to a high level
+  qualifier in another catalog, the data set loses its aliases: the reply says
+  that not every alias was kept, and `FTPD084W` on the console names them. A
+  data set with more than 32 aliases is not renamed.
+- A catalog entry whose data set is not on the volume can no longer be renamed
+  (`550 ... is not a data set on volume ...`). `DELE` removes such an entry.
+- **A data set can no longer be renamed to a name of the form
+  `<group>.GnnnnVnn` when that generation data group exists**, also when the
+  group has room for another generation. The reply is
+  `550 Rename fails: <new> would be a generation of a generation data group.`,
+  and nothing is renamed or deleted. It is also refused, with
+  `550 Rename fails: cannot tell whether <new> would be a generation.`, when
+  FTPD cannot find out whether the group exists. Before, the new name was
+  cataloged but not entered into the group. A new name of this form without such
+  a group is refused too, with `550 Rename fails: <new> cannot be cataloged.`
+- A data set whose catalog entry is for the system residence volume (`******`)
+  can be renamed. The new entry names that volume by its serial number, so it no
+  longer follows the system residence volume when that gets another serial
+  number.
+- **Renaming a data set into the master catalog now needs UPDATE on that
+  catalog**, as creating a data set there does. Without it the reply is
+  `550 Rename fails: <new> cannot be cataloged.` Before, a data set from a user
+  catalog was answered `250` there, but was not found under its new name.
+- A data set in the master catalog can be renamed to the user's own high level
+  qualifier in a user catalog with only READ on the master catalog. Before, the
+  reply was `550`.
 
 ### Fixed
 
+- **A data set on a volume that is not mounted is answered `550` at once**
+  (`550 <dsn> is on a volume that is not mounted.`). Before, FTPD asked the
+  operator to mount the volume (`IEF238D`) and the client got no reply until the
+  request was answered. **Volumes needed for a transfer now have to be mounted
+  beforehand.** This applies to `RETR`, `STOR`, `APPE`, `DELE`, `RMD`, `RNFR`,
+  `RNTO` and to listing the members of a partitioned data set.
+- **A data set renamed to another high level qualifier is found under its new
+  name.** Before, the new name could be entered in the catalog of the old one,
+  where nothing looked for it.
 - **Creating a data set without ALTER is refused with
   `550 Access denied to <dsn>`.** This applies to `STOR` and `APPE` to a new
   name and to `MKD`, both when a profile refuses ALTER and when no profile covers

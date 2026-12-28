@@ -83,13 +83,7 @@ tstcrt_dsalcf(char *ddname, const char *fmt, ...)
     return -1;
 }
 
-static int
-tstcrt_svc99(void *rb)
-{
-    (void)rb;
-    allocations++;
-    return 4;
-}
+static int tstcrt_svc99(void *rb);
 
 static FILE *
 tstcrt_fopen(const char *name, const char *mode)
@@ -108,6 +102,32 @@ tstcrt_fopen(const char *name, const char *mode)
 #undef __dsalcf
 #undef __svc99
 #undef fopen
+
+/* Count what creates a data set.  The DD of an existing data set
+** (ftpd#494: DALSTATS other than NEW) and its release are answered 0. */
+static int
+tstcrt_svc99(void *p)
+{
+    s99_rb_t *rb = p;
+    s99_tu_t **list = rb->txtptr;
+
+    if (rb->verb != 0x01)
+        return 0;
+
+    for (int i = 0; ; i++) {
+        s99_tu_t *tu = (s99_tu_t *)((unsigned long)list[i] & 0x7FFFFFFF);
+
+        if (tu == NULL)
+            break;
+        if (tu->key == 0x0004 && tu->parm1[0] != 0x04)      /* DALSTATS */
+            return 0;
+        if ((unsigned long)list[i] & 0x80000000)
+            break;
+    }
+
+    allocations++;
+    return 4;
+}
 
 static void
 fresh(int update, int alter)

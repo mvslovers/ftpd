@@ -85,6 +85,11 @@ struct ftpd_session {
                                     ** RETR/STOR/APPE transfer; NULL
                                     ** otherwise. fclose() releases the
                                     ** DCB + fopen's dynalloc DD.       */
+    char            cur_dd[9];      /* DD that alloc_existing()
+                                    ** (ftpd#mvs.c) made and no FILE
+                                    ** owns yet, "" otherwise.  Once a
+                                    ** FILE is open on it, the FILE
+                                    ** releases it at CLOSE.             */
     struct libufs_file *cur_ufs_file; /* open UFSD file during a UFS
                                     ** RETR/STOR transfer; NULL else.
                                     ** ufs_fclose() releases it.        */

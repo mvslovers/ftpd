@@ -47,6 +47,12 @@
 #       one block boundary and over more than two blocks; the limit of a
 #       record (#430, #431, #432; runs test_spanned_stor.py, needs python3
 #       and the mvsMF variables, see below)
+#   24. A data set on a volume that is not mounted: every command that works
+#       on it answers 550 at once and the session goes on (#494; needs
+#       FTPD_NOMOUNT_DSN, see below)
+#   25. RNFR/RNTO and DELE of data sets and members on mounted volumes: the
+#       new name holds the data, the old one is gone, a name that is taken
+#       is refused and both data sets stay (#494)
 #
 # Test 13 reads the operator command F FTPD,STATS, which an FTP client cannot
 # reach.  Set FTPD_CONSOLE to a command that sends one operator command and
@@ -59,6 +65,12 @@
 # MBT_TARGET_MVSMF_PASSWORD (and MBT_TARGET_VOLUME for the volume of the
 # new data sets), for example with `eval "$(mvsce-target status NAME)"`.
 # Without the URL, or without python3, Test 23 is reported as SKIPPED.
+#
+# Test 24 needs a data set that is cataloged on a volume which is not
+# mounted.  Name a sequential one in FTPD_NOMOUNT_DSN, without quotes; it has
+# to be one the test user may delete and rename.  Nothing happens to it: the
+# commands that would are only sent after RETR has answered that the volume
+# is not mounted.  Without the variable Test 24 is reported as SKIPPED.
 #
 # After a FAIL the directory named at the start ("Temp:") is kept, also when
 # the run is cut off before the summary: it holds the client logs and the
@@ -4248,6 +4260,120 @@ else
         tail -10 "$SP_OUT" | sed 's/^/    /'
     fi
 fi
+
+# ============================================================
+# Test 24: a data set on a volume that is not mounted (#494)
+#
+# Without the fix the server asks the operator to mount the volume and the
+# command gets no reply, hence the time limit on every client.
+# ============================================================
+section "Test 24: data set on a volume that is not mounted (#494)"
+
+NM="$FTPD_NOMOUNT_DSN"
+NM_WAIT=30
+
+# $1 label, $2 client command(s): the last reply before the one to "pwd" must
+# be the 550, and the session must still answer the PWD.
+nm_case() {
+    local log="$TMPDIR/nomount.log" replies
+
+    printf "user %s %s\n%b\nquote PWD\nquit\n" "$USER" "$PASS" "$2" \
+        | timeout "$NM_WAIT" ftp -n -v -p -P "$PORT" "$HOST" > "$log" 2>&1
+    if [ $? -eq 124 ]; then
+        fail "$1: no reply within $NM_WAIT seconds (a mount request on the console?)"
+        return 1
+    fi
+
+    replies=$(ftp_replies "$log" | grep -v '^221')
+    if ! echo "$replies" | tail -2 | head -1 \
+            | grep -q '^550 .*is on a volume that is not mounted'; then
+        fail "$1: expected 550 volume not mounted, got '$(echo "$replies" | tail -2 | head -1)'"
+        return 1
+    fi
+    if ! echo "$replies" | tail -1 | grep -q '^257 '; then
+        fail "$1: the session did not go on"
+        return 1
+    fi
+    pass "$1: 550 volume not mounted"
+}
+
+if [ -z "$NM" ]; then
+    info "SKIPPED: FTPD_NOMOUNT_DSN is not set, no data set on a volume that is not mounted"
+else
+    echo "test line" > "$TMPDIR/nomount.in"
+
+    if nm_case "RETR" "get '$NM' $TMPDIR/nomount.out"; then
+        nm_case "STOR"          "put $TMPDIR/nomount.in '$NM'"
+        nm_case "APPE"          "append $TMPDIR/nomount.in '$NM'"
+        nm_case "RETR member"   "get '$NM(A)' $TMPDIR/nomount.out"
+        nm_case "STOR member"   "put $TMPDIR/nomount.in '$NM(A)'"
+        nm_case "APPE member"   "append $TMPDIR/nomount.in '$NM(A)'"
+        nm_case "RNFR member"   "quote RNFR '$NM(A)'"
+        nm_case "DELE member"   "delete '$NM(A)'"
+        nm_case "RNTO"          "rename '$NM' '$NM.X'"
+        nm_case "RMD"           "rmdir '$NM'"
+        nm_case "DELE"          "delete '$NM'"
+    else
+        info "the other commands of Test 24 are not sent"
+    fi
+fi
+
+# ============================================================
+# Test 25: rename and delete on mounted volumes (#494)
+# ============================================================
+section "Test 25: rename and delete of data sets and members (#494)"
+
+DSN_REN="${HLQ}.TEST.RENSRC"
+DSN_NEW="${HLQ}.TEST.RENNEW"
+DSN_TKN="${HLQ}.TEST.RENTKN"
+DSN_LIB="${HLQ}.TEST.RENPDS"
+
+# $1 label, $2 the start of the expected reply, $3 client command(s).  The
+# last reply before the one to "quit" is the one that counts.
+ren_case() {
+    local log="$TMPDIR/rename.log" reply
+
+    ftp_run "$3" "$log"
+    reply=$(ftp_replies "$log" | grep -v '^221' | tail -1)
+    if echo "$reply" | grep -q "^$2"; then
+        pass "$1"
+    else
+        fail "$1: expected '$2', got '$reply'"
+    fi
+}
+
+echo "rename source" > "$TMPDIR/ren.in"
+echo "taken name"    > "$TMPDIR/tkn.in"
+
+ren_case "STOR the source"         "226\|250" "put $TMPDIR/ren.in '$DSN_REN'"
+ren_case "STOR the taken name"     "226\|250" "put $TMPDIR/tkn.in '$DSN_TKN'"
+ren_case "RNTO a taken name"       "550"       "rename '$DSN_REN' '$DSN_TKN'"
+ren_case "RNTO a new name"         "250"       "rename '$DSN_REN' '$DSN_NEW'"
+ren_case "the old name is gone"    "550"       "get '$DSN_REN' $TMPDIR/ren.gone"
+ren_case "RETR under the new name" "226\|250" "get '$DSN_NEW' $TMPDIR/ren.out"
+if grep -q "rename source" "$TMPDIR/ren.out" 2>/dev/null; then
+    pass "the renamed data set holds the data"
+else
+    fail "the renamed data set does not hold the data"
+fi
+ren_case "RETR of the taken name"  "226\|250" "get '$DSN_TKN' $TMPDIR/tkn.out"
+if grep -q "taken name" "$TMPDIR/tkn.out" 2>/dev/null; then
+    pass "the data set with the taken name is unchanged"
+else
+    fail "the data set with the taken name has changed"
+fi
+ren_case "RNTO back"               "250"       "rename '$DSN_NEW' '$DSN_REN'"
+ren_case "DELE the data set"       "250"       "delete '$DSN_REN'"
+ren_case "DELE it again"           "550"       "delete '$DSN_REN'"
+ren_case "DELE the taken name"     "250"       "delete '$DSN_TKN'"
+
+ren_case "MKD the PDS"             "257"       "mkdir '$DSN_LIB'"
+ren_case "STOR a member"           "226\|250" "put $TMPDIR/ren.in '$DSN_LIB(ONE)'"
+ren_case "RNTO a member"           "250"       "rename '$DSN_LIB(ONE)' '$DSN_LIB(TWO)'"
+ren_case "DELE the member"         "250"       "delete '$DSN_LIB(TWO)'"
+ren_case "DELE it again"           "550"       "delete '$DSN_LIB(TWO)'"
+ren_case "RNTO the PDS"            "250"       "rename '$DSN_LIB' '$DSN_NEW'"
+ren_case "RMD the PDS"             "250"       "rmdir '$DSN_NEW'"
 
 # ============================================================
 # Summary
