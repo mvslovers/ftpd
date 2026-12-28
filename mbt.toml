@@ -234,6 +234,13 @@ sources = ["test/tstprm.c", "src/ftpd#cfg.c", "src/ftpd#log.c",
 # manager and loopback sockets.  The sources are the whole of src/ftpd#*.c
 # because ftpd#ses.c reaches into the command layer; ftpd.c (main) is not in
 # the glob.  parm is the loopback listen port.
+[test.TSTCRT]
+host = false
+parm = "IBMUSER.FTPD.TCRT.NEW"
+sources = ["test/tstcrt.c", "src/ftpd#log.c",
+           "src/ftpd#dsn.c", "src/ftpd#lmp.c", "src/ftpd#lvl.c",
+           "src/ftpd#lse.c", "src/ftpd#rec.c", "src/ftpd#ret.c", "src/ftpd#xlt.c"]
+
 [test.TSTQUE]
 host = false
 parm = "21771"

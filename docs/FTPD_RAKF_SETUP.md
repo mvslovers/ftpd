@@ -349,7 +349,8 @@ operation, under the **client's** identity:
 | FTP command | Access checked |
 |-------------|----------------|
 | `RETR` | READ |
-| `STOR`, `APPE` | UPDATE |
+| `STOR`, `APPE` to an existing data set, or to a member of an existing PDS | UPDATE |
+| `STOR`, `APPE` that create a new data set | ALTER |
 | `DELE` | ALTER |
 | `MKD`, `RMD` | ALTER |
 | `RNFR` / `RNTO` | ALTER |
@@ -382,18 +383,25 @@ DATASET IBMUSER.*                                   IBMUSER ALTER
 | RC | Meaning | FTPD |
 |----|---------|------|
 | 0 | a profile permits the access | allow |
-| 4 | **no profile covers the resource** | allow |
+| 4 | **no profile covers the resource** | allow, but **deny a new data set** — `550` |
 | 8 | a profile refuses the access | deny — `550` / `530` |
 
-RC 4 is an allow, not a refusal: it is the same answer data set OPEN, IDCAMS and
-the catalog act on, so refusing it would make FTP the only path on the system
-that cannot reach an unprotected data set.
+For an existing resource RC 4 is an allow, not a refusal: it is the same answer
+data set OPEN, IDCAMS and the catalog act on, so refusing it would make FTP the
+only path on the system that cannot reach an unprotected data set.
 
-Note what that means in practice. RAKF grants **ALTER** to anything no profile
-covers, so on a system with no `DATASET` profiles at all, every logged-in user
-can do anything to any data set — and FTPD is simply reporting that faithfully.
-The stock MVS/CE and TK4- configurations ship a `DATASET *` catch-all, which is
-why RC 4 never occurs for the DATASET class there.
+Creating a data set is different. The allocation of MVS accepts only RC 0 for
+ALTER (on TK5 any other answer ends it with abend S130). So before `STOR`,
+`APPE` or `MKD` create a data set, FTPD asks for ALTER and goes on only with
+RC 0. Every other answer, RC 4 included, is `550 Access denied to <dsn>`, and
+nothing is allocated. RAKF answers RC 0 for a name under the user's own userid
+even when no profile covers it, so users can still create those. To let them
+create data sets elsewhere, define a profile that gives them ALTER.
+
+Note what RC 4 means in practice for existing data sets: FTPD does not stop any
+logged-in user from reading or changing a data set that no profile covers. The
+stock MVS/CE and TK4- configurations ship a `DATASET *` catch-all, which is why
+RC 4 never occurs for the DATASET class there.
 
 ---
 
@@ -925,7 +933,7 @@ after `S RAKFPROF`.
 | `ADDUSER`, `PERMIT` and the other RAKF commands refuse to run | The user lacks the SPECIAL authority (column 30 of `USERS`, RAKF 2.0.0) — section 1 |
 | `530 Login incorrect` for a valid user | Wrong password, or the user is not in `USERS`. A user added without `S RAKF` does not exist yet |
 | `530 Not authorized for FTP access` | `FTPAUTH` denies this user — check the group in columns 53–60 |
-| `550 Access denied to <dsn>` | A `DATASET` profile refuses the access under the **client's** identity, not FTPD's |
+| `550 Access denied to <dsn>` | A `DATASET` profile refuses the access under the **client's** identity, not FTPD's. For a new data set also: no profile gives that user ALTER (section 4) |
 | Everyone can reach everything | No `DATASET` profiles. Undefined resources get ALTER — section 4 |
 | `S RAKFPROF` ends with `ABEND S000 U0400` | A profile line with an id has no line without an id for the same entity — section 7. The old tables stay in effect |
 | `S RAKFPROF` ends with `ABEND S000 U0300` or `U0500` | A second line for the same resource and group (`RAKFPROF3  I/P RECORDS OUT OF ORDER`), or a line without a permission (`RAKFPROF6  ENTITY RECORD WITH NO ACCESS AUTHORITY`). The `RAKFPROF8` line before the message is the record that stopped the load. Section 7, "Writing `PROFILES` by hand" |

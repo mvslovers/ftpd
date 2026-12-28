@@ -62,6 +62,35 @@ check_dataset_access(ftpd_session_t *sess, const char *dsn, int attr)
 }
 
 /* --------------------------------------------------------------------
+** Helper: may the current session create this data set?
+**
+** Returns 0 if so, -1 if not, after a 550 reply.
+**
+** Stricter than check_dataset_access() on purpose: creating a data set needs
+** ALTER, and DADSM Allocate accepts only return code 0.  On 4 ("no profile
+** covers this name") as on 8 the SVC 99 can end in abend S130 (#491), so
+** the question has to be answered before the allocation.
+** ----------------------------------------------------------------- */
+static int
+check_create_access(ftpd_session_t *sess, const char *dsn)
+{
+    int rc;
+
+    if (!sess->acee)
+        return 0;   /* no ACEE available — skip check */
+
+    rc = racf_auth(sess->acee, "DATASET", dsn, RACF_ATTR_ALTER);
+    if (rc != 0) {
+        ftpd_log(LOG_WARN, "%s: ALTER access denied to %s for %s (rc=%d)",
+                 __func__, dsn, sess->user, rc);
+        ftpd_session_reply(sess, FTP_550,
+            "Access denied to %s", dsn);
+        return -1;
+    }
+    return 0;
+}
+
+/* --------------------------------------------------------------------
 ** Helper: sanitize a client-supplied PDS member name into a valid MVS
 ** member name:
 **   - strip any extension (everything from the first '.')
@@ -2350,6 +2379,10 @@ mvs_store(ftpd_session_t *sess, const char *arg, int append)
         char spc[16];
         int  n;
 
+        /* The UPDATE check above covers writing; a new name needs more. */
+        if (check_create_access(sess, dsn) != 0)
+            return 0;
+
         n = snprintf(opts, sizeof(opts),
             "DSN=%s;DISP=(NEW,CATLG,DELETE);DSORG=PS;RECFM=%s;"
             "LRECL=%d;BLKSIZE=%d;SPACE=%s(%d,%d)",
@@ -2971,17 +3004,20 @@ ftpd_mvs_mkd(ftpd_session_t *sess, const char *arg)
     if (resolve_whole_dsn(sess, arg, dsn, sizeof(dsn)) != 0)
         return 0;
 
-    /* RACF access check */
-    if (check_dataset_access(sess, dsn, RACF_ATTR_ALTER) != 0)
-        return 0;
-
     /* Check if it already exists */
     memset(&lw, 0, sizeof(lw));
     if (__locate(dsn, &lw) == 0) {
+        /* Say so only to someone who may have the data set. */
+        if (check_dataset_access(sess, dsn, RACF_ATTR_ALTER) != 0)
+            return 0;
         ftpd_session_reply(sess, FTP_550,
             "%s already exists.", dsn);
         return 0;
     }
+
+    /* RACF access check */
+    if (check_create_access(sess, dsn) != 0)
+        return 0;
 
     ftpd_log(LOG_INFO, "MKD: %s directory=%d retpd=%d", dsn,
              sess->alloc.dirblks, sess->alloc.retpd);

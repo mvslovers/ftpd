@@ -35,6 +35,14 @@ when it belongs to uid 0 with mode `0755`.
 
 ### Fixed
 
+- **Creating a data set without ALTER is refused with
+  `550 Access denied to <dsn>`.** This applies to `STOR` and `APPE` to a new
+  name and to `MKD`, both when a profile refuses ALTER and when no profile covers
+  the name. Before, on TK5 the command ended in abend S130 with `451` (`MKD`
+  did so only for a name without a profile), and on MVS/CE the client got
+  `550 Cannot allocate dataset` or `550 Cannot create`. On TK5, every creation
+  refused with that abend left storage allocated in FTPD until the next restart.
+  Replacing or extending an existing data set still needs only UPDATE.
 - **UFS access is refused when UFSD does not take the user ID of the session**
   (`550 UFS access refused`). Before, FTPD ignored the failure and went on.
 - **A UFS path of 256 characters or more is refused** with `550 Invalid path`.
