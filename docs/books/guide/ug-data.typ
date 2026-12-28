@@ -329,7 +329,9 @@ member that exists is replaced, unless its retention period has not expired
 (@ug-data-retained). FTPD asks RAKF for the access first: UPDATE for a data set
 that exists, and ALTER for one that it has to create (@ug-security-dsn). Without
 the access the reply is #cmd("550 Access denied to NAME"), and nothing is created or
-changed. Otherwise FTPD sends
+changed. The same reply comes for a data set that no profile covers and that
+FTPD must not open, and a new name in the master catalog needs more than ALTER
+(both in @ug-security-dsn). Otherwise FTPD sends
 #cmd("125 Storing data set NAME"), reads the data and ends with
 #cmd("250 Transfer completed successfully.") when every record has reached the
 data set. A data set that exists on a volume that is not mounted is refused

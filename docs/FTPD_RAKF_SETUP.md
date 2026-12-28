@@ -407,6 +407,70 @@ nothing is allocated. RAKF answers RC 0 for a name under the user's own userid
 even when no profile covers it, so users can still create those. To let them
 create data sets elsewhere, define a profile that gives them ALTER.
 
+**In the master catalog, ALTER is not enough.** When the first qualifier of the
+new name has no alias, MVS catalogs the data set in the master catalog, and the
+user also needs UPDATE on that catalog, for a name under their own userid too.
+Without it, `STOR` and `APPE` answer `550 Cannot allocate dataset <dsn>`, `MKD`
+answers `550 Cannot create <dsn>`, no data set is created, and the console shows
+`RAKF000A` with the name of the master catalog.
+
+**Give the first qualifier an alias.** This is the normal way. With an alias that
+leads to a user catalog, MVS catalogs the new data sets of that qualifier in the
+user catalog, and the user needs no UPDATE on the master catalog. An
+administrator defines the alias once, with a job like this one, here for the
+qualifier `PROJ`. Put your job card in front, and the name of a user catalog of
+your system in the place of `your.user.catalog`:
+
+```
+//ALIAS    EXEC PGM=IDCAMS
+//SYSPRINT DD SYSOUT=*
+//SYSIN    DD *
+  DEFINE ALIAS (NAME(PROJ) RELATE(your.user.catalog))
+/*
+```
+
+For names under a userid, the userid is the name of the alias. The IDCAMS
+command `LISTCAT USERCATALOG` lists the user catalogs, and
+`LISTCAT ENTRIES(PROJ) ALL` shows whether the alias exists. The job writes into
+the master catalog, so run it under a user who may do that. Define the alias
+before the first data set of the qualifier is created: the command does not move
+entries that are already in the master catalog.
+
+**UPDATE on the master catalog, as an exception.** Use it only where an alias
+does not solve the case.
+
+> **Warning: normal users should not have UPDATE on the master catalog.** The
+> access holds for the whole master catalog, not only for the names that the
+> user works with. Give it to single users or to a small group of its own, never
+> to a group such as `USER`.
+
+RAKF gives access to groups. So connect the few users concerned to a group of
+their own in `USERS` (section 1), here `CATUPD`, and permit that group. On TK5
+Update 6 the profile is there already:
+
+```
+PERMIT 'SYS1.MCAT.*' ID(CATUPD) ACCESS(UPDATE)
+S RAKFPROF
+```
+
+On MVS/CE, define the profile first:
+
+```
+ADDSD SYS1.VSAM.MASTER.CAT UACC(READ)
+PERMIT SYS1.VSAM.MASTER.CAT ID(ADMIN) ACCESS(ALTER)
+PERMIT SYS1.VSAM.MASTER.CAT ID(CATUPD) ACCESS(UPDATE)
+S RAKFPROF
+```
+
+The line for `ADMIN` is needed because the new profile hides the lines of
+`DATASET *` for this catalog. Without it, the group `ADMIN` loses the ALTER
+access that it has there through `DATASET *`. Look at the lines of `DATASET *`
+on your system: every other group that must keep its access to the master
+catalog needs a line in the new profile too.
+
+If you have changed `USERS` as well, reload with `S RAKF`. A new group of a user
+counts from the next login.
+
 Note what RC 4 means in practice for existing data sets. FTPD does not stop a
 logged-in user from reading or changing a data set that no profile covers and
 that is not RACF indicated. A RACF-indicated data set that no profile covers
@@ -948,7 +1012,7 @@ after `S RAKFPROF`.
 | `ADDUSER`, `PERMIT` and the other RAKF commands refuse to run | The user lacks the SPECIAL authority (column 30 of `USERS`, RAKF 2.0.0) — section 1 |
 | `530 Login incorrect` for a valid user | Wrong password, or the user is not in `USERS`. A user added without `S RAKF` does not exist yet |
 | `530 Not authorized for FTP access` | `FTPAUTH` denies this user — check the group in columns 53–60 |
-| `550 Access denied to <dsn>` | A `DATASET` profile refuses the access under the **client's** identity, not FTPD's. For a new data set also: no profile gives that user ALTER (section 4) |
+| `550 Access denied to <dsn>` | A `DATASET` profile refuses the access under the **client's** identity, not FTPD's. For a new data set also: no profile gives that user ALTER. For an existing data set also: it is RACF indicated, the command has to open it, no profile covers it, and its first qualifier is not the userid (section 4) |
 | Everyone can reach everything | No `DATASET` profiles — section 4. Creating a new data set outside the own userid is refused all the same |
 | `S RAKFPROF` ends with `ABEND S000 U0400` | A profile line with an id has no line without an id for the same entity — section 7. The old tables stay in effect |
 | `S RAKFPROF` ends with `ABEND S000 U0300` or `U0500` | A second line for the same resource and group (`RAKFPROF3  I/P RECORDS OUT OF ORDER`), or a line without a permission (`RAKFPROF6  ENTITY RECORD WITH NO ACCESS AUTHORITY`). The `RAKFPROF8` line before the message is the record that stopped the load. Section 7, "Writing `PROFILES` by hand" |
