@@ -46,6 +46,19 @@ when it belongs to uid 0 with mode `0755`.
   data set with more than 32 aliases is not renamed.
 - A catalog entry whose data set is not on the volume can no longer be renamed
   (`550 ... is not a data set on volume ...`). `DELE` removes such an entry.
+- **A data set can no longer be renamed to a name of the form
+  `<group>.GnnnnVnn` when that generation data group exists**, also when the
+  group has room for another generation. The reply is
+  `550 Rename fails: <new> would be a generation of a generation data group.`,
+  and nothing is renamed or deleted. It is also refused, with
+  `550 Rename fails: cannot tell whether <new> would be a generation.`, when
+  FTPD cannot find out whether the group exists. Before, the new name was
+  cataloged but not entered into the group. A new name of this form without such
+  a group is refused too, with `550 Rename fails: <new> cannot be cataloged.`
+- A data set whose catalog entry is for the system residence volume (`******`)
+  can be renamed. The new entry names that volume by its serial number, so it no
+  longer follows the system residence volume when that gets another serial
+  number.
 - **Renaming a data set into the master catalog now needs UPDATE on that
   catalog**, as creating a data set there does. Without it the reply is
   `550 Rename fails: <new> cannot be cataloged.` Before, a data set from a user

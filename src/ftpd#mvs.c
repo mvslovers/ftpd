@@ -335,14 +335,18 @@ catvol_serial(const LOCWORK *lw, int i, char vol[7])
 
 /* --------------------------------------------------------------------
 ** What LISTCAT says about one catalog entry: for an alias the name it
-** stands for, for a data set the aliases defined for it.  LISTCAT reads
-** the catalog only, so no volume is asked for.
+** stands for, for a data set the aliases defined for it and whether it is a
+** generation; also whether the name is a generation data group, or nothing
+** at all.  LISTCAT reads the catalog only, so no volume is asked for.
 ** ----------------------------------------------------------------- */
 #define ALIAS_MAX       32
 
 struct catlist {
     int     seen;                   /* the entry itself was listed      */
     int     is_alias;
+    int     is_group;               /* a generation data group          */
+    int     missing;                /* IDC3012I, no such entry          */
+    int     generation;             /* a generation of a group          */
     char    real[45];               /* alias: the name it stands for    */
     int     aliases;                /* may exceed ALIAS_MAX             */
     char    alias[ALIAS_MAX][45];
@@ -350,8 +354,9 @@ struct catlist {
 
 /* One SYSPRINT line.  It runs in IDCAMS's output exit: only copy.
 ** text[0] is the carriage control; an entry starts in the next column as
-** "NONVSAM ------- name" or "ALIAS --------- name", and what belongs to it
-** follows indented as "NONVSAM--name" or "ALIAS----name". */
+** "NONVSAM ------- name", "ALIAS --------- name" or
+** "GDG BASE ------ name", and what belongs to it follows indented as
+** "NONVSAM--name", "ALIAS----name" or "GDG------name". */
 static void
 catlist_line(void *arg, int msgno, const char *text, int len)
 {
@@ -360,10 +365,19 @@ catlist_line(void *arg, int msgno, const char *text, int len)
     int i = 1;
     int n;
 
+    if (msgno == 3012)
+        cl->missing = 1;
     if (msgno || len < 17)
         return;
 
-    if (memcmp(text + 1, "NONVSAM ------- ", 16) == 0) {
+    /* not 'seen': a group is no entry to rename or to resolve */
+    if (memcmp(text + 1, "GDG BASE ------ ", 16) == 0) {
+        cl->is_group = 1;
+        return;
+    }
+    if (memcmp(text + 1, "NONVSAM ------- ", 16) == 0 ||
+        memcmp(text + 1, "CLUSTER ------- ", 16) == 0 ||
+        memcmp(text + 1, "USERCATALOG --- ", 16) == 0) {
         cl->seen = 1;
         return;
     }
@@ -377,6 +391,11 @@ catlist_line(void *arg, int msgno, const char *text, int len)
         i++;
     if (i + 9 >= len)
         return;
+
+    if (!cl->is_alias && memcmp(text + i, "GDG------", 9) == 0) {
+        cl->generation = 1;
+        return;
+    }
 
     if (cl->is_alias && memcmp(text + i, "NONVSAM--", 9) == 0) {
         name = cl->real;
@@ -431,6 +450,62 @@ catlist_read(const char *dsn)
     }
 
     return cl;
+}
+
+/* --------------------------------------------------------------------
+** Helper: has 'dsn' the form of a generation, <group>.GnnnnVnn?
+** ----------------------------------------------------------------- */
+#define GEN_SUFFIX      9       /* ".GnnnnVnn" */
+
+static int
+generation_name(const char *dsn)
+{
+    size_t len = strlen(dsn);
+    const char *q;
+    int i;
+
+    if (len <= GEN_SUFFIX)
+        return 0;
+    q = dsn + len - GEN_SUFFIX;
+    if (q[0] != '.' || q[1] != 'G' || q[6] != 'V')
+        return 0;
+    for (i = 2; i < GEN_SUFFIX; i++)
+        if (i != 6 && !isdigit((unsigned char)q[i]))
+            return 0;
+
+    return 1;
+}
+
+/* --------------------------------------------------------------------
+** Helper: would cataloging 'dsn', a name of the generation form, make it a
+** generation?  GROUP_NONE only when LISTCAT shows that the name without its
+** last qualifier is something else, or nothing.
+** ----------------------------------------------------------------- */
+enum group_rc { GROUP_NONE = 0, GROUP_EXISTS, GROUP_UNKNOWN };
+
+static enum group_rc
+group_of(const char *dsn)
+{
+    struct catlist *cl = calloc(1, sizeof(*cl));
+    enum group_rc result = GROUP_UNKNOWN;
+    char group[45];
+    int rc;
+
+    if (!cl)
+        return result;
+
+    snprintf(group, sizeof(group), "%.*s",
+             (int)(strlen(dsn) - GEN_SUFFIX), dsn);
+    rc = idcams_sysprint(catlist_line, cl, " LISTCAT ENTRIES(%s)", group);
+    if (cl->is_group)
+        result = GROUP_EXISTS;
+    else if (cl->seen || cl->missing)
+        result = GROUP_NONE;
+    else
+        ftpd_log(LOG_ERROR, "%s: LISTCAT %s rc=%d", __func__, group, rc);
+    free(cl);
+
+    return result;
 }
 
 /* --------------------------------------------------------------------
@@ -567,7 +642,14 @@ catalog_svc(unsigned flags, const char *dsn, const void *vollist)
 ** only then uncatalog the old name.
 **
 ** UNCATALOG takes the aliases of an entry with it.  They are read before
-** anything changes and defined again for the new name.
+** anything changes and defined again for the new name.  It does not remove
+** an entry that has not expired; IDCAMS DELETE NOSCRATCH PURGE does, on the
+** catalog alone.
+**
+** CATALOG enters a name of the generation form into its generation data
+** group, and a full group then drops its oldest generation, under SCRATCH
+** from the volume too.  Such a name is refused when the group exists, and a
+** generation is not renamed out of its group.
 **
 ** A VSAM cluster has no VTOC entry under its name: OBTAIN makes one up for
 ** it, marked VSAM, and RENAME finds nothing.  ALTER is not used here, so a
@@ -591,7 +673,10 @@ enum ren_rc {
     REN_ALIAS_LOST,     /* renamed; an alias could not be defined again  */
     REN_NOLIST,         /* the catalog entry cannot be listed            */
     REN_ISALIAS,        /* the name to rename is a catalog alias         */
-    REN_ALIASES         /* more aliases than ALIAS_MAX                   */
+    REN_ALIASES,        /* more aliases than ALIAS_MAX                   */
+    REN_GENERATION,     /* the name to rename is a generation            */
+    REN_INGROUP,        /* the new name would be a generation            */
+    REN_NOGROUP         /* ... or that cannot be told                    */
 };
 
 static enum ren_rc
@@ -651,6 +736,18 @@ rename_dataset(ftpd_session_t *sess, const char *src, const char *dsn,
         result = REN_ALIASES;
         goto done;
     }
+    if (cl->generation) {
+        result = REN_GENERATION;
+        goto done;
+    }
+    if (generation_name(dsn)) {
+        enum group_rc group = group_of(dsn);
+
+        if (group != GROUP_NONE) {
+            result = group == GROUP_EXISTS ? REN_INGROUP : REN_NOGROUP;
+            goto done;
+        }
+    }
 
     rc = catalog_svc(CAMLST_CAT, dsn, &lw);
     if (rc != 0) {
@@ -696,7 +793,8 @@ rename_dataset(ftpd_session_t *sess, const char *src, const char *dsn,
     }
 
     rc = catalog_svc(CAMLST_UNCAT, src, NULL);
-    if (rc != 0) {
+    if (rc != 0 &&
+        idcams(" DELETE '%s' NONVSAM NOSCRATCH PURGE", src) != 0) {
         ftpd_log_wto("FTPD079W %s RENAMED, OLD CATALOG ENTRY LEFT, RC=%d",
                      src, rc);
         result = REN_OLD_LEFT;
@@ -3855,6 +3953,22 @@ ftpd_mvs_rnto(ftpd_session_t *sess, const char *arg)
     case REN_ALIASES:
         ftpd_session_reply(sess, FTP_550,
             "Rename fails: %s has more than %d aliases.", src, ALIAS_MAX);
+        break;
+    case REN_GENERATION:
+        ftpd_session_reply(sess, FTP_550,
+            "Rename fails: %s is a generation of a generation data group.",
+            src);
+        break;
+    case REN_INGROUP:
+        ftpd_session_reply(sess, FTP_550,
+            "Rename fails: %s would be a generation of a generation data "
+            "group.",
+            dsn);
+        break;
+    case REN_NOGROUP:
+        ftpd_session_reply(sess, FTP_550,
+            "Rename fails: cannot tell whether %s would be a generation.",
+            dsn);
         break;
     case REN_NOVOL:
         novol_reply(sess, src);

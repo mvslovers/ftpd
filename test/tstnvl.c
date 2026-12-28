@@ -18,11 +18,17 @@
 ** set name.  LISTCAT is replaced for these cases, to list names that are
 ** none.
 **
+** A data set rename must not reach a second data set: cataloging a name of
+** the generation form under a generation data group enters it into the
+** group, and a full group scratches its oldest generation.  The group and
+** the expiration date of a catalog entry are real here, too.
+**
 ** PARM='<name>' is a data set name that must not exist, default
 ** IBMUSER.FTPD.TNVL; no data set or alias may exist under it or under
 ** "<name>." either.  The test allocates the data set, so that the commands
-** find one, a PDS "<name>.LIB" and the aliases "<name>.ALIAS" and
-** "<name>.LIBA", and deletes them again.
+** find one, a PDS "<name>.LIB", the aliases "<name>.ALIAS" and
+** "<name>.LIBA" and a generation data group "<name>.GDG" with three
+** generations, and deletes them again.
 **
 ** MVS only: the catalog, SVC 99, and the MVS headers ftpd#mvs.c needs.
 */
@@ -67,6 +73,7 @@ static char     listed[2][128];     /* what LISTCAT is to print, or ""  */
 static char     wtos[512];          /* what went to the console         */
 static int      renames;            /* __renamev()                      */
 static int      renames_fail;       /* ... and it is to fail            */
+static char     blind[45];          /* LISTCAT of this name fails       */
 
 extern int real_renamev(const char *dsn, const char *vol,
                         const char *newdsn) asm("@@RENAMV");
@@ -119,6 +126,10 @@ tstnvl_idcams(const char *fmt, ...)
         return alias_fails ? 8 : idcams("%s", cmd);
     }
 
+    /* real: it removes a catalog entry that has not expired */
+    if (strstr(cmd, " NOSCRATCH PURGE"))
+        return idcams("%s", cmd);
+
     utilities++;
     snprintf(delete_cmd, sizeof(delete_cmd), "%s", cmd);
     if (strstr(cmd, "DELETE ") && strstr(cmd, " FILE(TSTNVLDD)"))
@@ -143,6 +154,14 @@ tstnvl_idcams_sysprint(IDCAMS_SYSPRINT fn, void *arg, const char *fmt, ...)
     va_start(ap, fmt);
     vsnprintf(cmd, sizeof(cmd), fmt, ap);
     va_end(ap);
+
+    if (blind[0]) {
+        char want[64];
+
+        snprintf(want, sizeof(want), " LISTCAT ENTRIES(%s)", blind);
+        if (strcmp(cmd, want) == 0)
+            return 16;
+    }
 
     return idcams_sysprint(fn, arg, "%s", cmd);
 }
@@ -265,6 +284,7 @@ fresh(int error)
     wtos[0] = '\0';
     renames = 0;
     renames_fail = 0;
+    blind[0] = '\0';
     last_code = 0;
     last_text[0] = '\0';
 }
@@ -312,6 +332,73 @@ scratched(const char *dsn, const char *vol)
         return 0;
     __dsfree(ddname);
     return 1;
+}
+
+/* Is 'dsn' cataloged and on the volume the catalog names? */
+static int
+present(const char *dsn)
+{
+    LOCWORK lw;
+    DSCB dscb;
+    char vol[7];
+
+    memset(&lw, 0, sizeof(lw));
+    if (__locate(dsn, &lw) != 0)
+        return 0;
+    catvol_serial(&lw, 0, vol);
+    return __dscbdv(dsn, vol, &dscb) == 0;
+}
+
+static int
+cataloged(const char *dsn)
+{
+    LOCWORK lw;
+
+    memset(&lw, 0, sizeof(lw));
+    return __locate(dsn, &lw) == 0;
+}
+
+/* RNFR 'from' and RNTO 'to' */
+static void
+rename_to(const char *from, const char *to)
+{
+    char arg[FTPD_MAX_DSN_LEN + 32];
+
+    strcpy(session.rnfr_path, from);
+    snprintf(arg, sizeof(arg), "'%s'", to);
+    ftpd_mvs_rnto(&session, arg);
+}
+
+/* A generation of the test's group, unless it is there. */
+static void
+generation(const char *dsn)
+{
+    char ddname[9];
+
+    if (!cataloged(dsn) &&
+        __dsalcf(ddname, "DSN=%s;DISP=(NEW,CATLG,DELETE);DSORG=PS;RECFM=FB;"
+                 "LRECL=80;BLKSIZE=800;SPACE=TRK(1,1)", dsn) == 0)
+        __dsfree(ddname);
+}
+
+/* RNTO of 'from' is refused with 'why' and changes neither name.  A rename
+** that went through is taken back, so that each case stands by itself. */
+static void
+rename_refused(const char *label, const char *from, const char *to,
+               const char *why)
+{
+    int before = cataloged(to);
+    char msg[128];
+
+    rename_to(from, to);
+    snprintf(msg, sizeof(msg), "%s: 550", label);
+    CHECK(last_code == FTP_550 && strstr(last_text, why) != NULL, msg);
+    snprintf(msg, sizeof(msg), "%s: nothing renamed or cataloged", label);
+    CHECK(renames == 0 && present(from) && cataloged(to) == before, msg);
+    if (!cataloged(from) && cataloged(to) && !before) {
+        fresh(0);
+        rename_to(to, from);
+    }
 }
 
 typedef int (*command_t)(ftpd_session_t *, const char *);
@@ -607,6 +694,127 @@ main(int argc, char **argv)
         ftpd_mvs_rnto(&session, q);
         CHECK(last_code == FTP_250, "RNTO back after it: 250");
     }
+
+    /* --- generation data groups --------------------------------------- */
+    {
+        char grp[FTPD_MAX_DSN_LEN + 8];
+        char gen[4][FTPD_MAX_DSN_LEN + 20];
+        char next[FTPD_MAX_DSN_LEN + 20];
+        char nogroup[FTPD_MAX_DSN_LEN + 20];
+        int i;
+
+        CHECK(generation_name("A.G0001V00") && generation_name("A.B.G9999V99")
+              && !generation_name("G0001V00")
+              && !generation_name("A.G001V00")
+              && !generation_name("A.G0001V0X")
+              && !generation_name("A.XG0001V00"),
+              "the names that have the form of a generation");
+
+        snprintf(grp, sizeof(grp), "%s.GDG", dsn);
+        for (i = 0; i < 4; i++)
+            snprintf(gen[i], sizeof(gen[i]), "%s.G%04dV00", grp, i + 1);
+        snprintf(next, sizeof(next), "%s.G0009V00", grp);
+        snprintf(nogroup, sizeof(nogroup), "%s.NOG.G0001V00", dsn);
+
+        CHECK(idcams(" DEFINE GDG(NAME(%s) LIMIT(3) NOEMPTY SCRATCH)",
+                     grp) == 0, "the generation data group is defined");
+
+        fresh(0);
+        rename_refused("RNTO into an empty group", dsn, gen[0],
+                       "would be a generation");
+
+        for (i = 0; i < 3; i++)
+            generation(gen[i]);
+        CHECK(present(gen[0]) && present(gen[1]) && present(gen[2]),
+              "the group is full");
+
+        fresh(0);
+        rename_refused("RNTO into a full group", dsn, gen[3],
+                       "would be a generation");
+        CHECK(present(gen[0]), "... the oldest generation is still there");
+
+        /* refused by RENAME, after the new name had entered the group */
+        generation(gen[0]);
+        memset(&lw, 0, sizeof(lw));
+        __locate(dsn, &lw);
+        catvol_serial(&lw, 0, vol);
+        CHECK(uncataloged(gen[3], vol, "DSORG=PS"),
+              "an uncataloged data set under the next name");
+        fresh(0);
+        rename_refused("RNTO into a full group, name taken", dsn, gen[3],
+                       "would be a generation");
+        CHECK(present(gen[0]), "... the oldest generation is still there");
+        CHECK(scratched(gen[3], vol), "the uncataloged data set is deleted");
+
+        generation(gen[0]);
+        fresh(0);
+        strcpy(blind, grp);
+        rename_refused("RNTO, the group cannot be listed", dsn, gen[3],
+                       "cannot tell");
+
+        fresh(0);
+        rename_refused("RNTO of a generation", gen[1], newdsn,
+                       "is a generation");
+        fresh(0);
+        rename_refused("RNTO of a generation to another number", gen[0], next,
+                       "is a generation");
+
+        generation(gen[0]);
+        fresh(0);
+        rename_to(dsn, grp);
+        CHECK(last_code == FTP_550 && renames == 0 && present(dsn) &&
+              present(gen[0]) && present(gen[1]) && present(gen[2]),
+              "RNTO to the name of the group: 550, nothing changed");
+
+        /* Without a group the catalog takes such a name from ALTER NEWNAME
+        ** only, which FTPD does not use: neither SVC 26 nor DEFINE creates
+        ** it.  An entry that has one is renamed like any other. */
+        fresh(0);
+        rename_to(dsn, nogroup);
+        CHECK(last_code == FTP_550 &&
+              strstr(last_text, "cannot be cataloged") != NULL &&
+              present(dsn) && !cataloged(nogroup),
+              "RNTO to a generation name without a group: 550");
+        CHECK(idcams(" ALTER %s NEWNAME(%s)", dsn, nogroup) == 0 &&
+              present(nogroup), "an entry under such a name");
+        fresh(0);
+        rename_to(nogroup, dsn);
+        CHECK(last_code == FTP_250 && present(dsn) && !cataloged(nogroup)
+              && strstr(wtos, "FTPD079W") == NULL,
+              "RNTO from a generation name without a group: 250");
+        if (cataloged(nogroup))
+            idcams(" DELETE '%s' NONVSAM NOSCRATCH PURGE", nogroup);
+
+        /* ALTER NEWNAME does not enter the name into the group */
+        CHECK(idcams(" ALTER %s NEWNAME(%s)", dsn, next) == 0 &&
+              present(next), "an entry with a generation name, not in it");
+        fresh(0);
+        rename_to(next, dsn);
+        CHECK(last_code == FTP_250 && present(dsn),
+              "RNTO of that entry: 250");
+
+        for (i = 0; i < 3; i++)
+            idcams(" DELETE '%s'", gen[i]);
+        CHECK(idcams(" DELETE %s GDG", grp) == 0,
+              "the generation data group is deleted");
+    }
+
+    /* --- a catalog entry that has not expired ------------------------- */
+    CHECK(idcams(" ALTER %s TO(99365)", dsn) == 0 &&
+          catalog_svc(CAMLST_UNCAT, dsn, NULL) != 0 && cataloged(dsn),
+          "an entry that UNCATALOG does not remove");
+    fresh(0);
+    rename_to(dsn, newdsn);
+    CHECK(last_code == FTP_250 && strstr(last_text, "still cataloged") == NULL
+          && strstr(wtos, "FTPD079W") == NULL,
+          "RNTO of an unexpired entry: 250, no FTPD079W");
+    CHECK(!cataloged(dsn) && present(newdsn),
+          "... the old entry is gone");
+    if (cataloged(dsn))
+        idcams(" DELETE '%s' NONVSAM NOSCRATCH PURGE", dsn);
+    fresh(0);
+    rename_to(newdsn, dsn);
+    CHECK(last_code == FTP_250, "RNTO back after it: 250");
 
     CHECK(idcams(" DELETE '%s'", lib) == 0, "the scratch PDS is deleted");
 
