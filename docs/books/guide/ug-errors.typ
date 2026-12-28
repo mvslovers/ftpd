@@ -185,6 +185,14 @@ last column is the section with the session.
     [#cmd("550 Rename fails: cannot tell whether NEW would be a generation.")],
       [FTPD could not find out whether the group exists. Choose a name of
       another form.], [@ug-data-rename],
+    [#cmd("550 Rename fails: NAME is on too many volumes.")],
+      [The data set is on more than 20 volumes. FTPD does not rename such a
+      data set.], [_FTPD Reference_, "Renaming a Data Set"],
+    [#cmd("550 Rename fails: the catalog entry of NAME cannot be listed.")],
+      [FTPD could not read the catalog entry, and nothing is renamed. Try
+      again. If the reply comes back, tell the administrator: the log of FTPD
+      (#cmd("STDOUT")) shows the return code of #cmd("LISTCAT").],
+      [_FTPD Reference_, "Renaming a Data Set"],
     [#cmd("550 Rename fails: NEW cannot be cataloged.")],
       [The new name has the form of a generation and there is no such group, or
       it belongs into the master catalog and you have no UPDATE on that
@@ -202,6 +210,11 @@ last column is the section with the session.
       [Rename the data set, not its alias.], [@ug-data-rename],
     [#cmd("550 Rename fails: NAME has more than 32 aliases.")],
       [FTPD does not rename such a data set.], [@ug-data-rename],
+    [#cmd("550 Rename of OLD to NEW failed on volume VOL.")],
+      [The rename on the volume failed, and the data set keeps its old name. Tell
+      the administrator: the log of FTPD shows the return code, and
+      #cmd("FTPD083W") on the console means that a catalog entry of the new
+      name is left.], [_FTPD Reference_, "Renaming a Data Set"],
     [#cmd("550 Rename of OLD to NEW failed part way; both names are cataloged.")],
       [The data set has volumes under both names. Tell the operator
       (#cmd("FTPD078W")).], [_FTPD Reference_, "Renaming a Data Set"],
