@@ -252,7 +252,7 @@ its release:
 |---|---|
 | 1.3.4 installed and accepted | MVS/CE and TK5 |
 | 1.4.0 accepted, upgraded from an accepted 1.3.4 | MVS/CE and TK5 |
-| 1.4.0 accepted, first installation | TK5 |
+| 1.4.0 accepted, first installation | MVS/CE and TK5 |
 
 In all of them the `RECEIVE` ended RC 04, the `APPLY` RC 04 with `HMA2461`, the
 `ACCEPT` RC 00, both libraries were empty afterwards and the job ended CC 0004.
@@ -287,8 +287,12 @@ received the install job of 1.3.3 on top of it, which copies nothing (see
 [installation.md](installation.md)): there `TFTP120` still owned the module, and the
 `APPLY` printed `HMA2461` twice, for `TFTP120` and for `TFTP133`.
 
-**Not measured:** a system with a new installation of 1.3.4 that was accepted
-without an upgrade before it; a system with 1.4.0 applied and not accepted; a
+The job of step 2 as printed here also removed a new installation of 1.3.4 that
+was accepted without an upgrade before it, on an MVS/CE test container; steps 3
+and 5 were not run there. A 1.4.0 that is applied and not accepted is in
+[Applied, not accepted](#applied-not-accepted).
+
+**Not measured:** a system with 1.4.0 applied over 1.3.4 and not accepted; a
 system whose data sets carry the patch level in their names; a dummy function with
 a `++MAC` element instead of none; and a system where `PURGE=NO` is set. Whatever
 the system, the `LIST` in step 4 is the proof.
@@ -338,8 +342,9 @@ The way out that was measured:
    It answers `HMA2550 UPDATE COMPLETE FOR FTPD`. After it, 1.3.4 installed with
    every step RC 00.
 
-This was measured once, on an MVS/CE test container with a first installation of
-1.4.0, accepted.
+This was measured on an MVS/CE and on a TK5 test container, each with a first
+installation of 1.4.0, accepted. The two installs of 1.3.4, the one that failed
+and the one after the way out, were run on MVS/CE only.
 
 ## 3. Free the ids
 
@@ -577,8 +582,12 @@ accepted 1.3.3:
   `HMASMP.AFTPDLOD` statements ended RC 00 with `HMA2240 SUCCESSFULLY DELETED LMOD
   FTPD ON FTPLINK LIBRARY`, and the install job ran again with every step RC 00.
   After the upgrade from 1.3.4 it was refused like the one below, with `HMA2452`
-  and `TFTP140`, and changed nothing. Removing a 1.4.0 that is applied and not
-  accepted with the job of step 2 was not run.
+  and `TFTP140`, and changed nothing.
+- **The job of step 2 removes a 1.4.0 that is applied and not accepted.** Measured
+  on a TK5 test container with a first installation: the job ended CC 0004, the
+  `APPLY` RC 00 without `HMA2461`, the `ACCEPT` RC 00 without an `HMA2240` for the
+  distribution library, and both libraries were empty afterwards. Steps 3 and 5
+  were not run there.
 - **After an upgrade, a `RESTORE` is refused.** Measured with the new module in
   `FTPD.LINKLIB` and `TFTP133` accepted:
 

@@ -228,7 +228,7 @@ its release:
     [State of the system], [Run on],
     [1.3.4 installed and accepted], [MVS/CE and TK5],
     [1.4.0 accepted, upgraded from an accepted 1.3.4], [MVS/CE and TK5],
-    [1.4.0 accepted, first installation], [TK5],
+    [1.4.0 accepted, first installation], [MVS/CE and TK5],
   )
 ]
 
@@ -272,9 +272,13 @@ had received the install job of 1.3.3 on top of it, which copies nothing
 #cmd("APPLY") printed #cmd("HMA2461") twice, for #cmd("TFTP120") and for
 #cmd("TFTP133").
 
-*Not measured:* a system with a new installation of 1.3.4 that was accepted
-without an upgrade before it\; a system with 1.4.0 applied and not accepted\;
-a system whose data sets carry the patch level in their names\; a dummy function
+The job of step 2 as printed here also removed a new installation of 1.3.4 that
+was accepted without an upgrade before it, on an MVS/CE test container\; steps 3
+and 5 were not run there. A 1.4.0 that is applied and not accepted is in
+_Applied, Not Accepted_ (@ug-remove-applied).
+
+*Not measured:* a system with 1.4.0 applied over 1.3.4 and not accepted\; a
+system whose data sets carry the patch level in their names\; a dummy function
 with a #cmd("++MAC") element instead of none\; and a system where
 #cmd("PURGE=NO") is set. Whatever the system, the #cmd("LIST") in step 4 is the
 proof.
@@ -325,8 +329,9 @@ The way out that was measured:
 //
 ```)
 
-This was measured once, on an MVS/CE test container with a first installation of
-1.4.0, accepted.
+This was measured on an MVS/CE and on a TK5 test container, each with a first
+installation of 1.4.0, accepted. The two installs of 1.3.4, the one that failed
+and the one after the way out, were run on MVS/CE only.
 
 == Step 3: Free the Ids <ug-remove-free>
 
@@ -526,8 +531,12 @@ over an accepted 1.3.3:
   #cmd("HMA2240 SUCCESSFULLY DELETED LMOD FTPD ON FTPLINK LIBRARY"), and the
   install job ran again with every step ending with return code 00. After the
   upgrade from 1.3.4 it was refused like the one below, with #cmd("HMA2452") and
-  #cmd("TFTP140"), and changed nothing. Removing a 1.4.0 that is applied and not
-  accepted with the job of step 2 was not run.
+  #cmd("TFTP140"), and changed nothing.
+- *The job of step 2 removes a 1.4.0 that is applied and not accepted.* Measured
+  on a TK5 test container with a first installation: the job ended with condition
+  code 0004, the #cmd("APPLY") with return code 00 without #cmd("HMA2461"), the
+  #cmd("ACCEPT") with 00 without an #cmd("HMA2240") for the distribution library,
+  and both libraries were empty afterwards. Steps 3 and 5 were not run there.
 - *After an upgrade, a #cmd("RESTORE") is refused.* Measured with the new module
   in #cmd("FTPD.LINKLIB") and #cmd("TFTP133") accepted:
 
