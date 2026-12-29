@@ -3572,8 +3572,10 @@ mvs_store(ftpd_session_t *sess, const char *arg, int append)
     if (fp == NULL) {
         ftpd_mvs_free_dd(sess);
         ftpd_data_close(sess);
-        if (allocated_new) {
-            /* what this command created is not left behind, empty */
+        /* What this command created is not left behind, empty.  A data set
+        ** that is retained here is not that one, which has no expiration
+        ** date yet: somebody else's, it stays. */
+        if (allocated_new && rc != S99_RETAINED) {
             ftpd_mvs_scratch(sess, dsn);
             ftpd_session_reply(sess, FTP_550,
                 "Cannot allocate dataset %s", dsn);
@@ -3611,43 +3613,42 @@ mvs_store(ftpd_session_t *sess, const char *arg, int append)
                   sess->type == XFER_TYPE_A ? 'A' : 'E',
              fp->lrecl, fp->blksize, fp->recfm);
 
-    if (sess->type == XFER_TYPE_I) {
+    if (sess->type != XFER_TYPE_A) {
         /* ---------------------------------------------------------------
+        ** TYPE I and TYPE E: the bytes go to the data set as they come.
         ** Binary mode: exact mvsMF dsapi.c pattern (lines 1013-1054).
         ** Accumulate into eff_lrecl-sized records, fwrite+fflush each.
         ** recv directly into record_buffer, limited to space remaining.
         ** --------------------------------------------------------------- */
         int is_undefined =
             (fp->recfm & _FILE_RECFM_TYPE) == _FILE_RECFM_U;
+        const char *kind = sess->type == XFER_TYPE_I ? "BIN" : "EBC";
         size_t eff_lrecl = stor_eff_lrecl(fp);
-        char *record_buffer;
+        char *record_buffer = NULL;
         size_t record_pos = 0;
         int recnum = 0;
 
-        if (eff_lrecl == 0) {
-            sess->cur_new_dsn[0] = '\0';
-            fclose(fp);
-            sess->cur_file = NULL;
-            ftpd_data_close(sess);
-            ftpd_session_reply(sess, FTP_550,
-                "Dataset has zero record length");
-            return 0;
-        }
+        if (eff_lrecl > 0)
+            record_buffer = calloc(1, eff_lrecl);
 
-        record_buffer = calloc(1, eff_lrecl);
+        /* Nothing can be stored, so no way on from here may end in a 250:
+        ** the client would delete its copy (#512). */
         if (!record_buffer) {
             sess->cur_new_dsn[0] = '\0';
             fclose(fp);
             sess->cur_file = NULL;
             ftpd_data_close(sess);
-            ftpd_session_reply(sess, FTP_550,
+            if (allocated_new)
+                ftpd_mvs_scratch(sess, dsn);
+            ftpd_session_reply(sess, FTP_550, eff_lrecl == 0 ?
+                "Dataset has zero record length" :
                 "Memory allocation failed");
             return 0;
         }
 
         ftpd_log(LOG_INFO,
-                 "%s BIN: start eff_lrecl=%lu recfm=0x%02X%s",
-                 verb, (unsigned long)eff_lrecl, fp->recfm,
+                 "%s %s: start eff_lrecl=%lu recfm=0x%02X%s",
+                 verb, kind, (unsigned long)eff_lrecl, fp->recfm,
                  is_undefined ? " (U)" : "");
 
         /* Recv directly into record_buffer, limited to space left */
@@ -3687,10 +3688,10 @@ mvs_store(ftpd_session_t *sess, const char *arg, int append)
         free(record_buffer);
 
         ftpd_log(LOG_INFO,
-                 "%s BIN: done total=%ld records=%d eff_lrecl=%lu",
-                 verb, total, recnum, (unsigned long)eff_lrecl);
+                 "%s %s: done total=%ld records=%d eff_lrecl=%lu",
+                 verb, kind, total, recnum, (unsigned long)eff_lrecl);
     }
-    else if (sess->type == XFER_TYPE_A) {
+    else {
         /* ---------------------------------------------------------------
         ** ASCII mode: buffer until CRLF, translate, write records.
         ** --------------------------------------------------------------- */
@@ -3783,52 +3784,6 @@ mvs_store(ftpd_session_t *sess, const char *arg, int append)
             }
             if (stor_put(recbuf, recpos, fp, &io_errno) != 0)
                 io_err = 1;
-        }
-    }
-    else {
-        /* ---------------------------------------------------------------
-        ** TYPE E: EBCDIC as-is, same record accumulation as binary.
-        ** --------------------------------------------------------------- */
-        int is_undefined =
-            (fp->recfm & _FILE_RECFM_TYPE) == _FILE_RECFM_U;
-        size_t eff_lrecl = stor_eff_lrecl(fp);
-        char *record_buffer;
-        size_t record_pos = 0;
-
-        if (eff_lrecl > 0) {
-            record_buffer = calloc(1, eff_lrecl);
-        } else {
-            record_buffer = NULL;
-        }
-
-        if (record_buffer) {
-            while (1) {
-                size_t space = eff_lrecl - record_pos;
-                int n = ftpd_data_recv(sess,
-                            record_buffer + record_pos, (int)space);
-                if (n < 0) cut_off = 1;
-                if (n <= 0) break;
-                total += n;
-                record_pos += n;
-
-                if (record_pos >= eff_lrecl) {
-                    if (stor_put(record_buffer, record_pos, fp, &io_errno) != 0) {
-                        io_err = 1;
-                        break;
-                    }
-                    record_pos = 0;
-                }
-            }
-            if (!io_err && !cut_off && record_pos > 0) {
-                if (!is_undefined) {
-                    memset(record_buffer + record_pos, 0x00,
-                           eff_lrecl - record_pos);
-                    record_pos = eff_lrecl;
-                }
-                if (stor_put(record_buffer, record_pos, fp, &io_errno) != 0)
-                    io_err = 1;
-            }
-            free(record_buffer);
         }
     }
 

@@ -57,6 +57,9 @@
 #   27. STOR and APPE whose data connection cannot be opened (425): what was
 #       there keeps its content, what the command would have created is not
 #       there; a refused open answers 550 after the 125 or 150 (#516)
+#   28. STOR and APPE in TYPE E and TYPE I without a usable record length:
+#       550, never 250; a data set the command created is gone, an existing
+#       one stays (#512)
 #
 # Test 13 reads the operator command F FTPD,STATS, which an FTP client cannot
 # reach.  Set FTPD_CONSOLE to a command that sends one operator command and
@@ -4657,6 +4660,98 @@ else
     fail "cleanup of Test 27"
     ftp_replies "$FTP_OUT" | sed 's/^/    /'
 fi
+
+# ============================================================
+# Test 28: a STOR that cannot store anything is never answered 250 (#512)
+#
+# A spanned data set with LRECL=8 has no room for a data byte behind the two
+# descriptor words, so STOR and APPE in TYPE E and TYPE I find no usable
+# record length.  The answer is 550, a data set the command created is gone
+# again, one that was there before stays.  An empty file sent in TYPE A is
+# what creates the latter.
+# ============================================================
+section "Test 28: STOR without a usable record length (#512)"
+
+DSN_ZRN="${HLQ}.TEST.ZRNEW"
+DSN_ZRE="${HLQ}.TEST.ZREXIST"
+
+echo "NOTHING-OF-THIS-CAN-BE-STORED" > "$TMPDIR/zr.in"
+: > "$TMPDIR/zr.empty"
+
+ZR_SITE="site recfm=vbs
+site lrecl=8
+site blksize=80
+site primary=1
+site secondary=1
+site tracks"
+
+# $1 label, $2 ebcdic|binary, $3 put|append, $4 target, $5 kept|gone
+zr_case() {
+    local label="$1" target="$4" want="$5"
+    local log="$TMPDIR/zr.log" out="$TMPDIR/zr.out" bad="" reply last
+
+    rm -f "$out"
+    ftp_run_wd "$ZR_SITE
+type $2
+$3 $TMPDIR/zr.in $target
+type ascii
+get $target $out" "$log"
+
+    # the reply that follows the first 125 is the one to the STOR
+    reply=$(ftp_replies "$log" | grep -A1 '^125 ' | sed -n 2p)
+    case "$reply" in
+        "550 Dataset has zero record length"*) ;;
+        *) bad="STOR answered '${reply:-nothing}'" ;;
+    esac
+    last=$(ftp_replies "$log" | grep -v '^221' | tail -1)
+    if [ "$want" = "kept" ]; then
+        echo "$last" | grep -qE '^(226|250) ' ||
+            bad="$bad; the data set is gone"
+    else
+        echo "$last" | grep -q '^550 ' ||
+            bad="$bad; the data set is still there"
+        # what a failing case leaves behind must not decide the next one
+        ftp_run "delete $target" /dev/null
+    fi
+
+    if [ -z "$bad" ]; then
+        pass "$label"
+    else
+        fail "$label: ${bad#; }"
+        ftp_replies "$log" | tail -8 | sed 's/^/    /'
+    fi
+}
+
+ftp_run "delete '$DSN_ZRN'
+delete '$DSN_ZRE'" /dev/null
+
+FTP_OUT="$TMPDIR/zr_setup.log"
+ftp_run "$ZR_SITE
+type ascii
+put $TMPDIR/zr.empty '$DSN_ZRE'" "$FTP_OUT"
+if ftp_replies "$FTP_OUT" | grep -q '^250 Transfer completed'; then
+    pass "set up an empty spanned data set with LRECL=8"
+else
+    fail "set up of the Test 28 target"
+    ftp_replies "$FTP_OUT" | sed 's/^/    /'
+fi
+
+for zr_type in ebcdic binary; do
+    case $zr_type in
+        ebcdic) ZR_T="TYPE E" ;;
+        binary) ZR_T="TYPE I" ;;
+    esac
+    zr_case "STOR, $ZR_T: 550, and no new data set" \
+        $zr_type put "'$DSN_ZRN'" gone
+    zr_case "APPE, $ZR_T: 550, and no new data set" \
+        $zr_type append "'$DSN_ZRN'" gone
+    zr_case "STOR, $ZR_T: 550, and the existing data set stays" \
+        $zr_type put "'$DSN_ZRE'" kept
+    zr_case "APPE, $ZR_T: 550, and the existing data set stays" \
+        $zr_type append "'$DSN_ZRE'" kept
+done
+
+ftp_run "delete '$DSN_ZRE'" /dev/null
 
 # ============================================================
 # Summary
