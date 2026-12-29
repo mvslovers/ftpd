@@ -84,7 +84,8 @@ texts that this book quotes are the ones of FTPD 1.4.0.
       (@ref-cmd-volume), a rename is refused (@ref-cmd-rename), a binary or
       EBCDIC upload can store nothing (@ref-site-truncate), or the view does
       not fit. A JOB statement
-      that cannot take the credentials gets its own reply: @ref-reply-550-job.],
+      that cannot take the credentials gets its own reply: @ref-reply-550-job.
+      So does a job stream without a JOB statement: @ref-reply-550-nojob.],
     [#cmd("552")], [The storage or the directory is used up and a retry gives the same answer:
       @ref-reply-552.],
     [#cmd("553")], [UFS only: the path name is too long.],
@@ -385,6 +386,42 @@ reply it has put none of them to the internal reader, so no job starts and
 nothing of the statement is in the spool. Cards before the statement, such as
 comment cards, are with the reader and go to JES2 when FTPD closes it. Since
 FTPD 1.3.3.
+
+== The 550 Reply for a Stream Without a JOB Statement <ref-reply-550-nojob>
+
+#idx("JOB statement", "missing")#idx("internal reader", "stream without a job")
+#cmd("550 No JOB statement found; job not submitted") is a reply of #cmd("STOR")
+in the JES view (FTPD 1.4.0). FTPD has given JES2 no JOB statement, and no job
+starts. The internal reader hands back the number of an earlier job for such a
+stream, so FTPD decides from the cards. Up to FTPD 1.3.4 the reply was
+#cmd("250") with that number.
+
+The reply is also sent for an empty stream and for ASCII JCL sent in
+#cmd("TYPE I"). Cards that FTPD has put to the reader go to JES2 when FTPD
+closes it, so JES2 still reads a command card (#cmd("/*$")) of such a stream.
+
+For this reply, a card is a JOB statement when all of these are true:
+
+- It starts with #cmd("//"), and column 3 is not #cmd("*").
+- The #cmd("//") is followed by a name field or by a blank. The form of the
+  name is not checked. The blank behind the name field stands in column 68 at
+  the latest.
+- #cmd("JOB") is the operation: it follows one or more blanks, a blank or the
+  end of the card follows it, and it starts in column 70 at the latest.
+
+A #cmd("DD DATA") card before the JOB statement makes data of the cards behind
+it, up to the next card that starts with #cmd("/*"). A #cmd("/*SCAN") card does
+not end the data. FTPD follows this only for #cmd("DATA") without a parameter,
+when the word ends in column 71 at the latest and column 72 is blank. With a
+parameter, as in #cmd("DD DATA,DLM=ZZ"), a JOB card inside the data counts. If
+no JOB statement follows such data, the reply is still #cmd("250") with the
+number of an earlier job.
+
+The test for this reply is wider than the one for the statement that gets
+#cmd("USER=") and #cmd("PASSWORD=") (_FTPD User's Guide_, "Submitting a Job").
+A JOB card whose name is not one to eight letters, digits or national
+characters gets no credentials, and the reply is #cmd("250") with the number of
+its own job.
 
 == The 552 Reply <ref-reply-552>
 
