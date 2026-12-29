@@ -103,7 +103,11 @@ last column is the section with the session.
     [Reply], [Cause and remedy], [Section],
     [#cmd("550 Data set NAME not found")],
       [The data set is not cataloged under that name. Check the working
-      directory and the quotes.], [@ug-errors-names],
+      directory and the quotes. The reply also comes when the volume of the
+      user catalog is not mounted.], [@ug-errors-names, @ug-data-usercat],
+    [No reply, and the console shows #cmd("IEF238D FTPD")],
+      [The volume of a user catalog is not mounted. Ask the operator to answer
+      the request.], [@ug-data-usercat],
     [#cmd("550 Request nonexistent member NAME(MEMBER) to be sent.")],
       [The partitioned data set has no such member. List it first.],
       [@ug-data-pds],

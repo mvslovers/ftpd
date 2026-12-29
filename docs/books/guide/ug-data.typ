@@ -11,9 +11,10 @@ several data sets at once, and renaming and deleting. Each task has a session.
 The sessions start after the login (@ug-first-login).
 
 #note[*Volumes have to be mounted beforehand.* FTPD does not ask the operator
-to mount a volume. A command that needs a volume that is not mounted is refused
-at once (@ug-data-volume). A list of data sets whose user catalog is on such a
-volume is the exception (@ug-data-list-catalog).]
+to mount a volume. A command that needs the volume of a data set that is not
+mounted is refused at once (@ug-data-volume). The volume of a user catalog is a
+different case: several commands then wait for the operator
+(@ug-data-usercat).]
 
 Where a client command appears, the protocol command that it sends stands next
 to it. A different client may type a different command and send the same
@@ -290,10 +291,9 @@ A failed look-up of one data set is logged as
 #cmd("LIST: LOCATE NAME failed, rc=n").
 
 A level whose first qualifier is an alias of a user catalog is read from that
-catalog. When the volume of the user catalog is not mounted, the system asks the
-operator with #cmd("IEF238D FTPD - REPLY DEVICE NAME OR 'CANCEL'."), and the
-client gets no reply until the request is answered. A client may give up
-before that. After the answer #cmd("CANCEL") the reply is the #cmd("451") above.
+catalog. When the volume of the user catalog is not mounted, #cmd("dir") and
+#cmd("ls") wait for the operator, and after the answer #cmd("CANCEL") they get
+the #cmd("451") above (@ug-data-usercat).
 
 == Downloading a Data Set <ug-data-retr>
 
@@ -912,8 +912,6 @@ already with the reply to #cmd("RNFR")).
 
 A listing is different:
 
-- *A user catalog* on a volume that is not mounted stops a list of data sets
-  until the operator answers (@ug-data-list-catalog).
 - *The names of the data sets* come from the catalog. #cmd("dir") lists a data
   set on a volume that is not mounted and shows the volume in the first column,
   here #cmd("GONE01"), with no attributes.
@@ -927,6 +925,61 @@ A listing is different:
 Up to FTPD 1.3.4 a transfer, a delete or a rename of such a data set made the
 system ask the operator to mount the volume (message #cmd("IEF238D")), and the
 client got no reply until the request was answered.
+
+=== A User Catalog on a Volume That Is Not Mounted <ug-data-usercat>
+
+#idx("user catalog", "volume not mounted")#idx("catalog alias", "volume not mounted")
+#idx("IEF238D", "user catalog")
+A high level qualifier can be an alias of a user catalog. When the volume of
+that catalog is not mounted, FTPD cannot look up a name below the alias. Most
+commands then make the system ask the operator
+(#cmd("IEF238D FTPD - REPLY DEVICE NAME OR 'CANCEL'.")), and the client gets no
+reply until the request is answered. A client may give up before that. While
+the request is open, other sessions can be held up too: in a test, a download
+and a member list of a second session got their replies only after the request
+was answered, while its login and #cmd("pwd") were answered at once.
+
+Ask the operator to answer the request with #cmd("CANCEL"), have the volume
+mounted, and send the command again. The table shows what each command answers
+after #cmd("CANCEL"). Some commands ask twice, so the operator has to answer
+twice.
+
+#tab(caption: [Commands below the alias of a user catalog that is not mounted])[
+  #table(columns: (1.6in, 0.8in, 1fr),
+    [You type], [Requests], [Reply],
+    [#cmd("dir"), #cmd("ls") of data set names\ (#cmd("LIST"), #cmd("NLST"))],
+      [one], [#cmd("451 Cannot read the catalog for LEVEL.")],
+    [#cmd("dir 'DSN(*)'")\ (#cmd("LIST"), #cmd("NLST"))],
+      [one], [#cmd("550 No data sets found.")],
+    [#cmd("cd") to a name of two or more qualifiers, without a period at the
+      end\ (#cmd("CWD"))],
+      [one], [#cmd("250"), the name becomes a prefix],
+    [#cmd("cd") to the alias alone, or to a name with a period at the end\
+      (#cmd("CWD"))],
+      [none], [#cmd("250") at once],
+    [#cmd("get")\ (#cmd("RETR"))],
+      [none], [#cmd("550 Data set NAME not found") at once, for a member
+      #cmd("550 Request nonexistent member NAME(MEMBER) to be sent.")],
+    [#cmd("put"), #cmd("append") of a data set\ (#cmd("STOR"), #cmd("APPE"))],
+      [two], [#cmd("125") after the first request, then
+      #cmd("550 Cannot allocate dataset NAME")],
+    [#cmd("put") of a member\ (#cmd("STOR"))],
+      [one], [#cmd("550 NAME(MEMBER) requests a nonexistent partitioned data set. Use MKD command to create it.")],
+    [#cmd("delete") of a data set or member\ (#cmd("DELE"))],
+      [one], [#cmd("550 DELE fails: NAME does not exist.")],
+    [#cmd("rename"), old name below the alias\ (#cmd("RNFR"))],
+      [one], [#cmd("550 RNFR fails: NAME does not exist.")],
+    [#cmd("rename"), only the new name below the alias\ (#cmd("RNTO"))],
+      [two], [#cmd("550 Rename fails: NEW cannot be cataloged.") The data set
+      keeps its old name.],
+    [#cmd("mkdir")\ (#cmd("MKD"))], [one], [#cmd("550 Cannot create NAME")],
+    [#cmd("rmdir")\ (#cmd("RMD"))],
+      [one], [#cmd("550 \"NAME\" data set does not exist.")],
+  )
+]
+
+A reply that calls the data set not found or not existing says only that FTPD
+could not look it up. The data set can well be there.
 
 === A Data Set Under Retention <ug-data-retained>
 

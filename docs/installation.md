@@ -1459,6 +1459,12 @@ Three namespaces, selected per session:
   `550 <dsn> is on a volume that is not mounted.` at once. A member list of such
   a data set answers `550 No data sets found.` The refusal also
   holds for a data set on several volumes when one of them is missing.
+  The volume of a **user catalog** is different. When it is not mounted, most
+  commands on a name below the catalog's alias (listing, `cd`, upload, delete,
+  rename) make the system ask the operator
+  (`IEF238D FTPD - REPLY DEVICE NAME OR 'CANCEL'.`), and the client gets no
+  reply until the request is answered. Other sessions can be held up meanwhile.
+  Keep the volumes of your user catalogs mounted.
 - **JES** — `quote site filetype=jes`; submit a job, list your jobs, retrieve
   spool output. Needs nothing in the procedure: see *JES mode needs no DDs* in step 7.
 - **UFS** — the UFSD filesystem, reached by `cd` to a UFS path. Needs the UFSD
@@ -1529,6 +1535,7 @@ in step 7, and your RAKF definitions. Those are yours to delete.
 | `550 Access denied to <dsn>` | RAKF does not allow it, checked under the client's identity: a `DATASET` profile denies the access, or no profile covers the name and the data set is new, or it exists, is RACF indicated and has to be opened. A name under the user's own userid needs no profile. See section 4 of the RAKF guide |
 | `550 Cannot allocate dataset <dsn>` or `550 Cannot create <dsn>` | The new data set was not created. One cause: its first qualifier has no alias and the user has no UPDATE on the master catalog; the console then shows `RAKF000A` with that catalog. Give the qualifier an alias — section 4 of the RAKF guide |
 | `550 <dsn> is on a volume that is not mounted.` | The data set is cataloged on a volume that is not mounted or not online. FTPD does not ask for a mount: mount the volume (or vary its device online), then repeat the command |
+| A client gets no reply, and the console shows `IEF238D FTPD - REPLY DEVICE NAME OR 'CANCEL'.` | The volume of a user catalog is not mounted. Answer the request with `CANCEL` (some commands ask twice), mount the volume, then repeat the command |
 | `451` on every JES command | A `HASPCKPT`/`HASPACE1` DD in the procedure names the wrong data set or volume — delete it or correct it, step 7 |
 | `451 Read error on data set` / `451 Write error on data set` after a partial transfer | An uncorrectable I/O error on the data set itself. The transfer is incomplete and reported as such rather than as a success — the byte count in the reply says how far it got |
 | `552 ... out of space on the data set` on an upload | The data set could not grow: the space it was allocated is used up. `552` is permanent on purpose — retrying the same upload into the same allocation cannot succeed. Give the transfer more space *before* the next attempt: raise `DEFPRIMARY`/`DEFSECONDARY`/`DEFSPACETYPE` in `FTPDPRM`, or have the client send `SITE CYLINDERS PRIMARY=10 SECONDARY=10`. If FTPD created the data set for this upload it scratches it again, so the retry starts from a clean allocation. |

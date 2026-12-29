@@ -157,8 +157,9 @@ book explains the subject:
     [A transfer, delete or rename of a data set whose volume is not mounted is
       answered at once with #cmd("550 NAME is on a volume that is not mounted."). Before, the
       system asked the operator to mount the volume, and the client got no reply
-      until the request was answered. Volumes have to be mounted beforehand.],
-      [@ug-data-volume],
+      until the request was answered. Volumes have to be mounted beforehand. The
+      volume of a user catalog is a different case.],
+      [@ug-data-volume, @ug-data-usercat],
     [A VSAM data set and a generation of a generation data group are not
       renamed. No data set is renamed to the name of a generation of an existing
       group, or to such a name without a group.], [@ug-data-rename],
