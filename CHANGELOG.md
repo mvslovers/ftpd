@@ -82,6 +82,13 @@ when it belongs to uid 0 with mode `0755`.
 - **A directory listing that was cut off is answered `426`,** not `226`.
 - A session that does not end at a shutdown is now named (`FTPD096E`, user and
   data set), followed by `FTPD097E`; FTPD then does not write `FTPD099I`.
+- **The installation and accept jobs no longer promise a `RESTORE` after an
+  upgrade.** In the 1.3.4 package their comments said that a `RESTORE` can take
+  the function out again until the `ACCEPT`. That holds after a first
+  installation only. After an upgrade SMP refuses it, return code 12 with `HMA2452`, so take
+  a copy of the product's libraries and the SMP data sets before you upgrade.
+  `APPLYCHK` and `APPLY` of the installation job are now also skipped when
+  `RECV2`, the step that receives the sample library, fails.
 
 ### Changed
 
