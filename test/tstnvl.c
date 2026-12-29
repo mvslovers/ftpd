@@ -69,6 +69,9 @@ static int      mount_allowed;      /* allocations without S99NOMNT     */
 static int      dd_freed;           /* unallocations                    */
 static int      opens;              /* fopen()                          */
 static int      opens_by_name;      /* ... of anything but "DD:"        */
+static int      allocs_at_connect;  /* allocations, unallocations and   */
+static int      freed_at_connect;   /* fopen() calls when the data      */
+static int      opens_at_connect;   /* connection was opened            */
 static int      utilities;          /* idcams() and __renmemv()         */
 static int      deletes_on_dd;      /* idcams() DELETE ... FILE(our DD) */
 static char     renmem_vol[7];      /* volume given to __renmemv()      */
@@ -107,7 +110,17 @@ ftpd_session_reply(ftpd_session_t *s, int code, const char *fmt, ...)
     return 0;
 }
 
-int ftpd_data_open(ftpd_session_t *s)  { (void)s; return -1; }
+/* The data connection always stands: STOR and APPE open the data set only
+** after it (#516), so a failed one would end them before the OPEN. */
+int
+ftpd_data_open(ftpd_session_t *s)
+{
+    (void)s;
+    allocs_at_connect = allocations;
+    freed_at_connect = dd_freed;
+    opens_at_connect = opens;
+    return 0;
+}
 int ftpd_racf_allowed(int rc) { (void)rc; return 1; }
 void ftpd_acee_enter(ftpd_session_t *s) { (void)s; }
 void ftpd_acee_leave(ftpd_session_t *s) { (void)s; }
@@ -305,6 +318,9 @@ fresh(int error)
     dd_freed = 0;
     opens = 0;
     opens_by_name = 0;
+    allocs_at_connect = -1;
+    freed_at_connect = -1;
+    opens_at_connect = -1;
     utilities = 0;
     deletes_on_dd = 0;
     renmem_vol[0] = '\0';
@@ -586,13 +602,17 @@ main(int argc, char **argv)
     refused("NLST of a PDS");
 
     /* A mounted volume: the DD is opened by its name and released again
-    ** when the open fails. */
+    ** when the open fails.  STOR allocates twice (#516): once to ask ahead
+    ** of the data connection, and once for the OPEN after it. */
     fresh(0);
     ftpd_mvs_stor(&session, q);
-    CHECK(allocations == 1 && mount_allowed == 0,
+    CHECK(allocations == 2 && mount_allowed == 0,
           "STOR, mounted: allocated with S99NOMNT");
+    CHECK(allocs_at_connect == 1 && freed_at_connect == 1 &&
+          opens_at_connect == 0,
+          "STOR, mounted: no DD held or opened at the data connection");
     CHECK(opens == 1 && opens_by_name == 0, "STOR, mounted: opens DD:");
-    CHECK(dd_freed == 1 && session.cur_dd[0] == '\0',
+    CHECK(dd_freed == 2 && session.cur_dd[0] == '\0',
           "STOR, open failed: the DD is released");
 
     fresh(0);
