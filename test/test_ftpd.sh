@@ -53,6 +53,9 @@
 #   25. RNFR/RNTO and DELE of data sets and members on mounted volumes: the
 #       new name holds the data, the old one is gone, a name that is taken
 #       is refused and both data sets stay (#494)
+#   26. STOR and APPE whose data connection cannot be opened (425): what was
+#       there keeps its content, what the command would have created is not
+#       there; a refused open answers 550 (#516)
 #
 # Test 13 reads the operator command F FTPD,STATS, which an FTP client cannot
 # reach.  Set FTPD_CONSOLE to a command that sends one operator command and
@@ -4374,6 +4377,175 @@ ren_case "DELE the member"         "250"       "delete '$DSN_LIB(TWO)'"
 ren_case "DELE it again"           "550"       "delete '$DSN_LIB(TWO)'"
 ren_case "RNTO the PDS"            "250"       "rename '$DSN_LIB' '$DSN_NEW'"
 ren_case "RMD the PDS"             "250"       "rmdir '$DSN_NEW'"
+
+# ============================================================
+# Test 26: STOR and APPE without a data connection (#516)
+#
+# A STOR that is answered 425 has to leave the server as it was.  The data
+# connection fails in three ways: PORT names a port nobody listens on, PASV
+# without the client ever connecting (FTPD waits 30 seconds), and no PORT or
+# PASV at all.  The command is sent with "quote", so that the client opens no
+# data connection of its own for it.
+# ============================================================
+section "Test 26: STOR and APPE without a data connection (425)"
+
+DSN_DCS="${HLQ}.TEST.DCSEQ"
+DSN_DCP="${HLQ}.TEST.DCPDS"
+DSN_DCN="${HLQ}.TEST.DCNEW"
+DSN_DCOK="${HLQ}.TEST.DCOK"
+DC_UFS="/tmp/ftpddc$$"
+
+printf 'OLD-000001\nOLD-000002\nOLD-000003\n' > "$TMPDIR/dc.old"
+echo "STILL-WORKS" > "$TMPDIR/dc.ok"
+
+DC_SITE="site recfm=fb
+site lrecl=80
+site blksize=3120
+site primary=2
+site secondary=1
+site tracks"
+
+# The command that makes the data connection of the next transfer fail
+dc_setup() {
+    case "$1" in
+        port) echo "quote PORT 127,0,0,1,0,1" ;;
+        pasv) echo "quote PASV" ;;
+    esac
+}
+
+# $1 label, $2 port|pasv|none, $3 STOR|APPE, $4 target, $5 kept|gone,
+# $6 commands ahead of it (SITE, cd).  The same session then reads the target
+# back and does a transfer that must work.
+dc_case() {
+    local label="$1" how="$2" verb="$3" target="$4" want="$5" pre="$6"
+    local log="$TMPDIR/dc.log" out="$TMPDIR/dc.out" bad=""
+
+    rm -f "$out"
+    ftp_run_wd "$DC_SITE
+$pre
+type ascii
+$(dc_setup "$how")
+quote $verb $target
+get $target $out
+put $TMPDIR/dc.ok '$DSN_DCOK'" "$log"
+
+    ftp_replies "$log" | grep -q '^425 ' || bad="no 425"
+    # a UFS case means nothing if the session stayed in the data set view
+    case "$pre" in
+        cd\ *) ftp_replies "$log" | grep -q '^250 HFS directory' ||
+                   bad="$bad; not in the UFS directory" ;;
+    esac
+    if [ "$want" = "kept" ]; then
+        if [ ! -f "$out" ]; then
+            bad="$bad; target cannot be read back"
+        elif ! diff -q "$TMPDIR/dc.old" \
+                <(tr -d '\r' < "$out" | sed 's/[[:space:]]*$//') >/dev/null; then
+            bad="$bad; content changed ($(wc -l < "$out" | tr -d ' ') lines left)"
+        fi
+    elif [ -f "$out" ]; then
+        bad="$bad; target exists ($(wc -c < "$out" | tr -d ' ') bytes)"
+    elif ! ftp_replies "$log" | grep -q '^550 '; then
+        bad="$bad; RETR of the target answered no 550"
+    fi
+    ftp_replies "$log" | grep -v '^221' | tail -1 | grep -qE '^(226|250) ' ||
+        bad="$bad; the next STOR in the session failed"
+
+    # what a failing case leaves behind must not decide the next one
+    if [ "$want" = "gone" ] && [ -f "$out" ]; then
+        ftp_run "$pre
+delete $target" /dev/null
+    fi
+
+    if [ -z "$bad" ]; then
+        pass "$label"
+    else
+        fail "$label: ${bad#; }"
+        ftp_replies "$log" | tail -8 | sed 's/^/    /'
+    fi
+}
+
+ftp_run "delete '$DSN_DCS'
+delete '$DSN_DCN'
+delete '$DSN_DCOK'
+rmdir '$DSN_DCP'" /dev/null
+
+FTP_OUT="$TMPDIR/dc_setup.log"
+ftp_run "$DC_SITE
+type ascii
+put $TMPDIR/dc.old '$DSN_DCS'
+mkdir '$DSN_DCP'
+put $TMPDIR/dc.old '$DSN_DCP(OLD)'
+cd /
+mkdir $DC_UFS
+cd $DC_UFS
+put $TMPDIR/dc.old old.txt" "$FTP_OUT"
+if [ "$(ftp_replies "$FTP_OUT" | grep -cE '^(226|250) Transfer')" -eq 3 ] &&
+   ftp_replies "$FTP_OUT" | grep -q '^257 .*'"$DC_UFS"; then
+    pass "set up a data set, a member and a UFS file"
+else
+    fail "set up of the Test 26 targets"
+    ftp_replies "$FTP_OUT" | sed 's/^/    /'
+fi
+
+for how in port pasv none; do
+    case $how in
+        port) DC_HOW="closed PORT" ;;
+        pasv) DC_HOW="PASV without a connect" ;;
+        none) DC_HOW="no PORT or PASV" ;;
+    esac
+    dc_case "STOR, $DC_HOW: the member keeps its content" \
+        $how STOR "'$DSN_DCP(OLD)'" kept
+    dc_case "STOR, $DC_HOW: no new member" \
+        $how STOR "'$DSN_DCP(NEW)'" gone
+    dc_case "STOR, $DC_HOW: the data set keeps its content" \
+        $how STOR "'$DSN_DCS'" kept
+    dc_case "STOR, $DC_HOW: no new data set" \
+        $how STOR "'$DSN_DCN'" gone
+    dc_case "STOR, $DC_HOW: the UFS file keeps its content" \
+        $how STOR old.txt kept "cd $DC_UFS"
+    dc_case "STOR, $DC_HOW: no new UFS file" \
+        $how STOR new.txt gone "cd $DC_UFS"
+done
+
+dc_case "APPE, closed PORT: the data set keeps its content" \
+    port APPE "'$DSN_DCS'" kept
+dc_case "APPE, closed PORT: no new data set" \
+    port APPE "'$DSN_DCN'" gone
+dc_case "APPE, closed PORT: no new member" \
+    port APPE "'$DSN_DCP(NEW)'" gone
+dc_case "STOR with SITE RETPD, closed PORT: no new data set" \
+    port STOR "'$DSN_DCN'" gone "site retpd=1"
+
+# An open that is refused is still a 550, and the session goes on.  A UFS
+# path below a directory that does not exist is refused by the open itself.
+FTP_OUT="$TMPDIR/dc_refused.log"
+ftp_run_wd "$DC_SITE
+type ascii
+cd $DC_UFS
+put $TMPDIR/dc.ok nodir/x.txt
+put $TMPDIR/dc.ok '$DSN_DCOK'" "$FTP_OUT"
+if ftp_replies "$FTP_OUT" | grep -q '^550 ' &&
+   ftp_replies "$FTP_OUT" | grep -v '^221' | tail -1 | grep -qE '^(226|250) '
+then
+    pass "a UFS open that is refused answers 550 and the session goes on"
+else
+    fail "refused UFS open"
+    ftp_replies "$FTP_OUT" | tail -8 | sed 's/^/    /'
+fi
+
+FTP_OUT="$TMPDIR/dc_clean.log"
+ftp_run "delete '$DSN_DCS'
+delete '$DSN_DCOK'
+rmdir '$DSN_DCP'
+cd /
+delete $DC_UFS/old.txt
+rmdir $DC_UFS" "$FTP_OUT"
+if [ "$(ftp_replies "$FTP_OUT" | grep -c '^250 ')" -ge 5 ]; then
+    pass "Test 26 targets removed"
+else
+    fail "cleanup of Test 26"
+    ftp_replies "$FTP_OUT" | sed 's/^/    /'
+fi
 
 # ============================================================
 # Summary
