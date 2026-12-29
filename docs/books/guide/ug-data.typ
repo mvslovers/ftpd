@@ -341,8 +341,13 @@ FTPD must not open, and a new name in the master catalog needs more than ALTER
 #cmd("125 Storing data set NAME"), reads the data and ends with
 #cmd("250 Transfer completed successfully.") when every record has reached the
 data set. A data set that exists on a volume that is not mounted is refused
-(@ug-data-volume). The session stores a text file and a binary file, and fetches them
-back:
+(@ug-data-volume).
+
+FTPD creates a new data set only after it has opened the data connection. When
+MVS does not create it, the #cmd("550 Cannot allocate dataset NAME") therefore
+follows the #cmd("125"). Up to FTPD 1.3.4 it came without a #cmd("125").
+
+The session stores a text file and a binary file, and fetches them back:
 
 #screen(raw(read("../ex/ug-data/d-upload.txt"), block: true))
 
@@ -530,12 +535,15 @@ left.
 Up to FTPD 1.3.4 a #cmd("put") of a data set whose data connection failed was
 answered #cmd("250"), because FTPD took the error for the end of the file.
 
-#note[*A defect* (ftpd\#516): FTPD opens the target before the data connection is
-there. When the connection cannot be opened, the reply is
-#cmd("425 Cannot open data connection"), and a data set or member that existed
-is empty afterwards. A data set that the #cmd("put") had to create stays,
-empty. After a #cmd("425") on a #cmd("put"), check the target and send the file
-again from your copy.]
+#idx("425")#idx("data connection", "not opened")
+A data connection that cannot be opened at all is not a cut upload. The reply
+is #cmd("425 Cannot open data connection"), and the target is not touched: a
+data set, member or UFS file that existed keeps its content, and one that the
+#cmd("put") or #cmd("append") would have created does not exist. The
+#cmd("125") or #cmd("150") before the #cmd("425") only announces the transfer
+and is no sign that anything was written. Up to FTPD 1.3.4 FTPD opened the
+target first: after the #cmd("425"), a data set, member or file that a
+#cmd("put") was to replace was empty, and a new one stayed, empty.
 
 == Partitioned Data Sets and Members <ug-data-pds>
 

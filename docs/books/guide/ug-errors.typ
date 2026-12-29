@@ -139,6 +139,11 @@ last column is the section with the session.
     [#cmd("426 Transfer aborted, ... was not kept.") or #cmd("... is incomplete.")],
       [The upload did not arrive whole: the data connection failed, or FTPD was
       stopped. Send the file again.], [@ug-data-cut],
+    [#cmd("425 Cannot open data connection")],
+      [FTPD could not open the data connection, and nothing was written. In
+      passive mode the client has to reach the port that FTPD named, in active
+      mode FTPD has to reach the client. A firewall or NAT between them is a
+      common cause.], [_FTPD Reference_, "The 425 Reply"],
     [#cmd("552 Requested file action aborted: out of space ...")],
       [The allocation was too small. Allocate more with #cmd("site primary"),
       #cmd("site secondary") and #cmd("site cylinders"). A retry with the same
@@ -163,7 +168,8 @@ last column is the section with the session.
       [MVS did not create the data set. One cause: the first qualifier has no
       alias, and you have no UPDATE on the master catalog. The console then
       shows #cmd("RAKF000A") with that catalog. Ask the administrator for an
-      alias for the qualifier.], [@ug-security-dsn],
+      alias for the qualifier. For #cmd("put") and #cmd("append") the reply
+      follows the #cmd("125").], [@ug-security-dsn, @ug-data-stor],
     [#cmd("550 NAME is retained until DATE ... and is not opened for writing before then.")],
       [The data set has not reached its expiration date and is not written into.
       Delete the data set as a whole, or store under another name.],
@@ -305,7 +311,7 @@ last column is the section with the session.
     [#cmd("550 Permission denied") (UFS view)],
       [UFSD does not permit the command for your user ID: the owner of the mount
       or the permissions of the directory or file. Ask the administrator of
-      UFSD.], [@ug-ufs-perm],
+      UFSD. For #cmd("put") the reply follows the #cmd("150").], [@ug-ufs-perm],
     [#cmd("450 File is locked")],
       [Another open file holds a lock on the UFS file. Try again later.],
       [@ug-ufs-errors],

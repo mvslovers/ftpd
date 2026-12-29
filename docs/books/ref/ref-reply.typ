@@ -18,10 +18,16 @@ texts that this book quotes are the ones of FTPD 1.4.0.
 #tab(caption: [Reply codes of FTPD])[
   #table(columns: (0.55in, 1fr),
     [Code], [Meaning and where it occurs],
-    [#cmd("125")], [The data connection is open and the transfer starts: the
-      start of #cmd("RETR"), #cmd("STOR") and #cmd("APPE") for data sets, of
-      job submission, and of job lists and spool output.],
-    [#cmd("150")], [The transfer starts. Used by the UFS view.],
+    [#cmd("125")], [The transfer is announced: the start of #cmd("RETR"),
+      #cmd("STOR") and #cmd("APPE") for data sets, of job submission, and of job
+      lists and spool output. FTPD opens the data connection after it, so a
+      #cmd("425") can still follow, and on #cmd("STOR") and #cmd("APPE") a
+      #cmd("550") too.],
+    [#cmd("150")], [The transfer is announced, in the UFS view and for a
+      listing of data sets or members. FTPD opens the data connection after
+      it, so a #cmd("425") can
+      still follow, and on #cmd("STOR") in UFS an error of the file
+      (@ref-reply-ufs).],
     [#cmd("200")], [The command is accepted. #cmd("SITE") also uses it with a
       second line to name a problem with a word of the command
       (@ref-site-reply).],
@@ -94,6 +100,21 @@ connects to the client, and the connection can be refused. A data connection
 serves one transfer: the client sends a new #cmd("PORT"), #cmd("PASV") or
 #cmd("EPSV") for the next one.
 
+#idx("425", "target unchanged")
+A #cmd("STOR") or #cmd("APPE") that gets this reply has changed nothing (FTPD
+1.4.0): FTPD opens the data connection before it creates a data set or opens a
+data set, a member or a UFS file for writing. What existed keeps its content,
+and what did not exist is not there. So a new data set that MVS would not
+create, or a UFS file that could not be opened, is answered with #cmd("425")
+when the data connection fails as well. Up to FTPD 1.3.4 the target was opened
+first, and the #cmd("425") left an existing member, data set or UFS file empty
+after a #cmd("STOR").
+
+The other order has one effect on #cmd("550"): for a new data set that MVS does
+not create it follows the #cmd("125"), and for a UFS file that cannot be opened
+it follows the #cmd("150"). The refusals of a data set that exists (access,
+retention period, volume not mounted) come before the #cmd("125").
+
 #cmd("425 Cannot open passive connection") is the reply of #cmd("PASV") and
 #cmd("EPSV") when FTPD cannot set up the listening port. The causes are that
 no port in #cmd("PASVPORTS") is free, that #cmd("PASVBIND") is not an address of
@@ -149,7 +170,7 @@ after a complete file.
 Up to FTPD 1.3.4, #cmd("STOR") of a data set and a job submission took a failed
 data connection for the end of the file and answered #cmd("250"), and a cut
 listing of data sets or UFS files was answered #cmd("226"). The texts of the
-other #cmd("426") replies were different.
+#cmd("426") replies for UFS files and for JES were different.
 
 == The 451 Reply <ref-reply-451>
 
@@ -188,6 +209,9 @@ causes are:
 == The UFS Replies for UFSD Return Codes <ref-reply-ufs>
 
 #idx("UFSD", "return codes")#idx("reply codes", "UFS")#idx("ufs_setuser")
+#cmd("STOR") opens the file after the data connection, so an error of this open
+follows the #cmd("150").
+
 FTPD 1.4.0 and later maps a return code of UFSD to a reply as follows. The
 number is the return code. It is the value that the log shows after
 #cmd("rc="). The text is the text after the reply code.
