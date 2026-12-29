@@ -70,10 +70,10 @@ FTPD.FTPDLOAD    the staging library the load module is received into;
 
 **The install job stops after the APPLY, on purpose.** ACCEPT is the point
 without a way back: SMP refuses RESTORE and REJECT for an accepted FMID
-(section 11). The header of the install job says that until the ACCEPT a RESTORE
-can still take the function out again. That holds for a first install; **after
-an upgrade a RESTORE is refused** (section 2a). So the install job does not make
-the decision for you: try the product first, then submit `FTPDACC`.
+(section 11). Until the ACCEPT, a RESTORE takes a first install out again.
+**After an upgrade a RESTORE is refused** (section 2a); from 1.4.0 the header of
+the install job says so. So the install job does not make the decision for you:
+try the product first, then submit `FTPDACC`.
 
 What the jobs leave behind, measured on test containers (TK5 and MVS/CE) with the
 published package of 1.3.4 (built by mbt 3.0.1). The first column is a first
@@ -357,8 +357,15 @@ that is not finished.
 
 A fresh install can skip this section. 1.3.4 deletes `TFTP133`, `TFTP132`,
 `TFTP131` and `TFTP130`, so a system on any of 1.3.0, 1.3.1, 1.3.2 and 1.3.3
-upgrades in one step. Ask SMP first which FMID owns the load module, under the
-SMP procedure of your system:
+upgrades in one step.
+
+**Take a copy before you upgrade.** SMP refuses to RESTORE an upgrade, also
+before the accept job has run. Before you submit the install job, take a copy of
+the libraries of FTPD and of the SMP data sets, together. From 1.4.0 the header
+of the install job asks for this.
+
+Ask SMP first which FMID owns the load module, under the SMP procedure of your
+system:
 
 ```
 //LIST    EXEC SMPAPP
@@ -520,9 +527,10 @@ of 1.3.4 names those ids in its delete list all the same.
    as the accepted level in the distribution zone.
 
 **Until the accept job has run, a RESTORE does not take the upgrade back.** The
-header of the shipped install job says that until the ACCEPT a RESTORE can still
-take the function out again. After an upgrade over an accepted `TFTP133` that is
-not so. Measured with `RESTORE S(TFTP134)` after the install job of the upgrade
+jobs of 1.3.4 say without a limit that a RESTORE can still take the function out
+until the ACCEPT; after an upgrade over an accepted `TFTP133` that is not so.
+From 1.4.0 the comments of the jobs give this promise for a first install only.
+Measured with `RESTORE S(TFTP134)` after the install job of the upgrade
 above, with the new module still in `FTPD.LINKLIB`:
 
 ```
@@ -945,9 +953,12 @@ allocation job). `FTPD.SAMPLIB` is the one you keep, so check it with ISPF 3.4
 after the job and read the volume from the listing. Without the `VOLUME` lines the
 job was not run on MVS/CE with 1.3.4.
 
-**The job runs six steps, each conditional on the ones before, so it stops at
-the first failure rather than building on it, and then it ends.** The accept job
-is a job of its own:
+**The job runs six steps and then ends.** `DELOLD`, `RECV1` and `RECV2` carry no
+condition. `RECV` runs only if `RECV2` ended with RC 0, `APPLYCHK` only if
+`RECV2` and `RECV` did, and `APPLY` only if `RECV2`, `RECV` and `APPLYCHK` did.
+No step tests the return code of `RECV1`. The stop behind a failed `RECV2` comes
+with 1.4.0: in the job of 1.3.4 `RECV` is skipped, but `APPLYCHK` runs. The
+accept job is a job of its own:
 
 | Step | What it does |
 |------|--------------|

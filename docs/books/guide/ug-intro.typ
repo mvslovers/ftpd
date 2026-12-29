@@ -222,6 +222,11 @@ book explains the subject:
       it did so after every abend, and the request of another session could
       then fail with the abend S913. #cmd("FTPD077E") can now also come when a
       session ends\; its text is unchanged.], [@ug-ops-abend],
+    [The install and accept jobs promise a #cmd("RESTORE") only for a first
+      installation. After an upgrade SMP refuses it, so take a copy before you
+      upgrade. The jobs of 1.3.4 named no such limit. #cmd("APPLYCHK") and
+      #cmd("APPLY") are now skipped as well when #cmd("RECV2") fails.],
+      [@ug-install-job, @ug-install-upgrade],
   )
 ]
 
