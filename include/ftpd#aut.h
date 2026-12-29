@@ -92,6 +92,11 @@ int ftpd_racf_allowed(int rc)                       asm("FTPRACOK");
 ** acquiring this ENQ.  Keep it that way: a window opened around an already
 ** open data set can deadlock the address space.
 **
+** The same holds for the data set lock of ftpd#lck.h: it is taken before a
+** window is entered and before a DD is allocated, and it is never waited for
+** inside a window or with a DD allocated.  The one holding it may need a
+** window to get done.
+**
 ** Both are no-ops for an unauthenticated session (sess->acee == NULL), and
 ** must be used in matched pairs around the shortest possible window.  They
 ** must NOT nest: the ENQ is not recursive, so an inner leave() would end

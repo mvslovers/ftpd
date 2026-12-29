@@ -26,6 +26,7 @@
 #include "ftpd#mvs.h"
 #include "ftpd#dat.h"
 #include "ftpd#aut.h"
+#include "ftpd#lck.h"
 #include <mvs/dynalloc.h>
 #include <mvs/file.h>
 #include <mbtcheck.h>
@@ -87,6 +88,9 @@ int ftpd_data_recv(ftpd_session_t *s, void *b, int n)
 int ftpd_racf_allowed(int rc) { (void)rc; return 1; }
 void ftpd_acee_enter(ftpd_session_t *s) { (void)s; }
 void ftpd_acee_leave(ftpd_session_t *s) { (void)s; }
+int  ftpd_lck_acquire(ftpd_session_t *s, const char *dsn)
+{ (void)s; (void)dsn; return FTPD_LCK_HELD; }
+void ftpd_lck_release(ftpd_session_t *s) { (void)s; }
 
 #include "../src/ftpd#mvs.c"
 

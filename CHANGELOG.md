@@ -21,6 +21,34 @@ when it belongs to uid 0 with mode `0755`.
 
 ### Fixed
 
+- **Two uploads into the same data set no longer mix.** Up to 1.3.4 sessions
+  that stored members into one PDS at the same time, or that wrote the same
+  sequential data set, wrote over each other: members held the lines of
+  another member or were missing, although every upload was answered `250`.
+  Now one `STOR` or `APPE` at a time writes a data set. A second one, and a
+  `DELE` or `RNTO` of a member of that PDS, waits for it; after 10 seconds it
+  is answered `450`, nothing is changed, and it can be sent again. The data
+  set is taken from the start of the command, also while the first upload
+  waits for its data connection. Deleting or renaming a whole data set does
+  not wait: before the upload has the data set open such a command goes
+  through, and the upload then ends with `550`. Uploads into one data set
+  over several connections are no faster than over one, and large ones are
+  better sent one after the other. Uploads into different data sets and
+  downloads do not wait.
+  Programs that write the same data set without FTPD, such as a TSO editor or
+  a batch job, are not kept away; a program that wants to be can take the same
+  ENQ: `MVSLDSW`, exclusive, `SCOPE=SYSTEM`, with the data set name (not an
+  alias) padded to 44 characters.
+- **An upload that goes silent is given up after 60 seconds.** Up to 1.3.4
+  FTPD waited without a limit when a client stopped sending and did not close
+  the connection, for example a machine that went to sleep. Such an upload
+  would now keep its data set locked. After 60 seconds without a byte it ends
+  like a lost connection, `426 Transfer aborted, no data for 60 seconds`: a
+  new sequential data set is not kept, an existing data set, member or file is
+  left incomplete, and a job being submitted is purged. This holds for data
+  sets, UFS files and JES alike. A slow upload is not affected, every byte
+  starts the 60 seconds again. The limit is fixed and has nothing to do with
+  `IDLETIMEOUT`.
 - **ABEND recovery no longer resets the identity while another session's
   window is open.** This could fail that session's request with S913.
 - **Replies on the control connection are limited to a fixed length.** A

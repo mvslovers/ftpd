@@ -12,6 +12,7 @@
 #include "ftpd#ses.h"
 #include "ftpd#dat.h"
 #include "ftpd#aut.h"
+#include "ftpd#lck.h"
 
 void ftpd_data_close(ftpd_session_t *s) { (void)s; }
 const char *ftpd_data_why(const ftpd_session_t *s) { (void)s; return ""; }
@@ -36,5 +37,8 @@ ftpd_data_recv(ftpd_session_t *s, void *buf, int len)
 int ftpd_racf_allowed(int rc) { return rc == 0 || rc == FTPD_RACF_NOTPROT; }
 void ftpd_acee_enter(ftpd_session_t *s) { (void)s; }
 void ftpd_acee_leave(ftpd_session_t *s) { (void)s; }
+int  ftpd_lck_acquire(ftpd_session_t *s, const char *dsn)
+{ (void)s; (void)dsn; return FTPD_LCK_HELD; }
+void ftpd_lck_release(ftpd_session_t *s) { (void)s; }
 
 #endif /* TSTCON_H */

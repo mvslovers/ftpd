@@ -47,6 +47,7 @@
 #include "ftpd#mvs.h"
 #include "ftpd#dat.h"
 #include "ftpd#aut.h"
+#include "ftpd#lck.h"
 #include <mvs/dd.h>
 #include <mvs/dscb.h>
 #include <mvs/dynalloc.h>
@@ -124,6 +125,9 @@ ftpd_data_open(ftpd_session_t *s)
 int ftpd_racf_allowed(int rc) { (void)rc; return 1; }
 void ftpd_acee_enter(ftpd_session_t *s) { (void)s; }
 void ftpd_acee_leave(ftpd_session_t *s) { (void)s; }
+int  ftpd_lck_acquire(ftpd_session_t *s, const char *dsn)
+{ (void)s; (void)dsn; return FTPD_LCK_HELD; }
+void ftpd_lck_release(ftpd_session_t *s) { (void)s; }
 
 static FILE *
 tstnvl_fopen(const char *name, const char *mode)
@@ -602,17 +606,18 @@ main(int argc, char **argv)
     refused("NLST of a PDS");
 
     /* A mounted volume: the DD is opened by its name and released again
-    ** when the open fails.  STOR allocates twice (#516): once to ask ahead
-    ** of the data connection, and once for the OPEN after it. */
+    ** when the open fails.  STOR allocates three times: once to name the
+    ** data set for its lock (#520), once to ask ahead of the data
+    ** connection, and once for the OPEN after it (#516). */
     fresh(0);
     ftpd_mvs_stor(&session, q);
-    CHECK(allocations == 2 && mount_allowed == 0,
+    CHECK(allocations == 3 && mount_allowed == 0,
           "STOR, mounted: allocated with S99NOMNT");
-    CHECK(allocs_at_connect == 1 && freed_at_connect == 1 &&
+    CHECK(allocs_at_connect == 2 && freed_at_connect == 2 &&
           opens_at_connect == 0,
           "STOR, mounted: no DD held or opened at the data connection");
     CHECK(opens == 1 && opens_by_name == 0, "STOR, mounted: opens DD:");
-    CHECK(dd_freed == 2 && session.cur_dd[0] == '\0',
+    CHECK(dd_freed == 3 && session.cur_dd[0] == '\0',
           "STOR, open failed: the DD is released");
 
     fresh(0);
@@ -653,7 +658,8 @@ main(int argc, char **argv)
     ftpd_mvs_rnto(&session, qm);
     CHECK(utilities == 1 && renmem_vol[0] != '\0',
           "RNTO member: __renmemv() with the volume");
-    CHECK(renmem_freed == 0 && dd_freed == 1 && session.cur_dd[0] == '\0',
+    /* the one DD released before __renmemv() is the lock's look-up */
+    CHECK(renmem_freed == 1 && dd_freed == 2 && session.cur_dd[0] == '\0',
           "RNTO member: the DD is held over __renmemv(), then released");
 
     /* A data set rename that fails on the volume leaves the catalog as it
@@ -834,7 +840,10 @@ main(int argc, char **argv)
         for (i = 0; i < 3; i++) {
             snprintf(name, sizeof(name), bad[i], lib);
 
+            /* a real DD: the lock takes the data set behind the alias
+            ** from it, whatever the catalog lists */
             fresh(0);
+            real_dd = 1;
             snprintf(listed[0], sizeof(listed[0]), " ALIAS --------- %s",
                      liba);
             snprintf(listed[1], sizeof(listed[1]), "     NONVSAM--%s   ",

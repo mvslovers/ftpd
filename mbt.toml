@@ -104,6 +104,19 @@ sources = ["test/tstmsk.c", "src/ftpd#msk.c"]
 [test.TSTRLN]
 sources = ["test/tstrln.c", "src/ftpd#rln.c"]
 
+# ftpd_rnm_dsn() -- the RNAME of the data set lock, 44 characters blank padded
+# (ftpd#520).  ftpd#rnm.c is free of project and MVS headers, so this is DUAL
+# like TSTADR.
+[test.TSTRNM]
+sources = ["test/tstrnm.c", "src/ftpd#rnm.c"]
+
+# ftpd_lck_release() -- a DEQ that fails is logged, the ENQ stays with the
+# worker task (ftpd#520).  The test compiles ftpd#lck.c into itself with
+# ENQ/DEQ and the log replaced.  MVS-only: ftpd#lck.c needs the MVS headers.
+[test.TSTLCK]
+host = false
+sources = ["test/tstlck.c", "src/ftpd#rnm.c"]
+
 # ftpd_ufs_path_resolve() -- the UFS path resolver behind ftpd_ufs_resolve():
 # a path of 256 or more characters is refused, never shortened (#456).
 # ftpd#upr.c is free of ftpd.h and of MVS services, so this is DUAL like TSTADR.

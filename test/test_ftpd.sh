@@ -66,6 +66,9 @@
 #       a user without access to one of two data sets sees the other one, an
 #       administrator sees both (needs RAKF with ADDUSER, and a RAKF
 #       administrator as test user, see below)
+#   30. Several sessions writing one PDS or one sequential data set: every
+#       250 holds its own content, a second writer waits or gets 450 (#520,
+#       #526; runs test_store_lock.py, needs python3)
 #
 # Test 13 reads the operator command F FTPD,STATS, which an FTP client cannot
 # reach.  Set FTPD_CONSOLE to a command that sends one operator command and
@@ -4958,6 +4961,47 @@ fi
 jw_restore
 ftp_run "delete '$LF_OPEN'
 delete '$LF_SHUT'" /dev/null
+
+# ============================================================
+# Test 30: one writer at a time per data set (#520, #526)
+#
+# Several sessions into one PDS or one sequential data set.  Without the data
+# set lock members end up with each other's lines and every upload is still
+# answered 250.  The cases hold uploads open on purpose; see
+# test_store_lock.py, which also has cases for two servers (--port2) and for
+# P FTPD (--console) that this suite does not run.
+# ============================================================
+section "Test 30: one writer at a time per data set (#520, #526)"
+
+SL_PY="$(dirname "$0")/test_store_lock.py"
+if ! command -v python3 >/dev/null 2>&1; then
+    info "SKIPPED: python3 is not installed, test_store_lock.py cannot run"
+elif [ ! -f "$SL_PY" ]; then
+    fail "test_store_lock.py is missing next to $0"
+else
+    SL_OUT="$TMPDIR/storelock.out"
+    SL_UFS=""
+    [ "${UFS_AVAILABLE:-0}" = "1" ] && SL_UFS="--ufsdir /tmp"
+    # shellcheck disable=SC2086
+    PYTHONDONTWRITEBYTECODE=1 python3 "$SL_PY" --host "$HOST" --port "$PORT" \
+        --user "$USER" --pass "$PASS" --iterations 5 $SL_UFS \
+        --only pds,pdsappe,alias,member,seq,appeseq,newseq,wait,pending,abort,silent,full \
+        > "$SL_OUT" 2>&1
+    SL_RC=$?
+    SL_ROWS=0
+    SL_BAD=0
+    while IFS= read -r row; do
+        SL_ROWS=$((SL_ROWS + 1))
+        case "$row" in
+            "  PASS: "*) pass "${row#  PASS: }" ;;
+            *)           fail "${row#  FAIL: }"; SL_BAD=$((SL_BAD + 1)) ;;
+        esac
+    done < <(grep -E '^  (PASS|FAIL): ' "$SL_OUT")
+    if [ "$SL_ROWS" -eq 0 ] || { [ "$SL_RC" -ne 0 ] && [ "$SL_BAD" -eq 0 ]; }; then
+        fail "test_store_lock.py ended with exit status $SL_RC and $SL_ROWS check(s)"
+        tail -10 "$SL_OUT" | sed 's/^/    /'
+    fi
+fi
 
 # ============================================================
 # Summary
