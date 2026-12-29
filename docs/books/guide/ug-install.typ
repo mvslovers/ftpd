@@ -18,7 +18,7 @@ the project.
 The names of the data sets carry no version. #cmd("FTPD.LINKLIB") is the same
 name in every release. The #cmd("STEPLIB") of the procedure and an APF entry
 are written once. The price is that two releases cannot be installed side by
-side: an upgrade replaces what is there. There is no way back to the previous
+side: an upgrade replaces what is there. SMP has no way back to the previous
 release. After an upgrade SMP refuses a #cmd("RESTORE") of the new level while
 it is only applied (@ug-install-upgrade), and it refuses it for an accepted
 function in every case (@ug-remove-why). To take FTPD out of the system, follow
@@ -71,12 +71,11 @@ members: #cmd("FTPD") is the procedure of the started task and
 
 *The install job ends after the APPLY, on purpose.* ACCEPT is the point without
 a way back: SMP refuses #cmd("RESTORE") and #cmd("REJECT") for an accepted FMID
-(@ug-remove-why). The header of the install job says that a #cmd("RESTORE") can
-take the function out again until the ACCEPT. That holds for a first
-installation. After an upgrade a #cmd("RESTORE") is refused
-(@ug-install-upgrade). So the install job does not make the decision for you:
-try the product first, then submit #cmd("FTPDACC")
-(@ug-install-accept).
+(@ug-remove-why). Until the ACCEPT, a #cmd("RESTORE") takes a first
+installation out again. After an upgrade a #cmd("RESTORE") is refused
+(@ug-install-upgrade)\; from 1.4.0 the header of the install job says so. So the
+install job does not make the decision for you: try the product first, then
+submit #cmd("FTPDACC") (@ug-install-accept).
 
 #tab(caption: [What the jobs leave behind])[
   #table(columns: (1.2in, 1fr, 1fr, 1fr),
@@ -425,9 +424,14 @@ on #cmd("PUB000"), #cmd("FTPD.LINKLIB") on #cmd("MVSRES") and
 after the job and read the volume from the listing. Without the
 #cmd("VOLUME") lines the job was not run on MVS/CE with 1.3.4.
 
-Submit the job. It has six steps, and each runs only if the ones before it ended
-well, so the job stops at the first failure and then it ends. The accept job is a
-job of its own. The SYSMOD is inline in the job; there is no third file to send.
+Submit the job. It has six steps and then ends. #cmd("DELOLD"), #cmd("RECV1")
+and #cmd("RECV2") carry no condition. #cmd("RECV") runs only if #cmd("RECV2")
+ended with RC 0, #cmd("APPLYCHK") only if #cmd("RECV2") and #cmd("RECV") did,
+and #cmd("APPLY") only if #cmd("RECV2"), #cmd("RECV") and #cmd("APPLYCHK") did.
+No step tests the return code of #cmd("RECV1"). The stop behind a failed
+#cmd("RECV2") comes with 1.4.0: in the job of 1.3.4 #cmd("RECV") is skipped, but
+#cmd("APPLYCHK") runs. The accept job is a job of its own. The SYSMOD is inline
+in the job; there is no third file to send.
 
 #tab(caption: [The steps of the install job])[
   #table(columns: (1.1in, 1fr),
@@ -1003,8 +1007,15 @@ applied.
 #idx("upgrade")
 FTPD 1.3.4 deletes #cmd("TFTP133"), #cmd("TFTP132"), #cmd("TFTP131") and
 #cmd("TFTP130"), so a system on any of 1.3.0, 1.3.1, 1.3.2 and 1.3.3 upgrades
-in one step. Ask SMP first
-which FMID owns the module. Run this under the SMP procedure:
+in one step.
+
+#idx("upgrade", "copy before")
+*Take a copy before you upgrade.* SMP refuses to #cmd("RESTORE") an upgrade,
+also before the accept job has run. Before you submit the install job, take a
+copy of the libraries of FTPD and of the SMP data sets, together. From 1.4.0 the
+header of the install job asks for this.
+
+Ask SMP first which FMID owns the module. Run this under the SMP procedure:
 
 #screen(```
 //LIST    EXEC SMPAPP
@@ -1089,9 +1100,10 @@ then ended with #cmd("COND CODE 0000"): #cmd("GUARD"), #cmd("ACCEPT") and
 those ids in its delete list all the same.
 
 *Until the accept job has run, a #cmd("RESTORE") does not take the upgrade
-back.* The header of the shipped install job says that until the
-#cmd("ACCEPT") a #cmd("RESTORE") can still take the function out again. After
-an upgrade over an accepted #cmd("TFTP133") that is not so. Measured with
+back.* The jobs of 1.3.4 say without a limit that a #cmd("RESTORE") can still
+take the function out until the #cmd("ACCEPT")\; after an upgrade over an
+accepted #cmd("TFTP133") that is not so. From 1.4.0 the comments of the jobs
+give this promise for a first installation only. Measured with
 #cmd("RESTORE S(TFTP134)") after the install job of the upgrade above, with the
 new module still in #cmd("FTPD.LINKLIB"):
 

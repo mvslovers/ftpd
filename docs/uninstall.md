@@ -596,9 +596,11 @@ accepted 1.3.3:
   HMA3703 ** RESTORE PROCESSING TERMINATED BECAUSE FUNCTION SYSMOD TFTP134 FAILED
   ```
 
-  The job ended RC 12 and changed nothing. The header of the shipped install job
-  says that a `RESTORE` can still take the function out until the `ACCEPT`: that
-  holds for the first install and not here. The main way is the way out.
+  The job ended RC 12 and changed nothing. The jobs of 1.3.4 say without a limit
+  that a `RESTORE` can still take the function out until the `ACCEPT`: that holds
+  for the first install and not here. From 1.4.0 the comments of the install and
+  accept jobs give this promise for a first install only. The main way is the way
+  out.
 - **A received, not applied `TFTP134`** (the install job ended in a JCL error at
   `APPLYCHK`, see the troubleshooting table of
   [installation.md](installation.md)) is taken out with `REJECT S(TFTP134)`, RC 00

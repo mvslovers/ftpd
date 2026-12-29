@@ -542,10 +542,11 @@ over an accepted 1.3.3:
 
   #screen(raw(read("../ex/ug-remove/restore-refused.txt")))
 
-  The job ended with return code 12 and changed nothing. The header of the
-  shipped install job says that a #cmd("RESTORE") can still take the function out
-  until the #cmd("ACCEPT"): that holds for the first install and not here. The
-  main way is the way out.
+  The job ended with return code 12 and changed nothing. The jobs of 1.3.4 say
+  without a limit that a #cmd("RESTORE") can still take the function out until
+  the #cmd("ACCEPT"): that holds for the first install and not here. From 1.4.0
+  the comments of the install and accept jobs give this promise for a first
+  installation only. The main way is the way out.
 - *A received, not applied #cmd("TFTP134")* (the install job ended in a JCL error
   at #cmd("APPLYCHK"), see the troubleshooting table in @ug-install-trouble) is
   taken out with #cmd("REJECT S(TFTP134)"), return code 00 (measured). The accept
