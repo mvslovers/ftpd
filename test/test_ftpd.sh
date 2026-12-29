@@ -4933,16 +4933,18 @@ if [ "$LF_SETUP" = 1 ]; then
     else
         LF_SEEN="$LF_OPEN"
     fi
-    for c in ls dir; do
-        [ "$c" = ls ] && LF_CMD=NLST || LF_CMD=LIST
-        lf_expect "$JW_ME" "$c '$LF_LVL.*'" "$LF_OPEN $LF_SHUT" \
+    # nlist sends NLST, dir sends LIST.  The administrator's working
+    # directory is the own qualifier, so the names come without it.
+    for c in nlist dir; do
+        [ "$c" = nlist ] && LF_CMD=NLST || LF_CMD=LIST
+        lf_expect "$JW_ME" "$c '$LF_LVL.*'" "${LF_OPEN#$HLQ.} ${LF_SHUT#$HLQ.}" \
             "$LF_CMD of the administrator: both data sets"
         lf_expect "$LF_USER" "$c '$LF_LVL.*'" "$LF_SEEN" \
             "$LF_CMD of $LF_USER, LISTFILTER=$LF_FILTER: $LF_SEEN"
     done
 
     # Named in full: the refused one is answered like one that is not there.
-    jw_ftp "$LF_USER" "ls '$LF_SHUT'"
+    jw_ftp "$LF_USER" "nlist '$LF_SHUT'"
     if [ "$LF_FILTER" = NO ]; then
         grep -q '^226 ' "$JW_OUT" && pass "NLST of the refused name: listed" \
             || fail "NLST of the refused name: $(grep '^[45]' "$JW_OUT" | head -1)"
