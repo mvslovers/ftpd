@@ -21,6 +21,9 @@ when it belongs to uid 0 with mode `0755`.
 
 ### Fixed
 
+- **Replies on the control connection are limited to a fixed length.** A
+  reply longer than 509 characters is cut there and ends with CR LF like any
+  other.
 - **`P FTPD` during a transfer no longer ends in an ABEND.** Up to 1.3.4 a
   running STOR or RETR did not look at the shutdown: FTPD ended with system
   ABEND S0C1 or SA03, the client got no reply, and a cut upload could stay on

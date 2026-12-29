@@ -96,6 +96,12 @@ sources = ["test/tstlin.c", "src/ftpd#lin.c"]
 [test.TSTMSK]
 sources = ["test/tstmsk.c", "src/ftpd#msk.c"]
 
+# ftpd_rln_add() and ftpd_rln_end() -- one line of a control reply in a fixed
+# buffer.  ftpd#rln.c is free of project and MVS headers, so this is DUAL like
+# TSTADR.
+[test.TSTRLN]
+sources = ["test/tstrln.c", "src/ftpd#rln.c"]
+
 # ftpd_ufs_path_resolve() -- the UFS path resolver behind ftpd_ufs_resolve():
 # a path of 256 or more characters is refused, never shortened (#456).
 # ftpd#upr.c is free of ftpd.h and of MVS services, so this is DUAL like TSTADR.
