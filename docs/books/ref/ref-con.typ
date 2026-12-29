@@ -112,9 +112,9 @@ A start that reads such a line writes #cmd("FTPD062W") (@apx-messages).
 #idx("shutdown", "incomplete")
 If a worker thread does not end, the last step is different. FTPD writes
 #cmd("FTPD096E") for each session that still runs, and then #cmd("FTPD097E")
-(@apx-messages-end). It does not write #cmd("FTPD099I"), and the return code is
-8. A worker is still running then, so the system can end the step with an abend
-instead.
+(@apx-messages-end). It does not write #cmd("FTPD099I"), and the return code
+is 8. A worker is still running then, so the system can end the step with an
+abend instead.
 
 #note[*A defect* (ftpd\#511): a session that waits for the client to open the
 passive data connection does not see the stop. It waits up to 30 seconds. FTPD
