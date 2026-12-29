@@ -21,6 +21,10 @@ console messages and, for an install problem, the job output.
 **Questions and general support** are on Discord:
 <https://discord.gg/gaUAFKGCR>
 
+**MVS/CE 4.1.2 and TK5 Update 6 already have FTPD.** On either system read
+[section 2c](#2c-mvsce-412-and-tk5-update-6) first: it says what is there and
+which of the steps below apply.
+
 ---
 
 One placeholder is used throughout:
@@ -380,7 +384,8 @@ system:
 | `TFTP133`, `TFTP132`, `TFTP131` or `TFTP130` | 1.3.3, 1.3.2, 1.3.1 or 1.3.0. Upgrade with this package, as described below. If you use the UFS view, read the note on UFSD below. |
 | `TFTP120` | 1.2.0. Install 1.3.0 first, with the [1.3.0 package](https://github.com/mvslovers/ftpd/releases/tag/v1.3.0), then come back. The changes of 1.3.0 that need a decision are listed at the end of this section. |
 | `TFTP110`, `TFTP100` | Upgrade release by release, see the end of this section. |
-| none | FTPD is not installed through SMP on this system. This is a fresh install; on MVS/CE too (see step 5). |
+| `TFTP134` | 1.3.4, as MVS/CE 4.1.2 ships it. Upgrade with a later release, from 1.4.0: section 2c. |
+| none | FTPD is not installed through SMP on this system. This is a fresh install. On TK5 Update 6, which ships `FTPD.LINKLIB` without an SMP entry, see section 2c. |
 
 On a system where an older id owns the load module (`TFTP120` and earlier), the
 1.3.4 install copies **nothing** and still ends `RC 00`: it deletes `TFTP133`,
@@ -608,14 +613,6 @@ release. A `FTPDPRM0` of 1.2.0 that still has a `JESINTERFACELEVEL`, an
 DD:FTPDPRM HAVE NO EFFECT AND WERE IGNORED`. The lines did nothing before
 either; delete them.
 
-> **MVS/CE is a first install, not an upgrade, as far as SMP and the data sets
-> go.** The FTPD 1.2.0 that comes with the image is not an SMP install: no data
-> set `FTPD.*` exists, SMP has never seen `TFTP120`, and the started task runs
-> from `MVSLOVER.FTPD.LOADLIB`. On MVS/CE do not skip the allocation job.
-> Install this release as a fresh install: sections 3 to 9 in order. Section 5
-> and step 7 say what is different. Read the two decisions above too: the
-> changes of behaviour apply to you.
-
 ### Coming from 1.1.0 or 1.0.x
 
 Upgrade release by release. A 1.1.0 system installs the
@@ -796,6 +793,97 @@ submit it. A *fresh* install has nothing to delete and ends RC 00 (measured with
 
 ---
 
+## 2c. MVS/CE 4.1.2 and TK5 Update 6
+
+Both systems come with FTPD 1.3.4, set up and ready to run. There is nothing to
+install for 1.3.4. This section is for a later release, from 1.4.0.
+
+| | MVS/CE 4.1.2 | TK5 Update 6 |
+|---|---|---|
+| Data sets `FTPD.*` | `FTPD.LINKLIB`, `FTPD.SAMPLIB`, `FTPD.AFTPDLOD` | `FTPD.LINKLIB`, `FTPD.SAMPLIB`; no `FTPD.AFTPDLOD` |
+| SMP | `TFTP134`, applied and accepted | does not know FTPD |
+| Procedure | `SYS2.PROCLIB(FTPD)` | `SYS2.PROCLIB(FTPD)` |
+| Configuration | `SYS2.PARMLIB(FTPDPRM0)` | `SYS2.SYSINLIB(FTPDPRM0)` |
+| FTPD starts at IPL | no | yes, from the standard start script `SYS1.PARMLIB(STARTSTD)` |
+| For SMP, the next release is | an upgrade | a first install |
+
+**On both systems:**
+
+- **Send the two XMIT files first (step 3), then stop FTPD.** The FTPD of the
+  system can receive them. On MVS/CE start it for that with `S FTPD`.
+- **Stop FTPD before the jobs:** `P FTPD`. `D A,L` shows whether it runs. The
+  allocation job waits while FTPD holds `FTPD.LINKLIB`:
+
+  ```
+  IEF861I FOLLOWING RESERVED DATA SET NAMES UNAVAILABLE TO FTPDALC
+  IEF863I DSN=FTPD.LINKLIB
+  IEF099I JOB FTPDALC  WAITING FOR DATA SETS
+  ```
+
+  The install job does **not** wait. It writes into `FTPD.LINKLIB` while FTPD
+  runs, so do not rely on the system to hold it back.
+- **Keep the procedure and the configuration member** of the system. Skip steps
+  7 and 8: the user, the `FTPAUTH` profile and the started task are set up. The
+  install job deletes `FTPD.SAMPLIB` and receives the one of the new release, so
+  copy a member of your own out of it first. On TK5 do not replace
+  `SYS2.SYSINLIB(FTPDPRM0)` with the sample: it holds the settings of TK5, such
+  as `DEFVOLUME=TSO001`.
+- **The UFS view needs a newer UFSD.** Both systems come with UFSD 1.5.2, and
+  FTPD 1.4.0 needs UFSD 2.0. With UFSD 1.5.2 the UFS commands answer
+  `550 UFS service not available`; data sets and JES work. See *UFSD is
+  optional* in step 2.
+- **Lists get shorter.** See *From 1.4.0: lists show only what the user may
+  read* in section 2a.
+
+### MVS/CE 4.1.2: an upgrade
+
+1. Send the XMIT files (step 3).
+2. Take a copy of the libraries of FTPD and of the SMP data sets. SMP has no way
+   back from an upgrade (section 2a).
+3. Stop FTPD if it runs.
+4. **Skip the allocation job** (step 4). The data sets exist.
+5. Run the install job (step 6), with the `VOLUME` lines for `PUB000`. It ends
+   CC 0004: `APPLY` ends RC 04 with
+   `HMA2461 SYSMOD TFTP134 NOT FOUND ON SMPSCDS LIBRARY`, every other step RC 00.
+6. `S FTPD`, and check that `FTPD000I` names the new release (step 9).
+7. Try it, then run the accept job (step 9a). It ends CC 0000.
+
+### TK5 Update 6: a first install
+
+SMP does not know the FTPD of TK5, so this is a first install. The allocation
+job refuses to run while `FTPD.LINKLIB` exists: its `CHECK` step ends RC 8 and
+nothing is allocated. Rename the library out of the way first.
+
+1. Send the XMIT files (step 3).
+2. Stop FTPD: `P FTPD`.
+3. Rename the load library that TK5 ships:
+
+   ```
+   //FTPDREN  JOB (SYS),'FTPD RENAME',CLASS=A,MSGCLASS=H,MSGLEVEL=(1,1)
+   //RENAME  EXEC PGM=IKJEFT01
+   //SYSTSPRT DD  SYSOUT=*
+   //SYSTSIN  DD  *
+    RENAME 'FTPD.LINKLIB' 'FTPD.OLD.LINKLIB'
+   /*
+   //
+   ```
+
+4. Run the allocation job with `TGTVOL=TK5RES,DLBVOL=TK5DLB` (step 4). It ends
+   CC 0000.
+5. Run the install job (step 6). Leave the `VOLUME` lines alone. Every step ends
+   RC 00.
+6. `S FTPD`, and check that `FTPD000I` names the new release (step 9). The
+   standard start script of TK5 starts it from the same library after the next
+   IPL.
+7. Try it, then run the accept job (step 9a). It ends CC 0000.
+8. `FTPD.OLD.LINKLIB` still holds the module of 1.3.4. When you no longer want
+   it, delete it: `DELETE 'FTPD.OLD.LINKLIB'` under TSO.
+
+Both ways were run on test containers of the two systems, as they come, with a
+package of 1.4.0 built from the source before its release.
+
+---
+
 ## 3. Upload the two XMIT files
 
 Both `.xmit` files are EBCDIC NETDATA streams. Upload them **in binary** — no
@@ -899,8 +987,8 @@ line); the job then ends in a JCL error. Correct the volume and submit the job
 again.
 
 > **Run this once**, on the first install. An upgrade skips it when the data
-> sets are already there; on MVS/CE they are not (step 5), so MVS/CE runs it.
-> If you skip it where `FTPD.LINKLIB` does not exist, the install job ends in a
+> sets are already there, as on MVS/CE 4.1.2. TK5 Update 6 runs it after a
+> rename (section 2c). If you skip it where `FTPD.LINKLIB` does not exist, the install job ends in a
 > JCL error (see *Troubleshooting*). There is no DELETE step in it, on purpose. After the
 > accept job, `FTPD.AFTPDLOD` holds SMP's accepted copy of the module; a
 > re-run that scratched it would leave the SMP inventory reporting an install
@@ -915,7 +1003,10 @@ again.
 **Required when you are upgrading, not optional.** The APPLY writes into
 `FTPD.LINKLIB`, and since 1.1.0 that is the same data set every release uses —
 so it is the one a running FTPD is loading from. Replacing it underneath a live
-started task risks a wild load. Stop it first.
+started task risks a wild load. Stop it first. The install job does not wait for
+a running FTPD, so nothing holds you back if you forget. The allocation job does
+wait, with `IEF099I ... WAITING FOR DATA SETS`, when a running FTPD holds
+`FTPD.LINKLIB`.
 
 (Before 1.1.0 each release had its own library and a running older FTPD did not
 block the install. That is no longer true.)
@@ -924,28 +1015,19 @@ block the install. That is no longer true.)
 /P FTPD
 ```
 
-**MVS/CE ships with an FTPD 1.2.0 already running**, put there by the image and
-not installed through SMP. Stop it too: a new FTPD started beside it ends with
+**On a system that already runs an FTPD from another library, stop that one
+too.** Otherwise the new one ends with
 
 ```
 FTPD002E FTPD IS ALREADY ACTIVE ON PORT 2121, THIS INSTANCE ENDS
 FTPD091E INITIALIZATION FAILED RC=8
 ```
 
-and only starts after `/P FTPD`.
-
-**On MVS/CE this is a first install**, as far as SMP and the data sets go:
-
-- The data sets `FTPD.*` do not exist (`LISTCAT LEVEL(FTPD)` finds nothing).
-  The image's started task runs from `MVSLOVER.FTPD.LOADLIB`: its procedure
-  has `//STEPLIB DD DISP=SHR,DSN=MVSLOVER.FTPD.LOADLIB`.
-- So run the allocation job (step 4) first, then the install job (step 6).
-  Skipping step 4 ends in a JCL error (see *Troubleshooting*).
-- Because SMP never saw that 1.2.0, `TFTP120` is not in its inventory, so on
-  MVS/CE the `APPLY` ends `COND CODE 0000`, not the `0004` described for
-  upgrades in step 6.
-- Replace the image's procedure with the one from `FTPD.SAMPLIB` (step 7). The
-  old `MVSLOVER.FTPD.LOADLIB` stays where it is and is no longer used.
+and only starts after `/P FTPD`. This is the case on an MVS/CE whose started
+task runs FTPD 1.2.0 from `MVSLOVER.FTPD.LOADLIB`. That FTPD is not an SMP
+install: run a first install, allocation job included, and replace its procedure
+and its configuration member (step 7). The old library stays where it is and is
+no longer used. For MVS/CE 4.1.2 and TK5 Update 6 see section 2c.
 
 ---
 
@@ -1021,9 +1103,7 @@ MVS/CE. All six steps of the install job ended with `COND CODE 0000`.
 
 **On an upgrade the `APPLY` ends `COND CODE 0004` instead, and that is
 correct** — `HMA2461` reporting that the deleted level has no backup entry.
-(Not on MVS/CE, a first install, where the `APPLY` ends `0000` — see step 5.)
-See *One return
-code that looks wrong and is not* in section 2b. `HMA2270 APPLY PROCESSING
+See *One return code that looks wrong and is not* in section 2b. `HMA2270 APPLY PROCESSING
 SUCCESSFULLY COMPLETED` is the line that says the `APPLY` worked; the return
 code is not.
 
@@ -1056,11 +1136,12 @@ Copy from `FTPD.SAMPLIB`:
 | `FTPD` | a PROCLIB in the started-task concatenation | no — `STEPLIB` already names this release's LINKLIB, and JES mode needs no DDs (see below) |
 | `FTPDPRM0` | a PARMLIB | **yes — see below** |
 
-`SYS2.PROCLIB` is the usual home for the procedure. **On MVS/CE it already
-holds a member `FTPD`**, the procedure of the image's FTPD 1.2.0, whose
-`STEPLIB` is `MVSLOVER.FTPD.LOADLIB`. Replace it with the member from
-`FTPD.SAMPLIB`, whose `STEPLIB` names `FTPD.LINKLIB`; otherwise the started
-task keeps running the old module.
+`SYS2.PROCLIB` is the usual home for the procedure. **MVS/CE 4.1.2 and TK5
+Update 6 ship the procedure and the configuration member**: keep them and skip
+this step (section 2c). Where `SYS2.PROCLIB(FTPD)` still has a `STEPLIB` of
+`MVSLOVER.FTPD.LOADLIB` (step 5), replace it with the member from
+`FTPD.SAMPLIB`, whose `STEPLIB` names `FTPD.LINKLIB`; otherwise the started task
+keeps running the old module.
 
 ### Which PARMLIB
 
@@ -1122,11 +1203,11 @@ your copy of the procedure if you want the plain `/S FTPD` to find it. An `IEBCO
 a larger block size failed on the test system (`IEB139I`, `IEB100I`, return
 code 8), which is why the job copies with `IEBGENER`.
 
-On MVS/CE, `SYS2.PARMLIB` exists and the default is fine. **It already holds
-a member `FTPDPRM0`**, the settings of the image's FTPD 1.2.0. Replace it with
+On MVS/CE, `SYS2.PARMLIB` exists and the default is fine. **Where it holds the
+member `FTPDPRM0` of an FTPD 1.2.0** (step 5), replace it with
 the member from `FTPD.SAMPLIB` (the `IEBGENER` step above, with
 `SYS2.PARMLIB(FTPDPRM0)` as `SYSUT2`). If it stays, the new FTPD starts and
-reads the old settings. In the image measured, the old member sets
+reads the old settings. In the system measured, the old member set
 `PASVADR=127,0,0,1`, `DEFUNIT=3390` and `DEFVOLUME=PUB001`, where the shipped
 member has `PASVADR=ANY` and leaves unit and volume to the system, and the
 start ends with `FTPD062W 1 SETTING(S) IN DD:FTPDPRM HAVE NO EFFECT AND WERE
@@ -1259,7 +1340,8 @@ because a `#` anywhere else is data.
 
 ## 8. Set up RAKF
 
-Without this, FTPD starts and refuses every login. The short version:
+MVS/CE 4.1.2 and TK5 Update 6 come with this set up (section 2c). Elsewhere,
+without it, FTPD starts and refuses every login. The short version:
 
 1. Give the started task `FTPD` a low-privilege identity in RAKF. FTPD does
    not log on to one itself: it keeps the identity RAKF assigned when the task
@@ -1341,11 +1423,8 @@ patterns, RAKFCL equivalents and the reasoning behind the invariant — is
 ```
 /S FTPD                      default member (FTPDPRM0)
 /S FTPD,M=FTPDPRM1           alternate config member
-/S FTPD,D='MY.PARMLIB'        alternate PARMLIB -- TK5, see step 7
+/S FTPD,D='MY.PARMLIB'        alternate PARMLIB, see step 7
 ```
-
-On MVS/CE, stop the FTPD 1.2.0 that comes with the image first (`/P FTPD`,
-step 5); otherwise this start ends in `FTPD002E`/`FTPD091E`.
 
 A healthy start ends in `FTPD001I … READY`:
 
@@ -1553,8 +1632,9 @@ in step 7, and your RAKF definitions. Those are yours to delete.
 
 | Symptom | Likely cause |
 |---------|--------------|
-| Allocation job fails, dataset already exists | It was already run, or `FTPD.*` exists from an SMP install of 1.2.0. Do not force it — see the warning in step 4 |
-| The install job ends in a JCL error at `APPLYCHK`: `IEF212I ... APPLYCHK LINKLIB - DATA SET NOT FOUND` | `FTPD.LINKLIB` does not exist: the allocation job (step 4) was skipped. This is the MVS/CE case: there the image's FTPD is not an SMP install and `FTPD.*` is not there. Run the allocation job, then resubmit the install job — and read the next row |
+| Allocation job fails, dataset already exists | It was already run, or `FTPD.*` exists from an SMP install of an earlier release, or this is TK5 Update 6, which ships `FTPD.LINKLIB` (section 2c). Do not force it — see the warning in step 4 |
+| A job does not start and the console shows `IEF099I ... WAITING FOR DATA SETS` | A running FTPD holds `FTPD.LINKLIB`. `P FTPD`; the job then goes on |
+| The install job ends in a JCL error at `APPLYCHK`: `IEF212I ... APPLYCHK LINKLIB - DATA SET NOT FOUND` | `FTPD.LINKLIB` does not exist: the allocation job (step 4) was skipped. Run the allocation job, then resubmit the install job — and read the next row |
 | After the allocation job, the resubmitted install job ends `COND CODE 0008` in `RECV`: `HMA3862 ** SYSMOD TFTP134 ALREADY RECEIVED` | The first run had already received the SYSMOD before it stopped at `APPLYCHK`. The rerun ends RC 8 in `RECV` (`HMA3862`, `HMA3902`, `HMA3920`, `HMA2481`); `APPLYCHK` and `APPLY` are not run (`IEF202I ... NOT RUN BECAUSE OF CONDITION CODES`, `IEF272I`), and **nothing is installed**. There is no `ACCEPT` or `CLEANUP` in this job. Take the received SYSMOD out first: `REJECT S(TFTP134)` (RC 0, `HMA2270`), then submit the install job again; it ends CC 0000 (measured on TK5 and on MVS/CE with the published package of 1.3.4, the first run ending in the JCL error at `APPLYCHK` described in the row above). The same `HMA3862` ends a second run of the install job when `TFTP134` is already applied: CC 0008, nothing changed. The way out there is a `RESTORE` (first install only, section 2a) or the removal guide |
 | The accept job ends in a JCL error: `IEF212I ... FTPDLOAD - DATA SET NOT FOUND` | The staging library is not there: a first accept job scratched it. `GUARD` ended RC 0 and no step ran, so nothing changed (step 9a). Check with `LIST CDS SYSMOD(TFTP134)` that `REC APP ACC` is there |
 | The accept job ends `COND CODE 0008` in `NOTAPPL` | `GUARD` did not find `TFTP134` in the target zone (it ended RC 4): the install job never ran, ended RC 8 or 12 before the `APPLY`, or the function was taken out again. `ACCEPT` and `CLEANUP` did not run; nothing is accepted or scratched. Measured after a removal |
