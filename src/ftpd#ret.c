@@ -31,21 +31,22 @@ ftpd_ret_unexpired(const unsigned char expdt[3], int cur_year, int cur_yday,
     int year;
     int yday;
     int permanent;
-    int open_ended;
     int m;
     int left;
 
-    year = expdt[0] < 100 ? 2000 + expdt[0] : 1900 + expdt[0];
+    if (expdt[0] == 0 && expdt[1] == 0 && expdt[2] == 0)
+        return 0;                       /* no expiration date */
+
+    /* One rule for every year byte: OPEN compares it unchanged with the
+    ** two-digit year, so 100 and more lies in the future (2100 and on). */
+    year = 2000 + expdt[0];
     yday = (expdt[1] << 8) | expdt[2];
 
-    open_ended = (expdt[0] == 99 && yday == 0);
+    permanent = (expdt[0] == 99 && (yday == 365 || yday == 366));
 
-    if (!open_ended && (yday < 1 || yday > 366))
-        return 0;
-
-    permanent = (expdt[0] == 99 && yday >= 365);
-
-    if (!permanent && !open_ended) {
+    /* Year and day are compared as they stand, also when the day is none of
+    ** the calendar: OPEN asks for day 000 of a year to come (IEC507D). */
+    if (!permanent) {
         if (year < cur_year)
             return 0;
         if (year == cur_year && yday <= cur_yday)
@@ -57,9 +58,8 @@ ftpd_ret_unexpired(const unsigned char expdt[3], int cur_year, int cur_yday,
         until->year = year;
         until->yday = yday;
         until->permanent = permanent;
-        until->open_ended = open_ended;
 
-        if (!open_ended) {
+        if (yday >= 1 && yday <= (month_days(year, 2) == 29 ? 366 : 365)) {
             left = yday;
             for (m = 1; m < 12 && left > month_days(year, m); m++)
                 left -= month_days(year, m);

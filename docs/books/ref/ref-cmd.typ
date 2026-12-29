@@ -353,7 +353,7 @@ The rules for names are in the _FTPD User's Guide_, "Working with Data Sets".
       #cmd("VBA"). For record format #cmd("U") one block is one line
       (_FTPD User's Guide_, "Downloading a Data Set"). UFS: #cmd("150 Opening data connection for PATH") and #cmd("226 Transfer complete").
       A read that fails is answered with #cmd("451 Read error on the server after n bytes: transfer is incomplete."),
-      and a send that fails with #cmd("426 Connection closed; transfer aborted after n bytes.") (_FTPD User's Guide_, "When a File Cannot Be Read").
+      and a send that fails with #cmd("426 Transfer aborted: data connection lost after n bytes.") (_FTPD User's Guide_, "When a File Cannot Be Read").
       JES: the output
       of a job (@ref-cmd-jes).],
     [#cmd("STOR")], [MVS: #cmd("125 Storing data set NAME"), the data, and
@@ -381,7 +381,8 @@ The rules for names are in the _FTPD User's Guide_, "Working with Data Sets".
       Data Set").
       UFS: #cmd("150 Opening data connection for PATH") and
       #cmd("226 Transfer complete"). A file that exists is replaced. JES:
-      submits the data as a job.],
+      submits the data as a job. A transfer that is cut off gets #cmd("426")
+      (@ref-reply-426).],
     [#cmd("APPE")], [MVS: appends to a sequential data set
       (#cmd("125 Appending to data set NAME")). Creates a data set or a member
       that does not exist. The access is that of #cmd("STOR"): UPDATE, and ALTER
@@ -688,7 +689,8 @@ as before:
       that binds them directly behind its operand field.
       #cmd("550 JOB statement cannot be continued with the credentials; job not submitted")
       if the statement cannot take them, and then none of its cards reaches JES2
-      (@ref-reply-550-job). Since FTPD 1.3.3.],
+      (@ref-reply-550-job). Since FTPD 1.3.3. A transfer that is cut off gets
+      #cmd("426"), and the job does not start (@ref-reply-426).],
     [#cmd("LIST"), #cmd("NLST")], [The list of jobs, filtered by the owner,
       the job name and the status of #cmd("SITE"). At most 200 entries.],
     [#cmd("LIST JOBnnnnn")], [The spool files of one job in the z/OS layout:

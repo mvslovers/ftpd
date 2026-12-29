@@ -115,6 +115,23 @@ If FTPD cannot hand the JCL over, the replies are
 #cmd("451 Failed to close internal reader"). A data connection that cannot be
 opened gives #cmd("425 Cannot open data connection").
 
+#idx("426", "job submission")#idx("job", "purged")
+A #cmd("put") that is cut off, by a failed data connection or by a stop of FTPD,
+does not start the half job. The reply is #cmd("426 Transfer aborted, data connection lost:")
+or #cmd("426 Transfer aborted, FTPD is shutting down:"), followed by one of
+these:
+
+- #cmd("the job being received was purged.") FTPD has sent #cmd("/*PURGE") to
+  the internal reader, and JES2 discards the job.
+- #cmd("nothing of it was submitted.") No card had reached JES2.
+- #cmd("the job being received could not be purged and may run.") Look at the
+  list of jobs (@ug-jes-list) and cancel the job (@ug-jes-cancel).
+
+A file can hold several jobs. A job whose successor's #cmd("JOB") statement JES2
+has already read is in the queue and runs. Look at the list of jobs before you
+send the file again. Up to FTPD 1.3.4 a failed data connection ended in
+#cmd("250"), and the front of the job was submitted.
+
 === Where the Credentials Go <ug-jes-credentials>
 
 #idx("job", "credentials")#idx("JOB statement", "continuation")
@@ -385,8 +402,9 @@ The error replies are:
       [The job is in the list of JES2, but its spool data set is gone.],
     [#cmd("451 Error reading spool data set for JOB00042.")],
       [The read of the spool failed. What FTPD sent is incomplete.],
-    [#cmd("426 Data connection closed, transfer aborted.")],
-      [The client closed the data connection.],
+    [#cmd("426 Transfer aborted: data connection lost.")],
+      [The data connection broke. At a stop of FTPD the text is
+      #cmd("426 Transfer aborted: FTPD is shutting down.")],
   )
 ]
 

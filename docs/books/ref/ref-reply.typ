@@ -11,7 +11,7 @@ the last, as in #cmd("250-It is known to JES as JOB00042") followed by
 line.
 
 The text of a reply is meant for people. A client should act on the code. The
-texts that this book quotes are the ones of FTPD 1.3.4.
+texts that this book quotes are the ones of FTPD 1.4.0.
 
 == Codes That FTPD Sends <ref-reply-list>
 
@@ -49,9 +49,8 @@ texts that this book quotes are the ones of FTPD 1.3.4.
       for #cmd("IDLETIMEOUT") seconds: #cmd("421 Idle timeout, closing connection"),
       or the worker pool refused the new session: #cmd("421 Service not available, closing control connection").],
     [#cmd("425")], [FTPD cannot open the data connection (@ref-reply-425).],
-    [#cmd("426")], [The data connection broke during a transfer. The text says
-      after how many bytes and, for data sets and UFS files, that the target is
-      incomplete. #cmd("RETR") from UFS sends it too: #cmd("426 Connection closed; transfer aborted after n bytes.")],
+    [#cmd("426")], [A transfer was cut off: the data connection failed, or FTPD
+      is shutting down. See @ref-reply-426.],
     [#cmd("450")], [UFS only: the file is locked by another open file, and a
       retry may work (#cmd("450 File is locked"), @ref-reply-ufs).],
     [#cmd("451")], [Local error. FTPD could not do the work, and a retry may
@@ -106,6 +105,51 @@ same port by the host. FTPD then goes on with the next port of
 #cmd("PASVPORTS") for the second session. FTPD 1.3.2 and earlier answered
 #cmd("425 Cannot open passive connection") although the range had free ports;
 FTPD 1.3.3 answers it when the range is used up.
+
+== The 426 Reply <ref-reply-426>
+
+#idx("426")#idx("transfer", "cut off")#idx("shutdown", "during a transfer")
+#cmd("426") says that a transfer did not go to its end. There are two reasons,
+and each text names one of them. #cmd("data connection lost") means that the
+data connection failed with an error. A send also fails when the client takes no
+data for ten seconds. #cmd("FTPD is shutting down") means that FTPD was stopped
+during the transfer, and then FTPD closes the session. The table shows the texts
+with the first reason.
+
+#tab(caption: [Texts of the 426 reply])[
+  #table(columns: (2.6in, 1fr),
+    [Text], [Command and state],
+    [#cmd("Transfer aborted: data connection lost after N bytes.")],
+      [#cmd("RETR") of a data set or a UFS file. The client holds a part of
+      it.],
+    [#cmd("Transfer aborted, data connection lost: 'NAME' was not kept.")],
+      [#cmd("STOR") or #cmd("APPE") that had created the data set. FTPD has
+      deleted it (#cmd("FTPD074I")).],
+    [#cmd("Transfer aborted, data connection lost: 'NAME' is incomplete.")],
+      [#cmd("STOR") or #cmd("APPE") into a data set that existed, or into a
+      member, also a new one. It stays, with what had arrived. Also a new data
+      set that FTPD could not delete (#cmd("FTPD073W")).],
+    [#cmd("Transfer aborted, data connection lost: PATH is incomplete.")],
+      [#cmd("STOR") in UFS. The file stays.],
+    [#cmd("Transfer aborted, data connection lost: the job being received was purged.")],
+      [A job submission. JES2 has discarded the job.],
+    [#cmd("Transfer aborted, data connection lost: nothing of it was submitted.")],
+      [A job submission that was cut before a card reached JES2.],
+    [#cmd("Transfer aborted, data connection lost: the job being received could not be purged and may run.")],
+      [A job submission. Look at the list of jobs.],
+    [#cmd("Transfer aborted: data connection lost.")], [#cmd("LIST") and
+      #cmd("NLST"), and #cmd("RETR") of job output.],
+  )
+]
+
+In stream mode the end of the data connection is the end of the file. A client
+that closes the connection in the normal way during an upload is answered as
+after a complete file.
+
+Up to FTPD 1.3.4, #cmd("STOR") of a data set and a job submission took a failed
+data connection for the end of the file and answered #cmd("250"), and a cut
+listing of data sets or UFS files was answered #cmd("226"). The texts of the
+other #cmd("426") replies were different.
 
 == The 451 Reply <ref-reply-451>
 
