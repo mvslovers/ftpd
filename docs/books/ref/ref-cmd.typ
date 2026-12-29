@@ -815,7 +815,7 @@ as before:
 
 #tab(caption: [Commands in the JES view])[
   #table(columns: (1.25in, 1fr),
-    [Command], [Behaviour],
+    table.header([Command], [Behaviour]),
     [#cmd("STOR any")], [Submits the data as a job. The file name is ignored.
       Reply: #cmd("125 Sending Job to JES internal reader FIXrecfm 80"), then
       #cmd("250-It is known to JES as JOBnnnnn") and
