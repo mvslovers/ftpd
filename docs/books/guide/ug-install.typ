@@ -750,8 +750,12 @@ two pieces; the short version for the installation:
   broad authority that the note below rules out. A group of your own needs its
   own permission for #cmd("SVC244"): #cmd("PERMIT SVC244 CLASS(FACILITY) ID(group) ACCESS(READ)").
   Create the user with #cmd("ADDUSER FTPD PASSWORD(pw) DFLTGRP(STARTED)") and
-  without #cmd("OPERATIONS"), and show it with #cmd("LISTUSER FTPD"). Your
-  table of profiles is the one that counts.
+  without #cmd("OPERATIONS"), reload with #cmd("S RAKFUSER"), and show it with
+  #cmd("LISTUSER FTPD"). #cmd("LISTUSER") needs APF authorization: where it is
+  not in the table of authorized TSO commands it ends with the abend S047 (see
+  the documentation of RAKF). Your table of profiles is the one that counts.
+  Maintain users with the RAKF commands (#cmd("ADDUSER"), #cmd("ALTUSER"),
+  #cmd("CONNECT"), #cmd("DELUSER")), not by editing #cmd("USERS").
 
   #note[*RAKF 2.0.0: SPECIAL.* #cmd("ADDUSER"), #cmd("PERMIT") and the other
   RAKF commands run only for a user with the SPECIAL authority. It is the
@@ -759,7 +763,8 @@ two pieces; the short version for the installation:
   #cmd("SYS1.SECURE.CNTL(USERS)"), and a blank column means no. A table of
   users that you keep from an earlier RAKF has nothing in column 30. Put the
   #cmd("Y") on every line of your administrator, then reload with
-  #cmd("S RAKF"). The commands cannot set it for you, because they need it.
+  #cmd("S RAKF") and look for #cmd("RAKFUIDS4  USER TABLE UPDATED") before the
+  next IPL. The commands cannot set it for you, because they need it.
   The administrator must also be connected to the group #cmd("RAKFADM").]
 + Define the profile #cmd("FTPAUTH") in the class #cmd("FACILITY"). It
   controls who may use FTP at all (@ug-security-ftpauth). Use the RAKF
