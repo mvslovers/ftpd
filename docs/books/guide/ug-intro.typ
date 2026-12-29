@@ -146,6 +146,10 @@ book explains the subject:
       ended in the abend S913 with #cmd("451"). The delete of a member answers
       #cmd("550"), as before. A user's own data sets are not affected.],
       [@ug-security-dsn],
+    [#cmd("delete") and #cmd("rename") of a member in a partitioned data set
+      whose retention period has not expired are answered at once with
+      #cmd("550"). Before, the system asked the operator, and the client got no
+      reply until the message was answered.], [@ug-data-retained],
     [A command line of more than 510 bytes is discarded with
       #cmd("500 Command line too long"). Before, FTPD ran the front of it as a
       command and the rest as the next one.],

@@ -884,32 +884,52 @@ A data set that was allocated with a retention period must not be overwritten
 before the period is over. #cmd("site retpd=n") sets the period in days for
 the data sets that #cmd("put") and #cmd("mkdir") create. #cmd("put") and
 #cmd("append") of an existing data set check the expiration date before they
-open it. When it has not come, FTPD refuses and names the date:
+open it, and so do #cmd("delete") and #cmd("rename") of a member, which write
+into the partitioned data set. When the date has not come, FTPD refuses and
+names it:
 
 #screen(raw(read("../ex/ug-data/d-retain.txt"), block: true))
 
 The first #cmd("put") created #cmd("KEEPME") with one day of retention. The
 second, and the #cmd("append"), got the #cmd("550"), and the data set was not
-touched. #cmd("delete") does not check the date, and neither does
-#cmd("rmdir"): to replace a retained data set, delete it, or store under a new
-name. The bare #cmd("site retpd") switches the retention off, and the data set
+touched. #cmd("delete") of a data set does not check the date, and neither
+does #cmd("rmdir"): to replace a retained data set, delete it, or store under a
+new name. The bare #cmd("site retpd") switches the retention off, and the data set
 that the next #cmd("put") creates can be stored into again and again.
 
-- A data set expires on its expiration date. On that day #cmd("put") and
-  #cmd("append") work again.
+The members of a retained partitioned data set can be neither deleted nor
+renamed. In this session, #cmd("IBMUSER.ARCHIVE") has the member #cmd("Q1"). A
+batch job created it with a retention period of 30 days
+(#cmd("LABEL=RETPD=30") on the DD statement):
+
+#screen(raw(read("../ex/ug-data/d-retmember.txt"), block: true))
+
+#cmd("delete") and #cmd("rename") got the #cmd("550") at once, and the member
+list is the same as before. #cmd("rmdir") removed the data set as a whole, with
+its member. Up to FTPD 1.3.4 the two commands made the system ask the operator
+(message #cmd("IEC507D")), and the client got no reply until the message was
+answered.
+
+- A data set expires on its expiration date. On that day #cmd("put"),
+  #cmd("append") and the #cmd("delete") and #cmd("rename") of a member work
+  again.
 - The expiration date is in the data set, so every session is refused, not
   only the one that used #cmd("site retpd").
 - A data set with the expiration date 99365 or 99366 never expires. The reply
-  for it is #cmd("550 NAME has a permanent retention period and is not opened for writing."). A data set with the expiration date 99000 is no calendar date,
-  but it is retained all the same, with its own reply, #cmd("550 NAME has the expiration date 99000 and is not opened for writing."). For #cmd("append") the
-  last word of the replies is #cmd("appending").
+  for it is #cmd("550 NAME has a permanent retention period and is not opened for writing.").
+- An expiration date can have a day that no calendar has, such as 99000
+  or 28000. The data set is retained all the same while that date lies ahead,
+  and the reply names the date as the data set carries it, for example
+  #cmd("550 NAME has the expiration date 28000 and is not opened for writing.").
+- For #cmd("append") the replies say #cmd("appending") instead of
+  #cmd("writing").
 - A member is stored into a partitioned data set that exists, and its label
   decides. A partitioned data set that #cmd("mkdir") created under
   #cmd("site retpd") takes no member, new or existing, until it expires. To get
   a partitioned data set that takes members, set #cmd("site retpd") back to
   nothing before #cmd("mkdir").
 
-FTPD 1.2.0 and earlier do not check. There the system asks the operator with
+FTPD 1.2.0 and earlier do not check #cmd("put") and #cmd("append"). There the system asks the operator with
 message #cmd("IEC507D") when it opens a retained data set for output, and the
 session waits for the reply. The _FTPD Reference_ has the texts and the order
 of the checks, in "RETPD".
