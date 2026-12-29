@@ -418,6 +418,17 @@ How the records are made depends on the transfer type:
   #cmd("VBS") and #cmd("LRECL=600") gets records of 592 bytes, and the last one
   is padded to 592.
 
+#idx("550", "zero record length")#idx("550", "Memory allocation failed")
+In binary and EBCDIC FTPD may find that it can store nothing: the data set has
+no usable record length, for example a spanned data set with a record length of
+8 or less, or FTPD has no storage for the record buffer. The reply is then
+#cmd("550 Dataset has zero record length") or
+#cmd("550 Memory allocation failed"). A data set that the command created is
+deleted again. A sequential data set that existed stays, but after a
+#cmd("put") it is empty: FTPD has already opened it for output. In FTPD 1.3.4,
+#cmd("TYPE E") answered #cmd("250") here, and binary left a new data set
+behind, empty.
+
 #idx("allocation")
 A data set that #cmd("put") creates is a sequential data set. FTPD allocates it
 with the record format, record length, block size and space of the session,

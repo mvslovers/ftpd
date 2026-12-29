@@ -79,7 +79,8 @@ texts that this book quotes are the ones of FTPD 1.4.0.
       is denied (in UFS also: the session got no UFS access, @ref-reply-ufs), the name exists already, the data set is under retention
       (@ref-site-retained), a data set listing shows nothing
       (#cmd("550 No data sets found.")), the volume of a data set is not mounted
-      (@ref-cmd-volume), a rename is refused (@ref-cmd-rename), or the view does
+      (@ref-cmd-volume), a rename is refused (@ref-cmd-rename), a binary or
+      EBCDIC upload can store nothing (@ref-site-truncate), or the view does
       not fit. A JOB statement
       that cannot take the credentials gets its own reply: @ref-reply-550-job.],
     [#cmd("552")], [The storage or the directory is used up and a retry gives the same answer:
@@ -113,7 +114,9 @@ after a #cmd("STOR").
 The other order has one effect on #cmd("550"): for a new data set that MVS does
 not create it follows the #cmd("125"), and for a UFS file that cannot be opened
 it follows the #cmd("150"). The refusals of a data set that exists (access,
-retention period, volume not mounted) come before the #cmd("125").
+retention period, volume not mounted) come before the #cmd("125"). The
+#cmd("550") for an upload in #cmd("TYPE I") or #cmd("TYPE E") that can store
+nothing follows the #cmd("125") as well (@ref-site-truncate).
 
 #cmd("425 Cannot open passive connection") is the reply of #cmd("PASV") and
 #cmd("EPSV") when FTPD cannot set up the listening port. The causes are that

@@ -381,7 +381,8 @@ The rules for names are in the _FTPD User's Guide_, "Working with Data Sets".
       (@ref-site-truncate). In #cmd("TYPE A") an empty line in a data set of
       a variable or undefined record format is stored as a record of one blank
       (_FTPD User's Guide_, "Uploading a Data Set"). In #cmd("TYPE I") and
-      #cmd("TYPE E") the length of a record is in @ref-site-truncate. Into a
+      #cmd("TYPE E") the length of a record is in @ref-site-truncate, with the
+      #cmd("550") for a data set into which nothing can be stored. Into a
       spanned data set (RECFM=VBS, or VB opened as spanned) every record is
       stored since FTPD 1.3.4 (LIBC/370 2.29.2); before, a text upload lost
       the end of a record that crossed a block boundary and was still answered
