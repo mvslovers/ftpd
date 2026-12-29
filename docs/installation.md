@@ -440,6 +440,37 @@ Measured on an MVS/CE and on a TK5 test container, from the published and
 accepted package of 1.3.4, with a package of 1.4.0 built from the source before
 its release.
 
+### From 1.4.0: lists show only what the user may read
+
+From 1.4.0, `LIST` and `NLST` of data sets (`dir`, `ls` and `nlist` of a
+command-line client) show only the data sets that the user may read: class
+`DATASET`, access `READ`. Up to 1.3.4 they showed every cataloged name. **After
+an upgrade, from 1.3.4 or from an earlier release, this applies without any
+change to `FTPDPRM`.**
+
+A name that no profile covers is still shown. A user who may read none of the
+data sets of a list gets `550 No data sets found.` Member lists and the UFS view
+do not change. If a user or a script relies on seeing a name without `READ`
+access, give that access or switch the filter off.
+
+To show every name again, add this line to your `FTPDPRM0` member and restart
+FTPD:
+
+```
+LISTFILTER=NO
+```
+
+The valid values are `YES`, `yes`, `NO` and `no`. Any other value, such as `No`
+or `OFF`, leaves the filter on, and FTPD writes a warning at start:
+`LISTFILTER must be YES or NO, got VALUE, staying on`. `/F FTPD,CONFIG` shows
+the value in use. Without the line it is:
+
+```
+FTPD063I   LISTFILTER=YES
+```
+
+For the details, see the _FTPD User's Guide_, "What a List of Data Sets Shows".
+
 ### From 1.3.0, 1.3.1, 1.3.2 or 1.3.3
 
 The upgrade is a **drop-in** as far as SMP and the data sets go: 1.3.4
