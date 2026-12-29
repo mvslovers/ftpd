@@ -22,6 +22,10 @@ instances and shutdown):
              waits for its data connection: they go through, the upload
              ends 550
     abort    a client that goes away mid-upload leaves no lock behind
+    silent   a client that stops sending and keeps the connection is given
+             up after 60 seconds, 426, and the next writer gets through; a
+             client that sends something every 35 seconds is not.  Also a
+             JES submit, and with --ufsdir a UFS upload (takes 90 seconds)
     full     SB14 in a PDS with a full directory leaves no lock behind
     abend    a STOR that ABENDs, also with a recovery that ABENDs, leaves no
              lock behind (needs an FTPD built with -DFTPD_DEBUG_ABEND)
@@ -42,6 +46,7 @@ Exit status: 0 nothing failed, 1 a case failed, 2 the test could not run.
     test_store_lock.py --host H --port P --user U --pass PW
         [--only ...] [--iterations 20] [--members 25] [--lines 150]
         [--port2 P2] [--console 'mbt target console env --']
+        [--ufsdir /tmp]
 """
 import argparse
 import collections
@@ -57,6 +62,7 @@ import time
 
 TIMEOUT = 180
 WAIT = 10                   # the deadline of the lock, seconds
+SILENCE = 60                # an upload without a byte for this long is over
 
 FAILED = []
 PASSED = [0]
@@ -710,6 +716,124 @@ def case_abort(a):
     drop(a, pds, ps, name(a, "ABN"))
 
 
+class Silent:
+    """An upload of which the client sends a part and then nothing, with the
+    data connection left open."""
+
+    def __init__(self, a, target, data, site=None, cwd=None):
+        self.f = connect(a)
+        if site:
+            self.f.voidcmd(site)
+        if cwd:
+            self.f.cwd(cwd)
+        self.sock = self.f.transfercmd("STOR " + target)
+        self.sock.sendall(data)
+        self.since = time.time()
+        self.text, self.took = "", 0.0
+        self.thread = threading.Thread(target=self.answer)
+        self.thread.start()
+
+    def answer(self):
+        try:
+            self.text = self.f.voidresp()
+        except ftplib.all_errors as e:
+            self.text = str(e)
+        self.took = time.time() - self.since
+
+    def result(self):
+        self.thread.join()
+        quiet(self.sock.close)
+        quiet(self.f.quit)
+        return self.text, self.took
+
+
+def gave_up(up, what, ends):
+    text, took = up.result()
+    print("    %s after %.1f s: %s" % (what, took, text))
+    check(text.startswith("426") and
+          "no data for %d seconds" % SILENCE in text and ends in text,
+          "%s of a silent client ends 426 and says why" % what)
+    check(SILENCE - 5 < took < SILENCE + 15,
+          "%s is given up after %d s: %.1f s" % (what, SILENCE, took))
+
+
+def case_silent(a):
+    pds, slow, new = name(a, "SI"), name(a, "SIS"), name(a, "SIN")
+    old, sent = lines_of("OLD", 30), lines_of("HOLD", 60)
+    make_pds(a, pds)
+    make_ps(a, slow, ["old"])
+    drop(a, new)
+    f = connect(a)
+    put(f, "'%s(KEEP)'" % pds, old)
+    quiet(f.quit)
+
+    member = Silent(a, "'%s(KEEP)'" % pds, wire(sent[:50]))
+    fresh = Silent(a, "'%s'" % new, wire(sent[:50]), site=(
+        "SITE TRACKS PRI=5 SEC=5 RECFM=FB LRECL=80 BLKSIZE=3120"))
+    jcl = ["//SILENTJ JOB (1),'SILENT',CLASS=A,MSGCLASS=A",
+           "//S1 EXEC PGM=IEFBR14"]
+    jes = Silent(a, "SILENT.JCL", wire(jcl), site="SITE FILETYPE=JES")
+    ufs = None
+    if a.ufsdir:
+        ufs = Silent(a, "r520sil.txt", wire(sent[:50]), cwd=a.ufsdir)
+    else:
+        print("    SKIPPED: the UFS upload, no --ufsdir")
+
+    # sends something every 35 seconds, 70 seconds in all: not silent
+    trickled = {}
+
+    def trickle():
+        t = connect(a)
+        sock = t.transfercmd("STOR '%s'" % slow)
+        for i, line in enumerate(sent[:3]):
+            if i:
+                time.sleep(35)
+            quiet(sock.sendall, wire([line]))
+        quiet(sock.close)
+        trickled["r"] = reply(t.voidresp)
+        quiet(t.quit)
+
+    slowly = threading.Thread(target=trickle)
+    slowly.start()
+
+    # the next writer of the PDS: 450 while the silent one holds it
+    f = connect(a)
+    first, r = None, "450"
+    while r == "450" and time.time() - member.since < 2 * SILENCE:
+        r = put(f, "'%s(NEXT)'" % pds, lines_of("NEXT", 30))
+        first = first or r
+    took = time.time() - member.since
+    quiet(f.quit)
+    check(first == "450" and r == "250" and took < SILENCE + 2 * WAIT,
+          "the next writer of the PDS is answered %s, then %s %.1f s after "
+          "the silence began" % (first, r, took))
+
+    gave_up(member, "STOR of a member", "is incomplete")
+    gave_up(fresh, "STOR of a new data set", "was not kept")
+    gave_up(jes, "JES submit", "was purged")
+    if ufs:
+        gave_up(ufs, "UFS STOR", "is incomplete")
+        f = connect(a, None)
+        f.cwd(a.ufsdir)
+        quiet(f.delete, "r520sil.txt")
+        quiet(f.quit)
+
+    got = read(a, "'%s(KEEP)'" % pds)
+    print("    the member holds %d lines of the %d sent" %
+          (0 if isinstance(got, str) else len(got), 50))
+    check(not isinstance(got, str) and got == sent[:len(got)],
+          "the member holds the front of what was sent, as after a lost "
+          "connection")
+    check(str(read(a, "'%s'" % new)).startswith("550"),
+          "the new data set was not kept")
+    slowly.join()
+    check(trickled.get("r") == "250" and
+          read(a, "'%s'" % slow) == sent[:3],
+          "an upload with 35 s between its lines ends 250 and is whole: %s" %
+          trickled.get("r"))
+    drop(a, pds, slow, new)
+
+
 def case_full(a):
     dsn = name(a, "FULL")
     make_pds(a, dsn, dirblks=1, pri=2)
@@ -847,7 +971,8 @@ def case_shutdown(a):
 
 
 CASES = ["pds", "pdsappe", "alias", "member", "seq", "appeseq", "newseq",
-         "wait", "pending", "abort", "full", "abend", "instances", "shutdown"]
+         "wait", "pending", "abort", "silent", "full", "abend", "instances",
+         "shutdown"]
 NOT_BY_DEFAULT = ("full", "abend", "instances", "shutdown")
 
 
@@ -864,6 +989,7 @@ def main():
     p.add_argument("--lines", type=int, default=150)
     p.add_argument("--iterations", type=int, default=20)
     p.add_argument("--console")
+    p.add_argument("--ufsdir")
     a = p.parse_args()
 
     try:

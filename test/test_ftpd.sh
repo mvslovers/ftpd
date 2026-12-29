@@ -4980,9 +4980,12 @@ elif [ ! -f "$SL_PY" ]; then
     fail "test_store_lock.py is missing next to $0"
 else
     SL_OUT="$TMPDIR/storelock.out"
+    SL_UFS=""
+    [ "${UFS_AVAILABLE:-0}" = "1" ] && SL_UFS="--ufsdir /tmp"
+    # shellcheck disable=SC2086
     PYTHONDONTWRITEBYTECODE=1 python3 "$SL_PY" --host "$HOST" --port "$PORT" \
-        --user "$USER" --pass "$PASS" --iterations 5 \
-        --only pds,pdsappe,alias,member,seq,appeseq,newseq,wait,pending,abort,full \
+        --user "$USER" --pass "$PASS" --iterations 5 $SL_UFS \
+        --only pds,pdsappe,alias,member,seq,appeseq,newseq,wait,pending,abort,silent,full \
         > "$SL_OUT" 2>&1
     SL_RC=$?
     SL_ROWS=0

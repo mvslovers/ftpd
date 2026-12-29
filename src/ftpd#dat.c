@@ -265,6 +265,17 @@ data_pause(void)
 ** not take, every send() of libc370 has already waited that long. */
 #define DATA_SEND_STALL     10      /* seconds without progress */
 
+/* An upload that is silent for this long is over.  The client may be gone
+** without the connection having been closed, and the data set it writes stays
+** locked for as long as FTPD waits (#520).  Not IDLETIMEOUT: a transfer is
+** not idle time.  By the clock, and from the first recv() that found nothing,
+** so every byte that arrives starts it again. */
+#define DATA_RECV_STALL     60      /* seconds without a byte */
+
+/* What data_failed says about the transfer */
+#define DATA_LOST           1
+#define DATA_SILENT         2       /* DATA_RECV_STALL ran out */
+
 /* --------------------------------------------------------------------
 ** Establish data connection.
 ** For PORT: connect to client.
@@ -384,11 +395,17 @@ data_stopping(const ftpd_session_t *sess)
 /* --------------------------------------------------------------------
 ** Why the data connection of the last transfer failed, for the reply.
 ** ----------------------------------------------------------------- */
+#define DATA_STR(x)         #x
+#define DATA_SECONDS(x)     DATA_STR(x)
+
 const char *
 ftpd_data_why(const ftpd_session_t *sess)
 {
-    return data_stopping(sess) ? "FTPD is shutting down"
-                               : "data connection lost";
+    if (data_stopping(sess))
+        return "FTPD is shutting down";
+    if (sess->data_failed == DATA_SILENT)
+        return "no data for " DATA_SECONDS(DATA_RECV_STALL) " seconds";
+    return "data connection lost";
 }
 
 /* A transfer that failed stays failed: what is left of a listing must not
@@ -396,7 +413,7 @@ ftpd_data_why(const ftpd_session_t *sess)
 static int
 data_fail(ftpd_session_t *sess)
 {
-    sess->data_failed = 1;
+    sess->data_failed = DATA_LOST;
     return -1;
 }
 
@@ -452,7 +469,8 @@ ftpd_data_send(ftpd_session_t *sess, const void *buf, int len)
 
 /* --------------------------------------------------------------------
 ** Receive data from data connection.
-** Returns number of bytes received, 0 on EOF, or -1 on error or shutdown.
+** Returns number of bytes received, 0 on EOF, or -1 on error, shutdown or a
+** client that has sent nothing for DATA_RECV_STALL seconds.
 ** -1 is never the end of the file: the caller must not take what it has
 ** for the whole of it.
 ** ----------------------------------------------------------------- */
@@ -460,6 +478,7 @@ int
 ftpd_data_recv(ftpd_session_t *sess, void *buf, int len)
 {
     int *err = sess->data_errno;
+    time_t stalled = 0;         /* when recv() first found nothing */
     int rc;
 
     if (sess->data_failed)
@@ -506,8 +525,16 @@ ftpd_data_recv(ftpd_session_t *sess, void *buf, int len)
             break;
 
         if (rc < 0 && *err == EWOULDBLOCK) {
-            data_pause();
-            continue;
+            if (stalled == 0)
+                stalled = time(NULL);
+            if (time(NULL) - stalled < DATA_RECV_STALL) {
+                data_pause();
+                continue;
+            }
+            ftpd_log(LOG_ERROR, "%s: no data for %d seconds", __func__,
+                     DATA_RECV_STALL);
+            sess->data_failed = DATA_SILENT;
+            return -1;
         }
 
         ftpd_log(LOG_ERROR, "%s: recv failed, errno=%d", __func__, *err);

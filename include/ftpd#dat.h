@@ -44,7 +44,8 @@ int ftpd_data_send(ftpd_session_t *sess,
 /*
 ** Receive data from data connection.
 ** Returns bytes received (as many as have arrived, up to len), 0 on EOF, or
-** -1 on error or when FTPD is shutting down.
+** -1 on error, when FTPD is shutting down, or when the client has sent
+** nothing for 60 seconds.
 */
 int ftpd_data_recv(ftpd_session_t *sess,
                    void *buf, int len)                      asm("FTPDTRCV");
