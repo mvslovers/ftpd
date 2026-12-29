@@ -45,7 +45,7 @@ int ftpd_dsn_match_limit(const char *pattern, const char *name, int limit,
 
 /*
 ** The catalog level that holds every name a pattern can match: what has to be
-** read with LISTC LEVEL() before ftpd_dsn_match() filters the names.
+** read, before ftpd_dsn_match() filters the names.
 **
 ** pattern -- the resolved data set name or pattern: uppercase, no quotes, no
 **            trailing dot.  A name without '*' or '%' is the filter that
@@ -68,18 +68,17 @@ int ftpd_dsn_match_limit(const char *pattern, const char *name, int limit,
 **       '*.PROCLIB'), the pattern holds a '(' or the level is not a plain
 **       data set name (ftpd_dsn_valid()), or it does not fit in levelsz.
 **       level is untouched; the caller keeps the level it had.  The level
-**       ends up in LISTC LEVEL('...'), so only a checked name gets there.
+**       goes into the catalog search, so only a checked name gets there.
 */
 int ftpd_lvl_of(const char *pattern, char *level, int levelsz)   asm("FTPLVLOF");
 
 /*
-** Does LIST/NLST show this data set of the catalog level it read?
+** Does LIST/NLST show this data set of the catalog level it reads?
 **
-** The one decision both passes over the level share -- the count that tells
-** an empty result from a listing, and the listing itself.  An empty result is
-** answered 550 before the data connection is opened, since a 226 behind an
-** empty list leaves a client that expects a line (the Zowe FTP plugin)
-** waiting for it (#344).
+** An empty result is answered 550 before the data connection is opened,
+** since a 226 behind an empty list leaves a client that expects a line (the
+** Zowe FTP plugin) waiting for it (#344): the connection is opened with the
+** first name this keeps.
 **
 ** filter       -- the resolved name or pattern the client asked for, or
 **                 NULL when it asked for the whole level.
@@ -92,23 +91,5 @@ int ftpd_lvl_of(const char *pattern, char *level, int levelsz)   asm("FTPLVLOF")
 */
 int ftpd_lvl_keep(const char *filter, int has_wildcard, const char *dsn)
                                                             asm("FTPLVKEP");
-
-/*
-** The index of the first name of a catalog level that LIST/NLST shows, or -1
-** when it shows none.
-**
-** The count that tells an empty result from a listing only has to know
-** whether there is a first hit, so it stops there; a full count would match
-** every entry twice per command, once to count and once to print (#348).
-**
-** name_at -- answers the name at index i, or NULL at the end of the level.
-**            It is not called again after it has answered NULL, nor after
-**            the first name that is kept.
-** ctx     -- handed to name_at as it is.
-** filter and has_wildcard are those of ftpd_lvl_keep().
-*/
-int ftpd_lvl_first(const char *filter, int has_wildcard,
-                   const char *(*name_at)(void *ctx, int i), void *ctx)
-                                                            asm("FTPLVFST");
 
 #endif /* FTPD_LVL_H */

@@ -3,7 +3,7 @@
 **
 ** Catalog-based dataset access using libc370:
 ** - CWD: navigate dataset prefixes (quoted=absolute, unquoted=relative)
-** - LIST/NLST: __listds() for datasets, __listpd() for PDS members
+** - LIST/NLST: catalog search for data sets, __listpd() for PDS members
 ** - SIZE: __locate() + __dscbdv() for DSCB attributes
 ** - RETR/STOR/DELE/MKD/RMD/RNFR/RNTO/APPE: dataset I/O
 */
@@ -11,7 +11,9 @@
 #include "ftpd#rec.h"
 #include "ftpd#ses.h"
 #include "ftpd#aut.h"
+#include "ftpd#cat.h"
 #include "ftpd#dat.h"
+#include "ftpd#dsl.h"
 #include "ftpd#dsn.h"
 #include "ftpd#lmp.h"
 #include "ftpd#lse.h"
@@ -2036,13 +2038,81 @@ send_pds_entry(ftpd_session_t *sess, PDSLIST *pd, int nlst,
     }
 }
 
-/* Name at index i of a __listds() result, NULL at its end. */
-static const char *
-ds_name_at(void *ctx, int i)
-{
-    DSLIST **dsl = ctx;
+/* One data set listing, handed to the callbacks of the catalog walk. */
+struct dslist_run {
+    ftpd_session_t  *sess;
+    const char      *filter;        /* NULL: the whole level            */
+    int             has_wildcard;
+    int             nlst;
+    int             opened;         /* 150 sent, data connection open   */
+    int             no_data;        /* 425 sent                         */
+    int             locate_rc;      /* LOCATE failed, 0 for none        */
+};
 
-    return dsl[i] ? dsl[i]->dsn : NULL;
+/* After a shutdown or a lost data connection nothing more is read. */
+static int
+dslist_stop(void *ctx)
+{
+    struct dslist_run *run = ctx;
+
+    if (run->sess->server->flags & FTPD_QUIESCE)
+        return 1;
+    /* data_failed is that of the last transfer until this one is open */
+    return run->opened && run->sess->data_failed;
+}
+
+/* One catalog entry of the level.  The data connection is opened with the
+** first data set that is shown, so that a listing that shows none can still
+** be answered 550 (#344). */
+static int
+dslist_entry(void *ctx, int type, const char *name)
+{
+    struct dslist_run *run = ctx;
+    ftpd_session_t *sess = run->sess;
+    DSLIST ds;
+    int rc;
+
+    if (type != FTPD_CAT_NONVSAM)
+        return 0;
+    if (!ftpd_lvl_keep(run->filter, run->has_wildcard, name))
+        return 0;
+
+    if (run->nlst) {
+        memset(&ds, 0, sizeof(ds));
+        strncpy(ds.dsn, name, sizeof(ds.dsn) - 1);
+    } else {
+        rc = ftpd_dsl_fill(name, &ds);
+        if (rc == 8)
+            return 0;               /* uncataloged since the search */
+        if (rc != 0) {
+            run->locate_rc = rc;
+            ftpd_log(LOG_ERROR, "LIST: LOCATE %s failed, rc=%d", name, rc);
+            return 1;
+        }
+    }
+
+    if (!run->opened) {
+        ftpd_session_reply(sess, FTP_150,
+                           "Opening data connection for file list");
+        if (ftpd_data_open(sess) != 0) {
+            run->no_data = 1;
+            ftpd_session_reply(sess, FTP_425,
+                               "Cannot open data connection");
+            return 1;
+        }
+        run->opened = 1;
+
+        /* List header (z/OS format) */
+        if (!run->nlst) {
+            ftpd_data_printf(sess,
+                "Volume Unit    Referred Ext Used Recfm "
+                "Lrecl BlkSz Dsorg Dsname\r\n");
+        }
+    }
+
+    send_ds_entry(sess, &ds, run->nlst, sess->mvs_cwd);
+
+    return sess->data_failed;
 }
 
 /* --------------------------------------------------------------------
@@ -2213,7 +2283,10 @@ ftpd_mvs_list(ftpd_session_t *sess, const char *arg, int nlst)
         ** find a single exact dataset), fall back to DSCB lookup.
         */
         recfm[0] = '\0';
-        /* No identity window -- see the other __listds() below for why.
+        /* No identity window.  __listds() is not the plain catalog read it
+        ** looks like: it LINKs IDCAMS into this task, which sees whatever
+        ** ASXBSENV holds, but LISTC performs no per-entry data set
+        ** authorization, so a window would change nothing (#123).
         **
         ** NULL here also means "ran out of storage" (errno ENOMEM, #118),
         ** and that must not fall through to the DSCB lookup and a normal
@@ -2281,13 +2354,11 @@ ftpd_mvs_list(ftpd_session_t *sess, const char *arg, int nlst)
         __freepd(&pds);
     } else {
         /* --- Dataset listing --- */
-        DSLIST **dsl;
+        struct dslist_run run;
+        ftpd_cat_t cat;
         char level[FTPD_MAX_DSN_LEN + 2];
         int has_filter;
-        int has_wildcard;
-        int shown;
-        int i;
-        int list_errno;
+        int wrc;
 
         /* Determine if we need to filter results.
         ** "ls *" was normalized to no-arg above (prefix == cwd).
@@ -2297,8 +2368,6 @@ ftpd_mvs_list(ftpd_session_t *sess, const char *arg, int nlst)
         **   - without wildcards: prefix match on resolved name
         */
         has_filter = (arg && arg[0] && strcmp(arg, "*") != 0);
-        has_wildcard = (has_filter &&
-                        (strchr(arg, '*') || strchr(arg, '%')));
 
         /* The catalog level to read is the one that holds what the filter
         ** can match, which is not the working directory when the name is
@@ -2310,94 +2379,79 @@ ftpd_mvs_list(ftpd_session_t *sess, const char *arg, int nlst)
         if (has_filter)
             ftpd_lvl_of(prefix, level, sizeof(level));
 
-        /* No identity window here, and that is measured rather than assumed
-        ** -- the "confirm on TK5" this comment used to carry was confirmed
-        ** on 2026-09-07 (#123).
-        **
-        ** __listds() is not the plain catalog read it looks like.  libc370
-        ** routes it __listds() -> __listc() -> idcams(" LISTC LEVEL(...)"),
-        ** and idcams() LINKs IDCAMS into this very task, so IDCAMS does see
-        ** whatever ASXBSENV holds.  A window would therefore reach it.
-        **
-        ** It would have nothing to act on.  LISTC LEVEL performs no
-        ** per-entry data set authorization: on a stand where the started
-        ** task is an ordinary unprivileged userid, a session listed
-        ** SYS1.SECURE. (profile NONE for every group but RAKFADM) and got
-        ** both members back, under the STC identity and under the session's
-        ** alike -- while RETR of the same member was refused 550.
-        **
-        ** That is not a leak, it is how MVS works: a catalog LEVEL listing
-        ** returns names, and RACF DATASET profiles gate access rather than
-        ** catalog enumeration.  LISTC ENTRIES from TSO answers the same for
-        ** a data set you cannot read, and ISPF 3.4 shows it too.  The
-        ** boundary that matters sits one level in and is already enforced --
-        ** the member listing via __listpd() above, and the content via
-        ** RETR, both check and both run under the session ACEE.
-        **
-        ** So the original conclusion stands; only its reasoning was a guess.
-        ** Do not "fix" this by adding a window: it costs an address-space
-        ** wide ENQ per LIST and changes nothing.  #123's RAKF refusal named
-        ** for the started task does not come from here -- ruled out, along
-        ** with __locate(), by the same run. */
-        errno = 0;
-        dsl = __listds(level, "NONVSAM VOLUME", NULL);
-        list_errno = errno;
+        memset(&run, 0, sizeof(run));
+        run.sess = sess;
+        run.filter = has_filter ? prefix : NULL;
+        run.has_wildcard = (has_filter &&
+                            (strchr(arg, '*') || strchr(arg, '%')));
+        run.nlst = nlst;
 
-        /* NULL with ENOMEM is a storage shortage, not an empty level
-        ** (#118): answer it before the __locate() second opinion below
-        ** turns it into an empty listing and 226.  errno is cleared above
-        ** so a stale ENOMEM cannot misreport an empty level. */
-        if (ftpd_list_nomem(dsl, list_errno)) {
-            ftpd_log(LOG_ERROR, "LIST: out of storage listing %s",
-                     level);
+        /* The names come from the generic locate that LISTC LEVEL itself
+        ** issues, not from __listds(): IDCAMS stops at 1453 catalog entries
+        ** of any type and says nothing (#514).  ftpd_cat_walk() asks again
+        ** under longer prefixes until it has them all, and the entries are
+        ** sent as they arrive, so the storage used does not grow with the
+        ** level.
+        **
+        ** No identity window: the search performs no per-entry data set
+        ** authorization.  RACF DATASET profiles gate access, not catalog
+        ** enumeration -- ISPF 3.4 shows the name of a data set you cannot
+        ** read, too.  Measured with LISTC (#123) and with the search itself
+        ** (#514).  The boundary that matters sits one level in and is
+        ** enforced there: the member listing via __listpd() above, and the
+        ** content via RETR, both check and both run under the session ACEE.
+        ** A window would cost an address-space wide ENQ per LIST. */
+        memset(&cat, 0, sizeof(cat));
+        cat.ask = ftpd_dsl_ask;
+        cat.stop = dslist_stop;
+        cat.entry = dslist_entry;
+        cat.ctx = &run;
+        cat.area = malloc(FTPD_CAT_AREALEN);
+        if (!cat.area) {
+            ftpd_log(LOG_ERROR, "LIST: out of storage listing %s", level);
             ftpd_session_reply(sess, FTP_451,
-                               "Insufficient storage to list %s.",
-                               level);
+                               "Insufficient storage to list %s.", level);
             return 0;
         }
 
-        /* An empty level, and a level that holds nothing the filter lets
-        ** through, both come to the same answer.  It is given before the
-        ** data connection exists: a client that got 150 and then 226 for an
-        ** empty list was left waiting for a line (#344).  This also
-        ** replaces the __locate() second opinion that used to tell a level
-        ** that is cataloged and empty (an empty listing, 226) from one that
-        ** is not (550): neither shows a data set, and 550 is what z/OS FTP
-        ** says for both. */
-        shown = 0;
-        if (dsl && ftpd_lvl_first(has_filter ? prefix : NULL, has_wildcard,
-                                  ds_name_at, dsl) >= 0)
-            shown = 1;
-        if (shown == 0) {
-            if (dsl) __freeds(&dsl);
-            ftpd_session_reply(sess, FTP_550, "No data sets found.");
+        wrc = ftpd_cat_walk(&cat, level);
+        free(cat.area);
+        if (wrc == FTPD_CAT_FAIL)
+            ftpd_log(LOG_ERROR, "LIST: catalog search under %s failed, "
+                     "rc=%d reason=%08X", level, cat.rc, cat.reason);
+
+        if (run.no_data)
+            return 0;               /* 425 already sent */
+
+        if (!run.opened) {
+            /* Nothing was sent.  An empty level, and a level that holds
+            ** nothing the filter lets through, both come to the same answer,
+            ** given before the data connection exists: a client that got 150
+            ** and then 226 for an empty list was left waiting for a line
+            ** (#344). */
+            if (wrc == FTPD_CAT_FAIL || run.locate_rc != 0)
+                ftpd_session_reply(sess, FTP_451,
+                                   "Cannot read the catalog for %s.", level);
+            else if (wrc == FTPD_CAT_STOP)
+                ftpd_session_reply(sess, FTP_451,
+                                   "Transfer aborted: FTPD is shutting "
+                                   "down.");
+            else
+                ftpd_session_reply(sess, FTP_550, "No data sets found.");
             return 0;
         }
 
-        /* Open data connection */
-        ftpd_session_reply(sess, FTP_150,
-                           "Opening data connection for file list");
-        if (ftpd_data_open(sess) != 0) {
-            __freeds(&dsl);
-            ftpd_session_reply(sess, FTP_425,
-                               "Cannot open data connection");
+        /* A listing that is not complete is never answered 226.  A lost
+        ** data connection and a shutdown are answered 426 below. */
+        if ((wrc == FTPD_CAT_FAIL || run.locate_rc != 0) &&
+            !sess->data_failed) {
+            ftpd_data_close(sess);
+            ftpd_session_reply(sess, FTP_451,
+                               "Cannot read the catalog for %s.", level);
             return 0;
         }
-
-        /* List header (z/OS format) */
-        if (!nlst) {
-            ftpd_data_printf(sess,
-                "Volume Unit    Referred Ext Used Recfm "
-                "Lrecl BlkSz Dsorg Dsname\r\n");
-        }
-
-        for (i = 0; dsl[i] && !sess->data_failed; i++) {
-            if (!ftpd_lvl_keep(has_filter ? prefix : NULL, has_wildcard,
-                               dsl[i]->dsn))
-                continue;
-            send_ds_entry(sess, dsl[i], nlst, sess->mvs_cwd);
-        }
-        __freeds(&dsl);
+        if (wrc == FTPD_CAT_STOP)
+            sess->data_failed = 1;  /* stopped between two lines */
     }
 
     ftpd_data_close(sess);
