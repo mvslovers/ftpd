@@ -164,6 +164,13 @@ book explains the subject:
       into the master catalog needs UPDATE on that catalog. A catalog entry
       without a data set on its volume is not renamed any more, and
       #cmd("delete") removes it.], [@ug-data-rename],
+    [A stop with #cmd("/P FTPD") during a transfer ends the transfer with
+      #cmd("426") and then FTPD. Before, FTPD could end with the abend S0C1 or
+      SA03. One case remains (ftpd\#511).], [@ug-ops-stop],
+    [An upload that is cut off is answered #cmd("426"). A data set that it
+      created is deleted, and a half job is purged. A cut listing is answered
+      #cmd("426") as well. Before, FTPD answered #cmd("250") or #cmd("226").],
+      [@ug-data-cut, @ug-jes-submit],
   )
 ]
 

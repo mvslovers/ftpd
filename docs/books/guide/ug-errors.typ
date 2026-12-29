@@ -127,14 +127,18 @@ last column is the section with the session.
       [The started task is out of storage. Narrow the directory, or ask the
       operator to raise the region.], [@ug-data-list],
     [#cmd("426 Transfer aborted: data connection lost ...")],
-      [The connection broke during the transfer. What the client has is
-      incomplete. Start again.], [@ug-data-retr],
+      [The connection broke during the transfer, or FTPD was stopped
+      (#cmd("FTPD is shutting down")). What the client has is incomplete. Start
+      again.], [@ug-data-retr],
   )
 ]
 
 #tab(caption: [Errors when writing data sets])[
   #table(columns: (1.8in, 1fr, 1.5in),
     [Reply], [Cause and remedy], [Section],
+    [#cmd("426 Transfer aborted, ... was not kept.") or #cmd("... is incomplete.")],
+      [The upload did not arrive whole: the data connection failed, or FTPD was
+      stopped. Send the file again.], [@ug-data-cut],
     [#cmd("552 Requested file action aborted: out of space ...")],
       [The allocation was too small. Allocate more with #cmd("site primary"),
       #cmd("site secondary") and #cmd("site cylinders"). A retry with the same
@@ -278,6 +282,11 @@ last column is the section with the session.
     [#cmd("550 Spool file n not found for Jobid ...")],
       [The number after the point is past the output files of the job. The reply
       says how many there are.], [@ug-jes-output],
+    [#cmd("426 Transfer aborted, ... the job being received ...") or
+      #cmd("... nothing of it was submitted.")],
+      [The #cmd("put") of a job was cut off. Unless the text says that the job
+      may run, the half job does not start. Look at the list of jobs, then send
+      the file again.], [@ug-jes-submit],
     [#cmd("451 Unable to open JES checkpoint")],
       [FTPD cannot read the JES2 checkpoint. Ask the operator.],
       [@ug-jes],
@@ -306,9 +315,10 @@ last column is the section with the session.
     [#cmd("451 Read error on the server after N bytes: transfer is incomplete.")],
       [#cmd("get") of a UFS file stopped: the read failed. The local file is
       incomplete. Fetch it again.], [@ug-ufs-read-errors],
-    [#cmd("426 Connection closed; transfer aborted after N bytes.")],
-      [#cmd("get") of a UFS file stopped: the data connection broke. The local
-      file is incomplete. Fetch it again.], [@ug-ufs-read-errors],
+    [#cmd("426 Transfer aborted: data connection lost after N bytes.")],
+      [#cmd("get") of a UFS file stopped: the data connection broke, or FTPD was
+      stopped. The local file is incomplete. Fetch it again.],
+      [@ug-ufs-read-errors],
   )
 ]
 
