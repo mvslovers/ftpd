@@ -1,7 +1,9 @@
 /* TSTSTUB.H
 ** Server stubs for the tests that compile ftpd#mvs.c into the program: the
-** reply is recorded instead of sent, there is no data connection and no
-** ACEE to switch to.  Include once, ahead of ftpd#mvs.c.
+** reply is recorded instead of sent and there is no ACEE to switch to.  The
+** data connection always stands: STOR and APPE open the data set only after
+** it (#516), so a failed one would end them before the OPEN under test.
+** Include once, ahead of ftpd#mvs.c.
 */
 #ifndef TSTSTUB_H
 #define TSTSTUB_H
@@ -31,7 +33,7 @@ ftpd_session_reply(ftpd_session_t *s, int code, const char *fmt, ...)
     return 0;
 }
 
-int ftpd_data_open(ftpd_session_t *s)  { (void)s; return -1; }
+int ftpd_data_open(ftpd_session_t *s)  { (void)s; return 0; }
 int ftpd_racf_allowed(int rc) { return rc == 0 || rc == FTPD_RACF_NOTPROT; }
 void ftpd_acee_enter(ftpd_session_t *s) { (void)s; }
 void ftpd_acee_leave(ftpd_session_t *s) { (void)s; }
