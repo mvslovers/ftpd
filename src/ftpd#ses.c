@@ -72,6 +72,8 @@ ftpd_session_new(ftpd_server_t *server, int sock)
     return sess;
 }
 
+static int ftpd_session_reset_reported(ftpd_session_t *sess);
+
 /* --------------------------------------------------------------------
 ** Free session resources
 ** ----------------------------------------------------------------- */
@@ -89,6 +91,18 @@ ftpd_session_free(ftpd_session_t *sess)
         closesocket(sess->ctrl_sock);
 
     ftpd_ufs_free(sess);
+
+    /* An identity reset that failed (FTPD077E) can leave ASXBSENV on this
+    ** session's ACEE, and racf_logout() would then clear the field to zero,
+    ** which RAKF reads as "permitted".  Put the STC identity back first,
+    ** with the window's ENQ held; should that fail too, keep the ACEE in
+    ** storage instead of deleting it. */
+    if (sess->acee && racf_get_acee() == sess->acee) {
+        lock(&sess->server->acee_lock, LOCK_EXC);
+        if (ftpd_session_reset_reported(sess) != 0)
+            sess->acee = NULL;
+        unlock(&sess->server->acee_lock, LOCK_EXC);
+    }
 
     if (sess->acee)
         racf_logout(&sess->acee);
@@ -395,6 +409,20 @@ directory_full_abend(unsigned abcode, const char *verb)
 static int
 ftpd_session_scratch(ftpd_session_t *sess)
 {
+#ifdef FTPD_DEBUG_ABEND
+    /* SITE ABEND=SCRATCH: wait until another session has its window open,
+    ** then ABEND outside any window. */
+    if (sess->debug_abend_scratch) {
+        sess->debug_abend_scratch = 0;
+        ftpd_log_wto("FTPD072W DEBUG ABEND=SCRATCH WAITS SOCKET=%d",
+                     sess->ctrl_sock);
+        __asm__("STIMER WAIT,BINTVL==F'500'" : : : "0", "1", "14", "15");
+        ftpd_log_wto("FTPD072W DEBUG ABEND=SCRATCH FIRING SOCKET=%d",
+                     sess->ctrl_sock);
+        __asm__ __volatile__("MVI   0,0" : : : "memory"); /* force S0C4 */
+    }
+#endif
+
     ftpd_mvs_scratch(sess, sess->cur_new_dsn);
     sess->cur_new_dsn[0] = '\0';
 
@@ -402,18 +430,45 @@ ftpd_session_scratch(ftpd_session_t *sess)
 }
 
 /* --------------------------------------------------------------------
-** Put the STC identity back into ASXBSENV.
+** Put the STC identity back into ASXBSENV, if this task holds the window.
 **
-** A function of its own so ftpd_session_recover() can hand it to try(): the
-** MODESET inside racf_set_acee() is the one step of the recovery that can
-** ABEND again, and the client must be answered whether it does or not.
+** A function of its own so it can be handed to try(): the MODESET inside
+** racf_set_acee() is the one step of the recovery that can ABEND again, and
+** the client must be answered whether it does or not.
 ** ----------------------------------------------------------------- */
 static int
 ftpd_session_reset_identity(ftpd_session_t *sess)
 {
-    racf_set_acee(sess->server->stc_acee);
+#ifdef FTPD_DEBUG_ABEND
+    /* SITE ABEND=KEEP: the reset at session end fails too. */
+    if (sess->debug_abend_reset && sess->state == SESS_CLOSING) {
+        __asm__ __volatile__("MVI   0,0" : : : "memory"); /* force S0C4 */
+    }
+#endif
+
+    ftpd_acee_restore(sess->server);
 
     return 0;
+}
+
+/* --------------------------------------------------------------------
+** The reset under a try() of its own, with FTPD077E when it fails.
+** Returns what try() returned, 0 for a reset that ran.
+** ----------------------------------------------------------------- */
+static int
+ftpd_session_reset_reported(ftpd_session_t *sess)
+{
+    char code[FTPD_ABC_LEN];
+    int rc = try(ftpd_session_reset_identity, sess);
+
+    if (ftpd_abc_text(rc, code))
+        ftpd_log_wto("FTPD077E IDENTITY RESET ABENDED %s -- "
+                     "ASXBSENV MAY STILL HOLD A USER ACEE", code);
+    else if (rc < 0)
+        ftpd_log_wto("FTPD077E IDENTITY RESET NOT RUN, ESTAE FAILED -- "
+                     "ASXBSENV MAY STILL HOLD A USER ACEE");
+
+    return rc;
 }
 
 /* --------------------------------------------------------------------
@@ -442,7 +497,8 @@ ftpd_session_recover(ftpd_session_t *sess, unsigned abcode, const char *verb)
     FILE *fp;
     char code[FTPD_ABC_LEN];
 
-    /* 1. Reset the address-space-wide ASXBSENV to the STC identity.
+    /* 1. Reset the address-space-wide ASXBSENV to the STC identity, if the
+    ** ABEND left this task's window open.
     **
     ** ftpd switches that field to the session's ACEE around every operation
     ** that authorizes against it — data set OPEN has no parameter list to
@@ -450,18 +506,19 @@ ftpd_session_recover(ftpd_session_t *sess, unsigned abcode, const char *verb)
     ** (ftpd_acee_enter/leave, ftpd#aut.c).  An ABEND inside such a window
     ** skips the leave(), so the shared field is left holding this session's
     ** user, and every sibling TCB in the address space authorizes as that
-    ** user until something writes the field again.  Nobody else will:
-    ** racf_auth() and racf_login() do not touch ASXBSENV, and racf_logout()
-    ** only clears it — by __cas() against the ACEE it is deleting
-    ** (libc370/src/racf/raclgout.c:81) — so a foreign ACEE resting there is
-    ** deliberately left alone.  Putting the STC identity back is therefore
-    ** this handler's job and nobody else's.
+    ** user until something writes the field again.  racf_auth() and
+    ** racf_login() do not touch ASXBSENV, and racf_logout() only clears it —
+    ** by __cas() against the ACEE it is deleting
+    ** (libc370/src/mvs/racf/raclgout.c) — so putting the STC identity back
+    ** is this handler's job.
     **
-    ** It is also the fail-closed direction, provided the STC identity is
-    ** least-privilege: a concurrent session transiently pulled onto it can
-    ** then only lose authority, never gain it.  On a RAKF without a mapping
-    ** by STC name (TK5 before Update 6) the identity is STC/STCGROUP, which
-    ** is not least-privilege, and the switch is fail-open
+    ** Only this task's window: ftpd_acee_restore() leaves the field alone
+    ** unless this task holds the window's ENQ.  An ABEND outside a window
+    ** has switched nothing, and the field may then hold the identity of
+    ** another session that is inside its own window.
+    **
+    ** The STC identity should be least-privilege: until the next window
+    ** sets the field, it is what the address space rests on
     ** (docs/FTPD_RAKF_SETUP.md, section 5).
     **
     ** This runs first because it must hold even if a later cleanup step
@@ -474,16 +531,8 @@ ftpd_session_recover(ftpd_session_t *sess, unsigned abcode, const char *verb)
     ** at this point used to end the whole recovery before it reached the
     ** WTO and the reply (#258).  Should the reset ABEND anyway, the client
     ** is still answered below and the operator is told what is left. */
-    if (sess->server->authorized) {
-        int rc = try(ftpd_session_reset_identity, sess);
-
-        if (ftpd_abc_text(rc, code))
-            ftpd_log_wto("FTPD077E IDENTITY RESET ABENDED %s -- "
-                         "ASXBSENV MAY STILL HOLD A USER ACEE", code);
-        else if (rc < 0)
-            ftpd_log_wto("FTPD077E IDENTITY RESET NOT RUN, ESTAE FAILED -- "
-                         "ASXBSENV MAY STILL HOLD A USER ACEE");
-    }
+    if (sess->server->authorized)
+        ftpd_session_reset_reported(sess);
 
     /* 2. Release the identity window's ENQ, which the ABEND skipped past.
     ** MVS DEQs a task's ENQs at task termination, but recovery keeps the
@@ -744,11 +793,11 @@ ftpd_session_run(void *udata, CTHDWORK *work)
                 ** needs the session identity, and an ABEND with that window
                 ** open would leave the address space on a foreign ACEE with
                 ** the ENQ held -- the one state the design rules out.  Out
-                ** here the handler has finished, so the identity can simply
-                ** be put back, exactly as its own steps 1 and 2 do. */
+                ** here the handler has finished, so the two can be repaired
+                ** exactly as its own steps 1 and 2 do. */
                 if (sess->cur_new_dsn[0]) {
                     if (try(ftpd_session_scratch, sess) != 0) {
-                        racf_set_acee(server->stc_acee);
+                        ftpd_acee_restore(server);
                         unlock(&server->acee_lock, LOCK_EXC);
                         ftpd_mvs_free_dd(sess);
                         ftpd_log_wto("FTPD075E ABEND WHILE SCRATCHING %s -- "

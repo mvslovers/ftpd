@@ -21,6 +21,8 @@ when it belongs to uid 0 with mode `0755`.
 
 ### Fixed
 
+- **ABEND recovery no longer resets the identity while another session's
+  window is open.** This could fail that session's request with S913.
 - **Replies on the control connection are limited to a fixed length.** A
   reply longer than 509 characters is cut there and ends with CR LF like any
   other.

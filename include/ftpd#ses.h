@@ -124,6 +124,14 @@ struct ftpd_session {
                                     ** next MVS RETR ABENDs mid-transfer
                                     ** (cur_file set, data conn open) —
                                     ** debug builds only.               */
+    int             debug_hold;     /* SITE ABEND=HOLD: hold the next
+                                    ** identity window open             */
+    int             debug_abend_stor;    /* SITE ABEND=SCRATCH: ABEND
+                                    ** the next STOR mid-transfer ...   */
+    int             debug_abend_scratch; /* ... and the scratch of the
+                                    ** data set it created              */
+    int             debug_abend_reset;   /* SITE ABEND=KEEP: ABEND the
+                                    ** identity reset at session end    */
 #endif
 
     /* Idle tracking (heap — immune to SVC stack corruption) */

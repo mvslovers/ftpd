@@ -22,6 +22,8 @@
 #include "ftpd#jes.h"
 #ifdef FTPD_DEBUG_ABEND
 #include "ftpd#aut.h"            /* ftpd_acee_enter() — ABEND=LOCK  */
+#include <mvs/lock.h>            /* testlock() — ABEND=SHOW         */
+#include <mvs/racf.h>            /* racf_set_acee() — ABEND=STALE   */
 #endif
 
 /* --------------------------------------------------------------------
@@ -691,6 +693,45 @@ ftpd_site_dispatch(ftpd_session_t *sess, const char *arg)
                          sess->ctrl_sock);
             ftpd_session_reply(sess, FTP_200,
                 "DEBUG: next RETR will ABEND mid-transfer");
+            return 0;
+        }
+
+        /* The keywords below set up the cases of test/test_abend_identity.py
+        ** and do not ABEND by themselves. */
+        if (strcmp(arg + 5, "=SHOW") == 0) {
+            int held = testlock(&sess->server->acee_lock, LOCK_EXC);
+            const char *window = "BUSY";
+
+            if (held == 0)
+                window = "FREE";
+            else if (held == 8)
+                window = "MINE";
+            ftpd_session_reply(sess, FTP_200,
+                "DEBUG: identity %s, window %s", ftpd_debug_identity(sess),
+                window);
+            return 0;
+        }
+        if (strcmp(arg + 5, "=HOLD") == 0) {
+            sess->debug_hold = 1;
+            ftpd_session_reply(sess, FTP_200,
+                "DEBUG: next identity window will be held");
+            return 0;
+        }
+        if (strcmp(arg + 5, "=SCRATCH") == 0) {
+            sess->debug_abend_stor = 1;
+            sess->debug_abend_scratch = 1;
+            ftpd_session_reply(sess, FTP_200,
+                "DEBUG: next STOR and its cleanup will ABEND");
+            return 0;
+        }
+        /* The state a failed identity reset leaves behind: the field on
+        ** this session's ACEE and no window open.  KEEP lets the reset at
+        ** session end fail as well. */
+        if (strcmp(arg + 5, "=STALE") == 0 || strcmp(arg + 5, "=KEEP") == 0) {
+            sess->debug_abend_reset = (arg[6] == 'K');
+            racf_set_acee(sess->acee);
+            ftpd_session_reply(sess, FTP_200,
+                "DEBUG: identity left on this session");
             return 0;
         }
 

@@ -100,4 +100,15 @@ int ftpd_racf_allowed(int rc)                       asm("FTPRACOK");
 void ftpd_acee_enter(ftpd_session_t *sess)          asm("FTPACEEN");
 void ftpd_acee_leave(ftpd_session_t *sess)          asm("FTPACELV");
 
+/*
+** ABEND recovery: restore the STC identity only if this task holds the
+** window's ENQ.  Does not release it.
+*/
+void ftpd_acee_restore(ftpd_server_t *server)       asm("FTPACERS");
+
+#ifdef FTPD_DEBUG_ABEND
+/* "NONE", "STC", "OWN" or "OTHER": whose ACEE ASXBSENV holds. */
+const char *ftpd_debug_identity(ftpd_session_t *sess)  asm("FTPDBGID");
+#endif
+
 #endif /* FTPD_AUT_H */

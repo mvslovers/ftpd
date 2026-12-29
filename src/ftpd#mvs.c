@@ -3604,6 +3604,17 @@ mvs_store(ftpd_session_t *sess, const char *arg, int append)
         sess->cur_new_dsn[sizeof(sess->cur_new_dsn) - 1] = '\0';
     }
 
+#ifdef FTPD_DEBUG_ABEND
+    /* SITE ABEND=SCRATCH: ABEND with cur_new_dsn set, outside any window, so
+    ** that the session loop scratches the data set this STOR created. */
+    if (sess->debug_abend_stor) {
+        sess->debug_abend_stor = 0;
+        ftpd_log_wto("FTPD072W DEBUG ABEND=SCRATCH FIRING MID-STOR SOCKET=%d",
+                     sess->ctrl_sock);
+        __asm__ __volatile__("MVI   0,0" : : : "memory"); /* force S0C4 */
+    }
+#endif
+
     total = 0;
     recpos = 0;
     is_fixed = (fp->recfm & _FILE_RECFM_TYPE) == _FILE_RECFM_F;

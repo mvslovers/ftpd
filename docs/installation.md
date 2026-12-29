@@ -1273,10 +1273,10 @@ Without this, FTPD starts and refuses every login. The short version:
 
 **One security invariant:** the identity of the started task must stay
 least-privilege — no broad `ID(FTPD) ACCESS(ALTER)` dataset profiles. Per-user
-access is authorised against the *logged-in user's* identity, and the ABEND
-recovery path can transiently put a concurrent session on the started task's
-ACEE. While that identity is minimally privileged the switch can only lose
-authority; give it broad authority and the same switch becomes fail-open.
+access is authorised against the *logged-in user's* identity; while no such
+operation is running, the address space rests on the started task's ACEE.
+While that identity is minimally privileged, what is checked against it fails
+closed; give it broad authority and the same check becomes fail-open.
 `STC`/`STCGROUP` is such an identity.
 
 **Upgrading from 1.2.0 or earlier:** those releases logged on as `FTPD`/`USER`

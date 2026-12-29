@@ -589,15 +589,14 @@ so nothing FTPD does outside a user's session is checked.
 > **logged-in user's** identity.
 >
 > **Why it is an invariant:** after every operation that runs under a user's
-> identity, and after an unexpected ABEND in a session, FTPD puts the
+> identity, and after an unexpected ABEND inside one, FTPD puts the
 > address-space-wide security environment (`ASXBSENV`) back to the identity the
 > started task started with. Sessions run as concurrent subtasks sharing that
-> one field, so a concurrent session can be transiently pulled onto it. That is
-> fail-closed **only while that identity is minimally privileged**: a session
-> pulled onto it can lose authority, never gain it. Give it broad authority —
-> which is exactly what `STC/STCGROUP` is — and the same transient switch
-> becomes **fail-open**: a concurrent session's data set OPEN could momentarily
-> authorise with elevated access.
+> one field, and it is what the address space rests on while no user's
+> operation is running: what is done then is checked against it, not against a
+> user. That is fail-closed **only while that identity is minimally
+> privileged**. Give it broad authority — which is exactly what `STC/STCGROUP`
+> is — and the same check becomes **fail-open**.
 
 ---
 
