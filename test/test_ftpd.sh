@@ -4500,6 +4500,15 @@ printf '//* before the job\n/*JOBPARM LINES=5\n//F387G JOB (ACCT),'"'"'T'"'"',CL
 printf '//NINECHARS JOB (ACCT),'"'"'T'"'"',CLASS=A,MSGCLASS=X\n//S1 EXEC PGM=IEFBR14\n' \
     > "$TMPDIR/je_jh.jcl"
 
+# A X'00' byte: the reader takes a card only up to it, so FTPD reads it as a
+# blank.  In the name field that leaves no JOB statement, directly behind JOB
+# it leaves one, and in column 1 the card is data of the job.
+printf '//F387\000I JOB (ACCT),'"'"'T'"'"',CLASS=A,MSGCLASS=X\n//S1 EXEC PGM=IEFBR14\n' \
+    > "$TMPDIR/je_ji.jcl"
+printf '//F387J JOB\000\n//S1 EXEC PGM=IEFBR14\n' > "$TMPDIR/je_jj.jcl"
+printf '//F387K JOB (ACCT),'"'"'T'"'"',CLASS=A,MSGCLASS=X\n//S1 EXEC PGM=IEFBR14\n\000//* a comment\n' \
+    > "$TMPDIR/je_jk.jcl"
+
 je_stor ja "a job of its own, before the streams without one" 250
 je_stor jb "EXEC card without a JOB card" NOJOB
 je_stor jc "empty stream" NOJOB
@@ -4508,6 +4517,9 @@ je_stor je "plain data" NOJOB
 je_stor jf "JOB card behind DD DATA" NOJOB
 je_stor jg "comment and control card before the JOB card" 250
 je_stor jh "job name of nine characters, a job for JES2" 250
+je_stor ji "X'00' in the name field of the JOB card" NOJOB
+je_stor jj "X'00' directly behind JOB" 250
+je_stor jk "X'00' in column 1 of a card behind the JOB card" 250
 
 if [ -n "$JE_ID_ja" ] && [ -n "$JE_ID_jg" ] && [ -n "$JE_ID_jh" ] \
    && [ "$JE_ID_ja" != "$JE_ID_jg" ] && [ "$JE_ID_jg" != "$JE_ID_jh" ] \

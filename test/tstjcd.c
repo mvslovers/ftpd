@@ -332,6 +332,55 @@ job_in_column(int col)
     return one_card(buf);
 }
 
+/* A card with text b starting in column col behind text a. */
+static void
+at_column(char *buf, const char *a, int col, const char *b)
+{
+    memset(buf, ' ', 80);
+    buf[80] = '\0';
+    memcpy(buf, a, strlen(a));
+    memcpy(buf + col - 1, b, strlen(b));
+}
+
+/* The stream of one DD card followed by a JOB statement. */
+static int
+dd_then_job(const char *dd)
+{
+    const char *cards[3];
+
+    cards[0] = dd;
+    cards[1] = "//J JOB (A)";
+    cards[2] = NULL;
+    return has_job(cards);
+}
+
+/* Where JES2 4.1 stops to take a DD card for DD DATA, and what the internal
+** reader keeps to itself while card scan is off. */
+static void
+test_dd_data_edges(void)
+{
+    static const char *const scan[] = { "//X DD DATA", "/*SCAN", "//J JOB (A)",
+                                        NULL };
+    static const char *const scanx[] = { "//X DD DATA", "/*SCANX",
+                                         "//J JOB (A)", NULL };
+    static const char *const del[] = { "//X DD DATA", "/*DEL", "//J JOB (A)",
+                                       NULL };
+    char buf[81];
+
+    at_column(buf, "//X DD DATA", 72, "X");
+    CHECK(dd_then_job(buf) == 1, "DD DATA with column 72: not followed");
+    at_column(buf, "//X DD", 71, "DATA");
+    CHECK(dd_then_job(buf) == 1, "DATA from column 71 runs over column 72");
+    at_column(buf, "//X DD", 73, "DATA");
+    CHECK(dd_then_job(buf) == 1, "DATA in column 73 is not looked at");
+    at_column(buf, "//X DD", 68, "DATA");
+    CHECK(dd_then_job(buf) == 0, "DATA ending in column 71 hides");
+
+    CHECK(has_job(scan) == 0, "/*SCAN does not end DD DATA");
+    CHECK(has_job(scanx) == 1, "/*SCANX is no /*SCAN card");
+    CHECK(has_job(del) == 1, "/*DEL turns the card scan on again");
+}
+
 /* What JES2 takes for a JOB statement is wider than what FTPD puts the
 ** credentials behind: a reply that says "no job" must go by JES2 (#387). */
 static void
@@ -447,6 +496,7 @@ main(void)
 
     test_statement_end();
     test_no_job();
+    test_dd_data_edges();
 
     return mbt_test_summary("TSTJCD");
 }

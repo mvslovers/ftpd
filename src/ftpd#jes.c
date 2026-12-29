@@ -7,7 +7,8 @@
 ** Line-by-line processing (no bulk buffer):
 ** 1. Read byte-by-byte from data connection in ASCII
 ** 2. Split at ASCII LF (0x0A) — each line is one JCL card
-** 3. Convert each line ASCII→EBCDIC (CP037), pad to 80 with blanks
+** 3. Convert each line ASCII→EBCDIC (CP037), pad to 80 with blanks, take a
+**    X'00' byte for a blank
 ** 4. Hold back the JOB statement until its end is known, then inject
 **    USER= and PASSWORD= continuation lines behind it (ftpd#jcd.c)
 ** 5. jesirput() per card, jesircl2() to trigger JES2 processing
@@ -36,10 +37,16 @@
 /* --------------------------------------------------------------------
 ** Helper: build an 80-byte EBCDIC card from an ASCII line.
 ** Pads with ASCII blanks (0x20) to 80, then translates to EBCDIC.
+**
+** jesirput() takes a card only up to its first X'00' and fails on one that
+** starts with it, so a X'00' becomes a blank: the card JES2 reads is the card
+** the JOB statement is looked for in.
 ** ----------------------------------------------------------------- */
 static void
 build_card(ftpd_session_t *sess, const char *line, int linelen, char *card)
 {
+    int i;
+
     if (linelen > 80) linelen = 80;
     /* Pad with ASCII space (0x20), NOT C literal ' ' which is EBCDIC 0x40.
     ** The entire card will be converted a2e, so padding must be ASCII. */
@@ -51,6 +58,11 @@ build_card(ftpd_session_t *sess, const char *line, int linelen, char *card)
     /* Translate the full 80-byte card ASCII→EBCDIC (CP037) */
     if (sess->type == XFER_TYPE_A)
         ftpd_xlat_mvs_a2e((unsigned char *)card, 80);
+
+    for (i = 0; i < 80; i++) {
+        if (card[i] == '\0')
+            card[i] = ' ';
+    }
 }
 
 /* --------------------------------------------------------------------

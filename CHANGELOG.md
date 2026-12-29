@@ -69,6 +69,11 @@ when it belongs to uid 0 with mode `0755`.
   includes an empty stream, JCL sent in binary mode (`TYPE I`) from an ASCII
   file, and a stream of JES2 control cards only, such as `/*$` commands; JES2
   still reads those cards.
+- **A X'00' byte in submitted JCL is taken as a blank.** With `SITE
+  FILETYPE=JES`, JES2 got a card only up to its first X'00', while FTPD looked
+  at the whole card for the JOB statement. A card with X'00' in column 1 was
+  answered `451`, although the cards before it ran as a job. FTPD now puts a
+  blank for every X'00', so FTPD and JES2 read the same card. (#387)
 - **An upload whose data connection fails is no longer answered `250`.** FTPD
   took the error for the end of the file. It now answers `426`, with the same
   clean-up as above.

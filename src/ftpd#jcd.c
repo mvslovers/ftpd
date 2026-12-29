@@ -93,14 +93,19 @@ jcd_word(const char *card, int len, int i, const char *word)
 /* Look at a card as long as JES2 has no JOB statement of the stream yet.
 ** DD DATA turns the reader's card scan off up to the delimiter.  Only the
 ** bare form is followed: with parameters the delimiter may be another one,
-** and taking a card for data which JES2 reads would deny a job that runs. */
+** and taking a card for data which JES2 reads would deny a job that runs.
+** For the same reason DATA has to end the card for JES2: it starts in column
+** 71 at the latest and column 72 is blank, else the card is continued and
+** JES2 reads a JOB card behind it.  A SCAN control card is used up by the
+** internal reader itself and ends no data. */
 static void
 jcd_watch(ftpd_jcd_t *st, const char *card, int len)
 {
     int i;
 
     if (st->indata) {
-        if (len >= 2 && card[0] == '/' && card[1] == '*')
+        if (len >= 2 && card[0] == '/' && card[1] == '*' &&
+            !jcd_word(card, len, 0, "/*SCAN"))
             st->indata = 0;
         return;
     }
@@ -112,7 +117,8 @@ jcd_watch(ftpd_jcd_t *st, const char *card, int len)
         i += 2;
         while (i < len && card[i] == ' ')
             i++;
-        if (jcd_word(card, len, i, "DATA"))
+        if (i < JCD_CONTENT && jcd_word(card, len, i, "DATA") &&
+            (len <= JCD_CONTENT || card[JCD_CONTENT] == ' '))
             st->indata = 1;
     }
 }
