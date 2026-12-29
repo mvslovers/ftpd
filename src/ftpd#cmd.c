@@ -18,6 +18,7 @@
 #include "ftpd#ufs.h"
 #include "ftpd#jes.h"
 #include "ftpd#sit.h"
+#include "ftpd#msk.h"
 
 /* --------------------------------------------------------------------
 ** Helper: return human-readable name for the current TYPE setting.
@@ -559,6 +560,6 @@ ftpd_cmd_dispatch(ftpd_session_t *sess, const char *cmd, const char *arg)
     }
 
     /* Unknown command */
-    ftpd_session_reply(sess, FTP_500, "unknown command %s", cmd);
+    ftpd_session_reply(sess, FTP_500, FTPD_MSK_UNKNOWN "%s", cmd);
     return 0;
 }

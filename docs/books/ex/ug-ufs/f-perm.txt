@@ -3,19 +3,23 @@ ftp> cd /u/mvsce01
 ftp> dir
 229 Entering Extended Passive Mode (|||22000|)
 150 Opening data connection for file list
-drwxr-xr-x   2 1000     100           512 Dec 25 22:35 etc
+drwxr-xr-x   2 1000     100           512 Dec 29 06:38 etc
 226 Transfer complete
 ftp> mkdir work
 550 Permission denied
 ftp> put report.txt
 local: report.txt remote: report.txt
 229 Entering Extended Passive Mode (|||22000|)
+150 Opening data connection for /u/mvsce01/report.txt
 550 Permission denied
+26 bytes sent in 00:00 (0.53 KiB/s)
 ftp> cd /tmp
 250 HFS directory /tmp is the current working directory
 ftp> put report.txt
 local: report.txt remote: report.txt
 229 Entering Extended Passive Mode (|||22000|)
+150 Opening data connection for /tmp/report.txt
 550 Permission denied
+26 bytes sent in 00:00 (0.63 KiB/s)
 ftp> quit
 221 Quit command received. Goodbye.

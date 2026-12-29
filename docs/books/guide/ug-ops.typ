@@ -336,7 +336,8 @@ answer comes as messages on the console.
     [#cmd("TRACE ON"), #cmd("TRACE OFF")], [#cmd("FTPD080I TRACE ENABLED") and
       #cmd("FTPD081I TRACE DISABLED").],
     [#cmd("TRACE DUMP")], [FTPD writes the entries of the trace to the DD name
-      #cmd("STDOUT") and answers #cmd("FTPD082I") with their number.],
+      #cmd("STDOUT") and answers #cmd("FTPD082I") with their number. Since FTPD
+      1.4.0 a #cmd("PASS") line reads #cmd("PASS ********") there.],
     [#cmd("HELP")], [#cmd("FTPD020I"): the list of commands.],
     [#cmd("SHUTDOWN")], [The same as #cmd("/P FTPD").],
   )

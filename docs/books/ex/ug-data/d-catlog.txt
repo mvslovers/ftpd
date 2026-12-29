@@ -1,0 +1,1 @@
+[ERROR] LIST: catalog search under GONEQ failed, rc=4 reason=00000000

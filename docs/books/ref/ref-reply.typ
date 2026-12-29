@@ -9,6 +9,8 @@ good (5). A reply of several lines has a hyphen after the code in all lines but
 the last, as in #cmd("250-It is known to JES as JOB00042") followed by
 #cmd("250 Transfer completed successfully."). A client must read to the last
 line.
+A reply line holds at most 509 characters, the three digits of the code
+included\; FTPD cuts a longer line there and ends it with CR LF like any other.
 
 The text of a reply is meant for people. A client should act on the code. The
 texts that this book quotes are the ones of FTPD 1.4.0.
@@ -18,10 +20,16 @@ texts that this book quotes are the ones of FTPD 1.4.0.
 #tab(caption: [Reply codes of FTPD])[
   #table(columns: (0.55in, 1fr),
     [Code], [Meaning and where it occurs],
-    [#cmd("125")], [The data connection is open and the transfer starts: the
-      start of #cmd("RETR"), #cmd("STOR") and #cmd("APPE") for data sets, of
-      job submission, and of job lists and spool output.],
-    [#cmd("150")], [The transfer starts. Used by the UFS view.],
+    [#cmd("125")], [The transfer is announced: the start of #cmd("RETR"),
+      #cmd("STOR") and #cmd("APPE") for data sets, of job submission, and of job
+      lists and spool output. FTPD opens the data connection after it, so a
+      #cmd("425") can still follow, and on #cmd("STOR") and #cmd("APPE") a
+      #cmd("550") too.],
+    [#cmd("150")], [The transfer is announced, in the UFS view and for a
+      listing of data sets or members. FTPD opens the data connection after
+      it, so a #cmd("425") can
+      still follow, and on #cmd("STOR") in UFS an error of the file
+      (@ref-reply-ufs).],
     [#cmd("200")], [The command is accepted. #cmd("SITE") also uses it with a
       second line to name a problem with a word of the command
       (@ref-site-reply).],
@@ -73,7 +81,8 @@ texts that this book quotes are the ones of FTPD 1.4.0.
       is denied (in UFS also: the session got no UFS access, @ref-reply-ufs), the name exists already, the data set is under retention
       (@ref-site-retained), a data set listing shows nothing
       (#cmd("550 No data sets found.")), the volume of a data set is not mounted
-      (@ref-cmd-volume), a rename is refused (@ref-cmd-rename), or the view does
+      (@ref-cmd-volume), a rename is refused (@ref-cmd-rename), a binary or
+      EBCDIC upload can store nothing (@ref-site-truncate), or the view does
       not fit. A JOB statement
       that cannot take the credentials gets its own reply: @ref-reply-550-job.],
     [#cmd("552")], [The storage or the directory is used up and a retry gives the same answer:
@@ -93,6 +102,23 @@ data connection for a transfer. After #cmd("PASV") or #cmd("EPSV") FTPD waits
 connects to the client, and the connection can be refused. A data connection
 serves one transfer: the client sends a new #cmd("PORT"), #cmd("PASV") or
 #cmd("EPSV") for the next one.
+
+#idx("425", "target unchanged")
+A #cmd("STOR") or #cmd("APPE") that gets this reply has changed nothing (FTPD
+1.4.0): FTPD opens the data connection before it creates a data set or opens a
+data set, a member or a UFS file for writing. What existed keeps its content,
+and what did not exist is not there. So a new data set that MVS would not
+create, or a UFS file that could not be opened, is answered with #cmd("425")
+when the data connection fails as well. Up to FTPD 1.3.4 the target was opened
+first, and the #cmd("425") left an existing member, data set or UFS file empty
+after a #cmd("STOR").
+
+The other order has one effect on #cmd("550"): for a new data set that MVS does
+not create it follows the #cmd("125"), and for a UFS file that cannot be opened
+it follows the #cmd("150"). The refusals of a data set that exists (access,
+retention period, volume not mounted) come before the #cmd("125"). The
+#cmd("550") for an upload in #cmd("TYPE I") or #cmd("TYPE E") that can store
+nothing follows the #cmd("125") as well (@ref-site-truncate).
 
 #cmd("425 Cannot open passive connection") is the reply of #cmd("PASV") and
 #cmd("EPSV") when FTPD cannot set up the listening port. The causes are that
@@ -149,7 +175,7 @@ after a complete file.
 Up to FTPD 1.3.4, #cmd("STOR") of a data set and a job submission took a failed
 data connection for the end of the file and answered #cmd("250"), and a cut
 listing of data sets or UFS files was answered #cmd("226"). The texts of the
-other #cmd("426") replies were different.
+#cmd("426") replies for UFS files and for JES were different.
 
 == The 451 Reply <ref-reply-451>
 
@@ -164,6 +190,16 @@ causes are:
       (message #cmd("FTPD070E")); the session goes on.],
     [#cmd("Insufficient storage to list NAME.")],
       [The started task ran out of storage while it built a list of data sets.],
+    [#cmd("Cannot read the catalog for LEVEL.")],
+      [#cmd("LIST") or #cmd("NLST") of data sets: the catalog search failed, or,
+      for #cmd("LIST"), the catalog look-up of a data set. #cmd("STDOUT") has
+      the return code. The reply comes without #cmd("150"), or after it when a
+      part of the list has been sent. Before FTPD 1.4.0, a catalog that could
+      not be read was answered #cmd("550 No data sets found.").],
+    [#cmd("Transfer aborted: FTPD is shutting down.")],
+      [FTPD was stopped while it searched the catalog for a list of data sets,
+      and had sent nothing of it. After #cmd("150") the reply is #cmd("426")
+      (@ref-reply-426).],
     [#cmd("Read error on data set after N bytes: transfer is incomplete.")],
       [#cmd("RETR") of a data set could not read to the end.],
     [#cmd("Read error on the server after N bytes: transfer is incomplete.")],
@@ -188,6 +224,9 @@ causes are:
 == The UFS Replies for UFSD Return Codes <ref-reply-ufs>
 
 #idx("UFSD", "return codes")#idx("reply codes", "UFS")#idx("ufs_setuser")
+#cmd("STOR") opens the file after the data connection, so an error of this open
+follows the #cmd("150").
+
 FTPD 1.4.0 and later maps a return code of UFSD to a reply as follows. The
 number is the return code. It is the value that the log shows after
 #cmd("rc="). The text is the text after the reply code.

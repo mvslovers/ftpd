@@ -21,6 +21,36 @@ when it belongs to uid 0 with mode `0755`.
 
 ### Fixed
 
+- **Replies on the control connection are limited to a fixed length.** A
+  reply longer than 509 characters is cut there and ends with CR LF like any
+  other.
+- **A list of data sets no longer stops after 1453 catalog entries.** Up to
+  1.3.4 `LIST` and `NLST` read the catalog with a single query that holds no
+  more than 1453 entries of all types, data and index components and aliases
+  included. On a larger level the list ended early and was still answered
+  `226`, and a data set behind that point was reported as
+  `550 No data sets found.`, also when it was named exactly. Now the whole level
+  is read. Two replies change with this: when the catalog cannot be read, FTPD
+  answers `451 Cannot read the catalog for <level>.` where it answered `550`,
+  and a list that fails part way ends with `451`, not `226`. A large level
+  takes correspondingly longer.
+- **A `STOR` or `APPE` in `TYPE E` that stores nothing is no longer answered
+  `250`.** Up to 1.3.4 this happened when the data set had no usable record
+  length (a spanned data set with an `LRECL` of 8 or less) or when FTPD had no
+  storage for the record buffer: nothing was written, after a `STOR` an existing
+  data set was empty, and the client was told that the transfer had worked. Now
+  `TYPE E` answers `550`, as `TYPE I` does. In both types a data set that the
+  command created is deleted again.
+- **A `STOR` or `APPE` that is answered `425` leaves the server as it was.**
+  Up to 1.3.4 FTPD opened the target before the data connection was there. When
+  the connection could not be opened, which a client behind NAT or a firewall is
+  enough for, an existing member, data set or UNIX file was empty afterwards,
+  and a new one stayed behind, empty. Now nothing is created or opened for
+  writing until the connection stands. One reply changes with this: when a new
+  data set cannot be allocated, or a UNIX file cannot be opened, the `550`
+  follows the `125` or `150`. A refusal because of missing authority, a
+  retention period or a volume that is not mounted is still answered with the
+  `550` alone.
 - **`P FTPD` during a transfer no longer ends in an ABEND.** Up to 1.3.4 a
   running STOR or RETR did not look at the shutdown: FTPD ended with system
   ABEND S0C1 or SA03, the client got no reply, and a cut upload could stay on
@@ -48,6 +78,8 @@ when it belongs to uid 0 with mode `0755`.
 
 ### Changed
 
+- **The protocol trace no longer records the argument of `PASS`.** In the output
+  of `TRACE DUMP` a `PASS` line reads `PASS ********`.
 - **SMP installs `FTPD.LINKLIB` through the DD name `FTPLINK`**, no longer
   through `LINKLIB`, the name that the SMP procedures give to `SYS1.LINKLIB`.
   The data set keeps its name, and the upgrade from 1.3.x with the shipped jobs

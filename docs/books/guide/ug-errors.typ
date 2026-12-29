@@ -103,7 +103,11 @@ last column is the section with the session.
     [Reply], [Cause and remedy], [Section],
     [#cmd("550 Data set NAME not found")],
       [The data set is not cataloged under that name. Check the working
-      directory and the quotes.], [@ug-errors-names],
+      directory and the quotes. The reply also comes when the volume of the
+      user catalog is not mounted.], [@ug-errors-names, @ug-data-usercat],
+    [No reply, and the console shows #cmd("IEF238D FTPD")],
+      [The volume of a user catalog is not mounted. Ask the operator to answer
+      the request.], [@ug-data-usercat],
     [#cmd("550 Request nonexistent member NAME(MEMBER) to be sent.")],
       [The partitioned data set has no such member. List it first.],
       [@ug-data-pds],
@@ -124,8 +128,17 @@ last column is the section with the session.
       #cmd("**ASM") or #cmd("SYS2.A**"), or three or more #cmd("*") stand in
       a row. Put the #cmd("**") between periods.], [@ug-data-list-none],
     [#cmd("451 Insufficient storage to list ...")],
-      [The started task is out of storage. Narrow the directory, or ask the
-      operator to raise the region.], [@ug-data-list],
+      [The started task is out of storage. Ask the operator to raise the
+      region.], [@ug-data-list],
+    [#cmd("451 Cannot read the catalog for ...")],
+      [FTPD cannot read the catalog of the level, for example because the user
+      catalog cannot be opened. The level is not empty. Tell the administrator:
+      the log of FTPD (#cmd("STDOUT")) shows the return code.],
+      [@ug-data-list-catalog],
+    [#cmd("451 Transfer aborted: FTPD is shutting down.")],
+      [FTPD was stopped while it searched the catalog, before it had sent
+      anything of the list. Ask again after the restart.],
+      [@ug-data-list-catalog],
     [#cmd("426 Transfer aborted: data connection lost ...")],
       [The connection broke during the transfer, or FTPD was stopped
       (#cmd("FTPD is shutting down")). What the client has is incomplete. Start
@@ -139,6 +152,11 @@ last column is the section with the session.
     [#cmd("426 Transfer aborted, ... was not kept.") or #cmd("... is incomplete.")],
       [The upload did not arrive whole: the data connection failed, or FTPD was
       stopped. Send the file again.], [@ug-data-cut],
+    [#cmd("425 Cannot open data connection")],
+      [FTPD could not open the data connection, and nothing was written. In
+      passive mode the client has to reach the port that FTPD named, in active
+      mode FTPD has to reach the client. A firewall or NAT between them is a
+      common cause.], [_FTPD Reference_, "The 425 Reply"],
     [#cmd("552 Requested file action aborted: out of space ...")],
       [The allocation was too small. Allocate more with #cmd("site primary"),
       #cmd("site secondary") and #cmd("site cylinders"). A retry with the same
@@ -163,10 +181,12 @@ last column is the section with the session.
       [MVS did not create the data set. One cause: the first qualifier has no
       alias, and you have no UPDATE on the master catalog. The console then
       shows #cmd("RAKF000A") with that catalog. Ask the administrator for an
-      alias for the qualifier.], [@ug-security-dsn],
+      alias for the qualifier. For #cmd("put") and #cmd("append") the reply
+      follows the #cmd("125").], [@ug-security-dsn, @ug-data-stor],
     [#cmd("550 NAME is retained until DATE ... and is not opened for writing before then.")],
-      [The data set has not reached its expiration date and is not overwritten.
-      Delete it, or store under another name.], [@ug-data-retained],
+      [The data set has not reached its expiration date and is not written into.
+      Delete the data set as a whole, or store under another name.],
+      [@ug-data-retained],
     [#cmd("550 APPE needs a sequential data set or a new member")],
       [#cmd("append") to a partitioned data set without a member. Name the
       member.], [@ug-data-manage],
@@ -186,6 +206,10 @@ last column is the section with the session.
       [#cmd("delete"), #cmd("rmdir") or #cmd("rename") of a data set that
       another job holds, as a rule. Try again when it is free.],
       [@ug-data-manage],
+    [#cmd("550 NAME is retained until DATE ... and is not opened for writing before then.")],
+      [#cmd("delete") or #cmd("rename") of a member in a partitioned data set
+      whose expiration date has not come. The member is unchanged. Wait for the
+      date, or delete the data set as a whole if its members are not needed.], [@ug-data-retained],
     [#cmd("550 Rename fails: NAME does not exist.")],
       [The data set is no longer cataloged, for example because it was deleted
       after the client named it. Check the name with #cmd("dir").],
@@ -300,7 +324,7 @@ last column is the section with the session.
     [#cmd("550 Permission denied") (UFS view)],
       [UFSD does not permit the command for your user ID: the owner of the mount
       or the permissions of the directory or file. Ask the administrator of
-      UFSD.], [@ug-ufs-perm],
+      UFSD. For #cmd("put") the reply follows the #cmd("150").], [@ug-ufs-perm],
     [#cmd("450 File is locked")],
       [Another open file holds a lock on the UFS file. Try again later.],
       [@ug-ufs-errors],

@@ -56,6 +56,12 @@
 #       is refused and both data sets stay (#494)
 #   26. A stream without a JOB statement is answered 550 without a job id;
 #       one JES2 takes a job from keeps its 250 (#387)
+#   27. STOR and APPE whose data connection cannot be opened (425): what was
+#       there keeps its content, what the command would have created is not
+#       there; a refused open answers 550 after the 125 or 150 (#516)
+#   28. STOR and APPE in TYPE E and TYPE I without a usable record length:
+#       550, never 250; a data set the command created is gone, an existing
+#       one stays (#512)
 #
 # Test 13 reads the operator command F FTPD,STATS, which an FTP client cannot
 # reach.  Set FTPD_CONSOLE to a command that sends one operator command and
@@ -4519,6 +4525,290 @@ if [ -n "$JE_ID_jg" ] && grep -q "F387G .*$JE_ID_jg .*OUTPUT" "$TMPDIR/ftp_je_ls
 else
     fail "job $JE_ID_jg is not listed as F387G"
 fi
+
+# ============================================================
+# Test 27: STOR and APPE without a data connection (#516)
+#
+# A STOR that is answered 425 has to leave the server as it was.  The data
+# connection fails in three ways: PORT names a port nobody listens on, PASV
+# without the client ever connecting (FTPD waits 30 seconds), and no PORT or
+# PASV at all.  The command is sent with "quote", so that the client opens no
+# data connection of its own for it.
+# ============================================================
+section "Test 27: STOR and APPE without a data connection (425)"
+
+DSN_DCS="${HLQ}.TEST.DCSEQ"
+DSN_DCP="${HLQ}.TEST.DCPDS"
+DSN_DCN="${HLQ}.TEST.DCNEW"
+DSN_DCOK="${HLQ}.TEST.DCOK"
+DC_UFS="/tmp/ftpddc$$"
+
+printf 'OLD-000001\nOLD-000002\nOLD-000003\n' > "$TMPDIR/dc.old"
+echo "STILL-WORKS" > "$TMPDIR/dc.ok"
+
+DC_SITE="site recfm=fb
+site lrecl=80
+site blksize=3120
+site primary=2
+site secondary=1
+site tracks"
+
+# The command that makes the data connection of the next transfer fail
+dc_setup() {
+    case "$1" in
+        port) echo "quote PORT 127,0,0,1,0,1" ;;
+        pasv) echo "quote PASV" ;;
+    esac
+}
+
+# $1 label, $2 port|pasv|none, $3 STOR|APPE, $4 target, $5 kept|gone,
+# $6 commands ahead of it (SITE, cd).  The same session then reads the target
+# back and does a transfer that must work.
+dc_case() {
+    local label="$1" how="$2" verb="$3" target="$4" want="$5" pre="$6"
+    local log="$TMPDIR/dc.log" out="$TMPDIR/dc.out" bad=""
+
+    rm -f "$out"
+    ftp_run_wd "$DC_SITE
+$pre
+type ascii
+$(dc_setup "$how")
+quote $verb $target
+get $target $out
+put $TMPDIR/dc.ok '$DSN_DCOK'" "$log"
+
+    ftp_replies "$log" | grep -q '^425 ' || bad="no 425"
+    # a UFS case means nothing if the session stayed in the data set view
+    case "$pre" in
+        cd\ *) ftp_replies "$log" | grep -q '^250 HFS directory' ||
+                   bad="$bad; not in the UFS directory" ;;
+    esac
+    if [ "$want" = "kept" ]; then
+        if [ ! -f "$out" ]; then
+            bad="$bad; target cannot be read back"
+        elif ! diff -q "$TMPDIR/dc.old" \
+                <(tr -d '\r' < "$out" | sed 's/[[:space:]]*$//') >/dev/null; then
+            bad="$bad; content changed ($(wc -l < "$out" | tr -d ' ') lines left)"
+        fi
+    elif [ -f "$out" ]; then
+        bad="$bad; target exists ($(wc -c < "$out" | tr -d ' ') bytes)"
+    elif ! ftp_replies "$log" | grep -q '^550 '; then
+        bad="$bad; RETR of the target answered no 550"
+    fi
+    ftp_replies "$log" | grep -v '^221' | tail -1 | grep -qE '^(226|250) ' ||
+        bad="$bad; the next STOR in the session failed"
+
+    # what a failing case leaves behind must not decide the next one
+    if [ "$want" = "gone" ] && [ -f "$out" ]; then
+        ftp_run "$pre
+delete $target" /dev/null
+    fi
+
+    if [ -z "$bad" ]; then
+        pass "$label"
+    else
+        fail "$label: ${bad#; }"
+        ftp_replies "$log" | tail -8 | sed 's/^/    /'
+    fi
+}
+
+ftp_run "delete '$DSN_DCS'
+delete '$DSN_DCN'
+delete '$DSN_DCOK'
+rmdir '$DSN_DCP'" /dev/null
+
+FTP_OUT="$TMPDIR/dc_setup.log"
+ftp_run "$DC_SITE
+type ascii
+put $TMPDIR/dc.old '$DSN_DCS'
+mkdir '$DSN_DCP'
+put $TMPDIR/dc.old '$DSN_DCP(OLD)'
+cd /
+mkdir $DC_UFS
+cd $DC_UFS
+put $TMPDIR/dc.old old.txt" "$FTP_OUT"
+if [ "$(ftp_replies "$FTP_OUT" | grep -cE '^(226|250) Transfer')" -eq 3 ] &&
+   ftp_replies "$FTP_OUT" | grep -q '^257 .*'"$DC_UFS"; then
+    pass "set up a data set, a member and a UFS file"
+else
+    fail "set up of the Test 27 targets"
+    ftp_replies "$FTP_OUT" | sed 's/^/    /'
+fi
+
+for how in port pasv none; do
+    case $how in
+        port) DC_HOW="closed PORT" ;;
+        pasv) DC_HOW="PASV without a connect" ;;
+        none) DC_HOW="no PORT or PASV" ;;
+    esac
+    dc_case "STOR, $DC_HOW: the member keeps its content" \
+        $how STOR "'$DSN_DCP(OLD)'" kept
+    dc_case "STOR, $DC_HOW: no new member" \
+        $how STOR "'$DSN_DCP(NEW)'" gone
+    dc_case "STOR, $DC_HOW: the data set keeps its content" \
+        $how STOR "'$DSN_DCS'" kept
+    dc_case "STOR, $DC_HOW: no new data set" \
+        $how STOR "'$DSN_DCN'" gone
+    dc_case "STOR, $DC_HOW: the UFS file keeps its content" \
+        $how STOR old.txt kept "cd $DC_UFS"
+    dc_case "STOR, $DC_HOW: no new UFS file" \
+        $how STOR new.txt gone "cd $DC_UFS"
+done
+
+dc_case "APPE, closed PORT: the data set keeps its content" \
+    port APPE "'$DSN_DCS'" kept
+dc_case "APPE, closed PORT: no new data set" \
+    port APPE "'$DSN_DCN'" gone
+dc_case "APPE, closed PORT: no new member" \
+    port APPE "'$DSN_DCP(NEW)'" gone
+dc_case "STOR with SITE RETPD, closed PORT: no new data set" \
+    port STOR "'$DSN_DCN'" gone "site retpd=1"
+
+# An open that is refused is still a 550, and the session goes on.  A UFS
+# path below a directory that does not exist is refused by the open itself.
+# The file is opened after the data connection, so the 550 follows the 150.
+FTP_OUT="$TMPDIR/dc_refused.log"
+ftp_run_wd "$DC_SITE
+type ascii
+cd $DC_UFS
+put $TMPDIR/dc.ok nodir/x.txt
+put $TMPDIR/dc.ok '$DSN_DCOK'" "$FTP_OUT"
+if ftp_replies "$FTP_OUT" | grep -B1 '^550 ' | head -1 | grep -q '^150 ' &&
+   ftp_replies "$FTP_OUT" | grep -v '^221' | tail -1 | grep -qE '^(226|250) '
+then
+    pass "a UFS open that is refused answers 150, then 550, and the session goes on"
+else
+    fail "refused UFS open"
+    ftp_replies "$FTP_OUT" | tail -8 | sed 's/^/    /'
+fi
+
+# A new data set is allocated once the data connection stands.  When that
+# fails, the 550 follows the 125 and nothing is cataloged.
+FTP_OUT="$TMPDIR/dc_alloc.log"
+rm -f "$TMPDIR/dc.out"
+ftp_run_wd "site cylinders
+site primary=3000
+type ascii
+put $TMPDIR/dc.ok '$DSN_DCN'
+get '$DSN_DCN' $TMPDIR/dc.out
+$DC_SITE
+put $TMPDIR/dc.ok '$DSN_DCOK'" "$FTP_OUT"
+if ftp_replies "$FTP_OUT" | grep -B1 '^550 Cannot allocate dataset' |
+       head -1 | grep -q '^125 ' &&
+   [ ! -f "$TMPDIR/dc.out" ] &&
+   ftp_replies "$FTP_OUT" | grep -v '^221' | tail -1 | grep -qE '^(226|250) '
+then
+    pass "a data set that cannot be allocated answers 125, then 550, and is not there"
+else
+    fail "allocation that cannot be met"
+    ftp_replies "$FTP_OUT" | tail -8 | sed 's/^/    /'
+fi
+
+FTP_OUT="$TMPDIR/dc_clean.log"
+ftp_run "delete '$DSN_DCS'
+delete '$DSN_DCOK'
+rmdir '$DSN_DCP'
+cd /
+delete $DC_UFS/old.txt
+rmdir $DC_UFS" "$FTP_OUT"
+if [ "$(ftp_replies "$FTP_OUT" | grep -c '^250 ')" -ge 5 ]; then
+    pass "Test 27 targets removed"
+else
+    fail "cleanup of Test 27"
+    ftp_replies "$FTP_OUT" | sed 's/^/    /'
+fi
+
+# ============================================================
+# Test 28: a STOR that cannot store anything is never answered 250 (#512)
+#
+# A spanned data set with LRECL=8 has no room for a data byte behind the two
+# descriptor words, so STOR and APPE in TYPE E and TYPE I find no usable
+# record length.  The answer is 550, a data set the command created is gone
+# again, one that was there before stays.  An empty file sent in TYPE A is
+# what creates the latter.
+# ============================================================
+section "Test 28: STOR without a usable record length (#512)"
+
+DSN_ZRN="${HLQ}.TEST.ZRNEW"
+DSN_ZRE="${HLQ}.TEST.ZREXIST"
+
+echo "NOTHING-OF-THIS-CAN-BE-STORED" > "$TMPDIR/zr.in"
+: > "$TMPDIR/zr.empty"
+
+ZR_SITE="site recfm=vbs
+site lrecl=8
+site blksize=80
+site primary=1
+site secondary=1
+site tracks"
+
+# $1 label, $2 ebcdic|binary, $3 put|append, $4 target, $5 kept|gone
+zr_case() {
+    local label="$1" target="$4" want="$5"
+    local log="$TMPDIR/zr.log" out="$TMPDIR/zr.out" bad="" reply last
+
+    rm -f "$out"
+    ftp_run_wd "$ZR_SITE
+type $2
+$3 $TMPDIR/zr.in $target
+type ascii
+get $target $out" "$log"
+
+    # the reply that follows the first 125 is the one to the STOR
+    reply=$(ftp_replies "$log" | grep -A1 '^125 ' | sed -n 2p)
+    case "$reply" in
+        "550 Dataset has zero record length"*) ;;
+        *) bad="STOR answered '${reply:-nothing}'" ;;
+    esac
+    last=$(ftp_replies "$log" | grep -v '^221' | tail -1)
+    if [ "$want" = "kept" ]; then
+        echo "$last" | grep -qE '^(226|250) ' ||
+            bad="$bad; the data set is gone"
+    else
+        echo "$last" | grep -q '^550 ' ||
+            bad="$bad; the data set is still there"
+        # what a failing case leaves behind must not decide the next one
+        ftp_run "delete $target" /dev/null
+    fi
+
+    if [ -z "$bad" ]; then
+        pass "$label"
+    else
+        fail "$label: ${bad#; }"
+        ftp_replies "$log" | tail -8 | sed 's/^/    /'
+    fi
+}
+
+ftp_run "delete '$DSN_ZRN'
+delete '$DSN_ZRE'" /dev/null
+
+FTP_OUT="$TMPDIR/zr_setup.log"
+ftp_run "$ZR_SITE
+type ascii
+put $TMPDIR/zr.empty '$DSN_ZRE'" "$FTP_OUT"
+if ftp_replies "$FTP_OUT" | grep -q '^250 Transfer completed'; then
+    pass "set up an empty spanned data set with LRECL=8"
+else
+    fail "set up of the Test 28 target"
+    ftp_replies "$FTP_OUT" | sed 's/^/    /'
+fi
+
+for zr_type in ebcdic binary; do
+    case $zr_type in
+        ebcdic) ZR_T="TYPE E" ;;
+        binary) ZR_T="TYPE I" ;;
+    esac
+    zr_case "STOR, $ZR_T: 550, and no new data set" \
+        $zr_type put "'$DSN_ZRN'" gone
+    zr_case "APPE, $ZR_T: 550, and no new data set" \
+        $zr_type append "'$DSN_ZRN'" gone
+    zr_case "STOR, $ZR_T: 550, and the existing data set stays" \
+        $zr_type put "'$DSN_ZRE'" kept
+    zr_case "APPE, $ZR_T: 550, and the existing data set stays" \
+        $zr_type append "'$DSN_ZRE'" kept
+done
+
+ftp_run "delete '$DSN_ZRE'" /dev/null
 
 # ============================================================
 # Summary

@@ -155,8 +155,9 @@ A data set whose retention period has not expired is not opened for output:
 for an operator reply (IEC507D). That includes a data set carrying the
 expiration date 99000, which is no calendar date but is retained all the same.
 A PDS created with `SITE RETPD` is retained as
-a whole, so it takes no member until the period is over. `DELE` and `RMD` still
-remove a retained data set.
+a whole, so it takes no member until the period is over. `DELE` and `RNTO` of a
+member in such a PDS answer `550` too, and the PDS stays as it is. `DELE` and
+`RMD` of a whole data set still remove a retained data set.
 
 Keywords can be abbreviated the way z/OS allows, so scripts written for z/OS
 work unchanged: `PRI=`, `SEC=`, `TR`, `CY`, `REC=`, `LR=`, `BLK=`, `DIR=`,

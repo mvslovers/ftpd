@@ -293,7 +293,15 @@ The rules for names are in the _FTPD User's Guide_, "Working with Data Sets".
       cataloged); #cmd("501 ** must be preceded and followed by a period or blank")
       before the catalog is read, when a #cmd("**") is not a qualifier of its
       own or three or more #cmd("*") stand in a row (@ref-reply-501);
-      #cmd("451 Insufficient storage to list NAME."). FTPD 1.3.1 and earlier
+      #cmd("451 Insufficient storage to list NAME.")\;
+      #cmd("451 Cannot read the catalog for LEVEL."), when the catalog search
+      fails or, for #cmd("LIST"), the look-up of a data set, also after
+      #cmd("150")\; #cmd("451 Transfer aborted: FTPD is shutting down."), when
+      FTPD is stopped before it has sent anything of the list
+      (@ref-reply-451). The list holds every data set of the level that fits.
+      FTPD 1.3.4 and earlier read at most 1453 catalog entries of a level, of
+      all types, and answered a larger level with a short list and
+      #cmd("226"). FTPD 1.3.1 and earlier
       answered a data set listing that showed nothing with #cmd("150"), an
       empty list and #cmd("226") when the level held data sets or was a data
       set itself, took #cmd("**") inside a name as a wider #cmd("*"), and had no
@@ -373,7 +381,8 @@ The rules for names are in the _FTPD User's Guide_, "Working with Data Sets".
       (@ref-site-truncate). In #cmd("TYPE A") an empty line in a data set of
       a variable or undefined record format is stored as a record of one blank
       (_FTPD User's Guide_, "Uploading a Data Set"). In #cmd("TYPE I") and
-      #cmd("TYPE E") the length of a record is in @ref-site-truncate. Into a
+      #cmd("TYPE E") the length of a record is in @ref-site-truncate, with the
+      #cmd("550") for a data set into which nothing can be stored. Into a
       spanned data set (RECFM=VBS, or VB opened as spanned) every record is
       stored since FTPD 1.3.4 (LIBC/370 2.29.2); before, a text upload lost
       the end of a record that crossed a block boundary and was still answered
@@ -382,7 +391,9 @@ The rules for names are in the _FTPD User's Guide_, "Working with Data Sets".
       UFS: #cmd("150 Opening data connection for PATH") and
       #cmd("226 Transfer complete"). A file that exists is replaced. JES:
       submits the data as a job. A transfer that is cut off gets #cmd("426")
-      (@ref-reply-426).],
+      (@ref-reply-426). A #cmd("425") leaves the target unchanged, and a
+      #cmd("550") can follow the #cmd("125") or #cmd("150")
+      (@ref-reply-425).],
     [#cmd("APPE")], [MVS: appends to a sequential data set
       (#cmd("125 Appending to data set NAME")). Creates a data set or a member
       that does not exist. The access is that of #cmd("STOR"): UPDATE, and ALTER
@@ -415,7 +426,10 @@ Guide_, "Working with Data Sets", for the rules.]
 #tab(caption: [File management commands by view])[
   #table(columns: (0.9in, 1fr),
     [Command], [MVS view, UFS view, JES view],
-    [#cmd("DELE")], [MVS: deletes a data set or a member (#cmd("250 NAME deleted.")). UFS:
+    [#cmd("DELE")], [MVS: deletes a data set or a member (#cmd("250 NAME deleted.")). A
+      member of a partitioned data set whose retention period has not expired is
+      not deleted: #cmd("550") with the date (@ref-site-retained) (FTPD 1.4.0).
+      UFS:
       #cmd("250 File deleted"). JES: cancels the job and removes its output
       (@ref-cmd-jes).],
     [#cmd("MKD")], [MVS: creates a partitioned data set (#cmd("257 'NAME' created.")\; #cmd("501") for a name with a member, @ref-cmd-member); #cmd("SITE DIRECTORY")
@@ -428,7 +442,9 @@ Guide_, "Working with Data Sets", for the rules.]
     [#cmd("RMD")], [MVS: deletes a data set, never a member (#cmd("501") for a name with a member, @ref-cmd-member). UFS: #cmd("250 Directory removed")\; a directory that is not empty gets #cmd("550").],
     [#cmd("RNFR")], [MVS: #cmd("350 RNFR accepted. Please supply new name for RNTO."). UFS: #cmd("350 File exists, ready for destination").],
     [#cmd("RNTO")], [MVS: renames a data set or a member (#cmd("250 OLD renamed to NEW")). The command must
-      follow #cmd("RNFR") at once. For a data set see @ref-cmd-rename.
+      follow #cmd("RNFR") at once. For a data set see @ref-cmd-rename. A member of
+      a partitioned data set whose retention period has not expired is not
+      renamed: #cmd("550") with the date (@ref-site-retained) (FTPD 1.4.0).
       UFS: #cmd("502 Rename not supported for UFS").],
   )
 ]
@@ -444,6 +460,9 @@ In the MVS view the replies to a delete that fails are:
     [#cmd("550 DELE fails: NAME could not be allocated, it may be in use.")],
       [#cmd("DELE"), FTPD cannot allocate the data set, as a rule because
       another job holds it.],
+    [#cmd("550 NAME is retained until YYYY-MM-DD (YYYY.DDD) and is not opened for writing before then.")],
+      [#cmd("DELE") of a member, the retention period of the partitioned data
+      set has not expired. For the other texts see @ref-site-retained.],
     [#cmd("550 Cannot remove NAME, it could not be allocated and may be in use.")],
       [The same for #cmd("RMD").],
     [#cmd("550 DELE fails: NAME could not be deleted -- reason (IDCAMS rc=n).")],
@@ -573,12 +592,14 @@ failed part way, the data set keeps its old name.
 == Volumes That Are Not Mounted <ref-cmd-volume>
 
 #idx("volume", "not mounted")#idx("550", "volume not mounted")
-FTPD does not ask the operator to mount a volume. A volume that a command needs
+FTPD does not ask the operator to mount the volume of a data set. A volume that
+a command needs
 has to be mounted and its device online, every volume of a data set on several
 volumes. The reply is #cmd("550 NAME is on a volume that is not mounted."),
 with the name of the data set, also for a member. FTPD 1.3.4 and earlier let the
 system ask for the mount (#cmd("IEF238D")) and sent no reply until the request
-was answered.
+was answered. The volume of a user catalog is a different case
+(@ref-cmd-usercat).
 
 #tab(caption: [Commands on a volume that is not mounted])[
   #table(columns: (2.5in, 1fr),
@@ -603,6 +624,48 @@ was answered.
 
 #cmd("SITE VOLUME") refuses a volume that is not mounted when it is given
 (@ref-site).
+
+=== A User Catalog on a Volume That Is Not Mounted <ref-cmd-usercat>
+
+#idx("user catalog", "volume not mounted")#idx("IEF238D", "user catalog")
+The high level qualifier of a name can be an alias of a user catalog on a volume
+that is not mounted. For most commands the system then asks the operator
+(#cmd("IEF238D FTPD - REPLY DEVICE NAME OR 'CANCEL'.")), and FTPD sends no reply
+until the request is answered. Other sessions can be held up while the request
+is open. #cmd("RETR") does not ask. The replies are those after the answer
+#cmd("CANCEL").
+
+#tab(caption: [Commands below the alias of a user catalog that is not mounted])[
+  #table(columns: (1.7in, 0.8in, 1fr),
+    [Command], [Requests], [Reply],
+    [#cmd("LIST"), #cmd("NLST") of data set names], [one],
+      [#cmd("451 Cannot read the catalog for LEVEL.")],
+    [#cmd("LIST"), #cmd("NLST") of #cmd("'DSN(pattern)'")], [one],
+      [#cmd("550 No data sets found.")],
+    [#cmd("CWD"), name of two or more qualifiers without a period at the end],
+      [one], [#cmd("250"), the name becomes a prefix],
+    [#cmd("CWD"), the alias alone or a name with a period at the end], [none],
+      [#cmd("250")],
+    [#cmd("RETR") of a data set], [none], [#cmd("550 Data set NAME not found")],
+    [#cmd("RETR") of a member], [none],
+      [#cmd("550 Request nonexistent member NAME(MEMBER) to be sent.")],
+    [#cmd("STOR"), #cmd("APPE") of a data set], [two],
+      [#cmd("125") after the first request, then
+      #cmd("550 Cannot allocate dataset NAME")],
+    [#cmd("STOR") of a member], [one],
+      [#cmd("550 NAME(MEMBER) requests a nonexistent partitioned data set. Use MKD command to create it.")],
+    [#cmd("DELE") of a data set or member], [one],
+      [#cmd("550 DELE fails: NAME does not exist.")],
+    [#cmd("RNFR") of a data set or member], [one],
+      [#cmd("550 RNFR fails: NAME does not exist.")],
+    [#cmd("RNTO"), only the new name below the alias], [two],
+      [#cmd("550 Rename fails: NEW cannot be cataloged.")],
+    [#cmd("MKD")], [one], [#cmd("550 Cannot create NAME")],
+    [#cmd("RMD")], [one], [#cmd("550 \"NAME\" data set does not exist.")],
+    [#cmd("SIZE"), #cmd("MDTM")], [none],
+      [#cmd("502"), as for every name of the MVS view],
+  )
+]
 
 == Member Names <ref-cmd-member>
 
