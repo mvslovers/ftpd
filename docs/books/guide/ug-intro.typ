@@ -176,6 +176,17 @@ book explains the subject:
       #cmd("426") as well. Before, an upload to a data set or a job got
       #cmd("250"), and a listing of data sets or UFS files got #cmd("226").],
       [@ug-data-cut, @ug-jes-submit],
+    [A list of data sets holds every data set of the level. Before, FTPD read at
+      most 1453 catalog entries of all types: a larger level was listed short
+      with #cmd("226"), and a data set behind that point was answered
+      #cmd("550 No data sets found."), also when it was named exactly. A large
+      level takes correspondingly longer.], [@ug-data-list-catalog],
+    [A list of data sets whose catalog cannot be read is answered
+      #cmd("451 Cannot read the catalog for LEVEL."). Before, the reply was
+      #cmd("550 No data sets found."). A list that #cmd("/P FTPD") stops before
+      anything is sent is answered
+      #cmd("451 Transfer aborted: FTPD is shutting down.").],
+      [@ug-data-list-catalog],
     [A #cmd("put") or #cmd("append") whose data connection cannot be opened
       (#cmd("425")) leaves the target as it was, and creates nothing. Before, a
       #cmd("put") had emptied an existing member, data set or UFS file, and a

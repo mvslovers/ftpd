@@ -12,7 +12,8 @@ The sessions start after the login (@ug-first-login).
 
 #note[*Volumes have to be mounted beforehand.* FTPD does not ask the operator
 to mount a volume. A command that needs a volume that is not mounted is refused
-at once (@ug-data-volume).]
+at once (@ug-data-volume). A list of data sets whose user catalog is on such a
+volume is the exception (@ug-data-list-catalog).]
 
 Where a client command appears, the protocol command that it sends stands next
 to it. A different client may type a different command and send the same
@@ -159,7 +160,9 @@ NLST", has the rules.
 A list that is cut off, by a failed data connection or by a stop of FTPD, ends
 with #cmd("426 Transfer aborted: data connection lost.") or
 #cmd("426 Transfer aborted: FTPD is shutting down.") and not with #cmd("226").
-What the client shows is a part of the list.
+What the client shows is a part of the list. A stop before FTPD has sent
+anything of a list of data sets is answered
+#cmd("451 Transfer aborted: FTPD is shutting down.").
 
 === Absolute Names and Patterns <ug-data-list-abs>
 
@@ -252,7 +255,45 @@ The replies mean:
   #cmd("451 Insufficient storage to list IBMUSER."), with the prefix or the
   partitioned data set in place of #cmd("IBMUSER"). This is a shortage in the
   started task, not a missing prefix. Ask the operator to raise the region of
-  the started task, or narrow the working directory and ask again.
+  the started task.
+- *FTPD cannot read the catalog:* #cmd("451 Cannot read the catalog for IBMUSER."),
+  with the catalog level in place of #cmd("IBMUSER"). The level is not empty\;
+  FTPD does not know what is there (@ug-data-list-catalog).
+
+=== Large Levels and the Catalog <ug-data-list-catalog>
+
+#idx("LIST", "large level")#idx("NLST", "large level")#idx("catalog", "cannot be read")#idx("451", "catalog")
+A list of data sets holds every data set of the level that fits, however many
+entries the catalog has there. FTPD sends the names as it reads them from the
+catalog, so the storage it needs does not grow with the level. A large level
+takes correspondingly longer. #cmd("nlist") is less work than #cmd("dir"): for
+#cmd("dir"), FTPD also looks up every data set in the catalog and in the VTOC of
+its volume.
+
+FTPD 1.3.4 and earlier read at most 1453 catalog entries of a level, entries of
+all types, data and index components and aliases included. A larger level was
+listed short and answered #cmd("226"), and a data set behind that point was
+answered #cmd("550 No data sets found."), also when it was named exactly.
+
+When FTPD cannot read the catalog, the reply is
+#cmd("451 Cannot read the catalog for LEVEL."), with the catalog level
+(@ug-data-list-abs) in place of #cmd("LEVEL"). It comes without #cmd("150") when
+nothing has been sent. When the catalog fails after the list has begun, FTPD
+closes the data connection and sends the same reply, and what the client has is
+incomplete. #cmd("dir") is answered the same way when FTPD cannot look up one of
+the data sets in the catalog. The log in #cmd("STDOUT") names the cause, here
+for a level #cmd("GONEQ") whose user catalog cannot be opened:
+
+#screen(raw(read("../ex/ug-data/d-catlog.txt"), block: true))
+
+A failed look-up of one data set is logged as
+#cmd("LIST: LOCATE NAME failed, rc=n").
+
+A level whose first qualifier is an alias of a user catalog is read from that
+catalog. When the volume of the user catalog is not mounted, the system asks the
+operator with #cmd("IEF238D FTPD - REPLY DEVICE NAME OR 'CANCEL'."), and the
+client gets no reply until the request is answered. A client may give up
+before that. After the answer #cmd("CANCEL") the reply is the #cmd("451") above.
 
 == Downloading a Data Set <ug-data-retr>
 
@@ -871,6 +912,8 @@ already with the reply to #cmd("RNFR")).
 
 A listing is different:
 
+- *A user catalog* on a volume that is not mounted stops a list of data sets
+  until the operator answers (@ug-data-list-catalog).
 - *The names of the data sets* come from the catalog. #cmd("dir") lists a data
   set on a volume that is not mounted and shows the volume in the first column,
   here #cmd("GONE01"), with no attributes.

@@ -293,7 +293,15 @@ The rules for names are in the _FTPD User's Guide_, "Working with Data Sets".
       cataloged); #cmd("501 ** must be preceded and followed by a period or blank")
       before the catalog is read, when a #cmd("**") is not a qualifier of its
       own or three or more #cmd("*") stand in a row (@ref-reply-501);
-      #cmd("451 Insufficient storage to list NAME."). FTPD 1.3.1 and earlier
+      #cmd("451 Insufficient storage to list NAME.")\;
+      #cmd("451 Cannot read the catalog for LEVEL."), when the catalog search
+      fails or, for #cmd("LIST"), the look-up of a data set, also after
+      #cmd("150")\; #cmd("451 Transfer aborted: FTPD is shutting down."), when
+      FTPD is stopped before it has sent anything of the list
+      (@ref-reply-451). The list holds every data set of the level that fits.
+      FTPD 1.3.4 and earlier read at most 1453 catalog entries of a level, of
+      all types, and answered a larger level with a short list and
+      #cmd("226"). FTPD 1.3.1 and earlier
       answered a data set listing that showed nothing with #cmd("150"), an
       empty list and #cmd("226") when the level held data sets or was a data
       set itself, took #cmd("**") inside a name as a wider #cmd("*"), and had no
@@ -588,7 +596,8 @@ has to be mounted and its device online, every volume of a data set on several
 volumes. The reply is #cmd("550 NAME is on a volume that is not mounted."),
 with the name of the data set, also for a member. FTPD 1.3.4 and earlier let the
 system ask for the mount (#cmd("IEF238D")) and sent no reply until the request
-was answered.
+was answered. The one exception is a list of data sets whose user catalog is on
+a volume that is not mounted: there the system still asks.
 
 #tab(caption: [Commands on a volume that is not mounted])[
   #table(columns: (2.5in, 1fr),
@@ -608,6 +617,10 @@ was answered.
     [#cmd("CWD")], [#cmd("250"), the name becomes a prefix],
     [#cmd("LIST"), #cmd("NLST") of data set names], [the names\; #cmd("LIST")
       shows the volume and no attributes],
+    [#cmd("LIST"), #cmd("NLST") of data set names whose user catalog is on the
+      volume],
+      [none until the operator answers #cmd("IEF238D")\; after #cmd("CANCEL"),
+      #cmd("451 Cannot read the catalog for LEVEL.")],
   )
 ]
 

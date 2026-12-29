@@ -124,8 +124,17 @@ last column is the section with the session.
       #cmd("**ASM") or #cmd("SYS2.A**"), or three or more #cmd("*") stand in
       a row. Put the #cmd("**") between periods.], [@ug-data-list-none],
     [#cmd("451 Insufficient storage to list ...")],
-      [The started task is out of storage. Narrow the directory, or ask the
-      operator to raise the region.], [@ug-data-list],
+      [The started task is out of storage. Ask the operator to raise the
+      region.], [@ug-data-list],
+    [#cmd("451 Cannot read the catalog for ...")],
+      [FTPD cannot read the catalog of the level, for example because the user
+      catalog cannot be opened. The level is not empty. Tell the administrator:
+      the log of FTPD (#cmd("STDOUT")) shows the return code.],
+      [@ug-data-list-catalog],
+    [#cmd("451 Transfer aborted: FTPD is shutting down.")],
+      [FTPD was stopped while it searched the catalog, before it had sent
+      anything of the list. Ask again after the restart.],
+      [@ug-data-list-catalog],
     [#cmd("426 Transfer aborted: data connection lost ...")],
       [The connection broke during the transfer, or FTPD was stopped
       (#cmd("FTPD is shutting down")). What the client has is incomplete. Start
