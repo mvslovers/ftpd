@@ -31,6 +31,14 @@ when it belongs to uid 0 with mode `0755`.
   `SITE FILETYPE=JES` is purged, not submitted. One case remains: while FTPD
   waits up to 30 seconds for the client to open the passive data connection,
   `P FTPD` can still end in an ABEND.
+- **A stream without a JOB statement no longer gets the job number of an
+  earlier job.** With `SITE FILETYPE=JES`, JES2 throws away a stream that has
+  no JOB statement, but FTPD answered `250-It is known to JES as JOBnnnnn`
+  with the number of a job that had been submitted before, possibly by another
+  user. The reply is now `550 No JOB statement found; job not submitted`. This
+  includes an empty stream, JCL sent in binary mode (`TYPE I`) from an ASCII
+  file, and a stream of JES2 control cards only, such as `/*$` commands; JES2
+  still reads those cards.
 - **An upload whose data connection fails is no longer answered `250`.** FTPD
   took the error for the end of the file. It now answers `426`, with the same
   clean-up as above.

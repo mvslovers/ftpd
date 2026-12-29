@@ -16,6 +16,11 @@
 #define JCD_COMMA_MAX   70
 #define JCD_CONT_START  15
 
+/* How far the JES2 4.1 reader looks (HASPRDR): for the blank that ends the
+** name field up to column 68, for the operation up to column 70. */
+#define JCD_JES_NAMEEND 68
+#define JCD_JES_OPER    69
+
 /* Spelled out: the EBCDIC letters are not contiguous, so no range test. */
 static const char jcd_namechars[] =
     "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789@#$";
@@ -52,6 +57,70 @@ ftpd_jcd_is_job(const char *card, int len)
     i += 3;
 
     return i == len || card[i] == ' ';
+}
+
+/* The operation field as JES2 finds it in a JCL card: its index, or -1 when
+** the card is none JES2 looks at that far.  The name field is not checked. */
+static int
+jcd_operation(const char *card, int len)
+{
+    int i;
+
+    if (len < 3 || card[0] != '/' || card[1] != '/' || card[2] == '*')
+        return -1;
+
+    i = 2;
+    while (i < len && i < JCD_JES_NAMEEND && card[i] != ' ')
+        i++;
+    if (i >= len || i >= JCD_JES_NAMEEND)
+        return -1;
+    while (i < len && i < JCD_JES_OPER && card[i] == ' ')
+        i++;
+    return i;
+}
+
+/* Is the word at index i of the card, followed by a blank or the end? */
+static int
+jcd_word(const char *card, int len, int i, const char *word)
+{
+    int n = (int)strlen(word);
+
+    if (i < 0 || len - i < n || memcmp(card + i, word, (size_t)n) != 0)
+        return 0;
+    return i + n == len || card[i + n] == ' ';
+}
+
+/* Look at a card as long as JES2 has no JOB statement of the stream yet.
+** DD DATA turns the reader's card scan off up to the delimiter.  Only the
+** bare form is followed: with parameters the delimiter may be another one,
+** and taking a card for data which JES2 reads would deny a job that runs. */
+static void
+jcd_watch(ftpd_jcd_t *st, const char *card, int len)
+{
+    int i;
+
+    if (st->indata) {
+        if (len >= 2 && card[0] == '/' && card[1] == '*')
+            st->indata = 0;
+        return;
+    }
+
+    i = jcd_operation(card, len);
+    if (jcd_word(card, len, i, "JOB")) {
+        st->has_job = 1;
+    } else if (jcd_word(card, len, i, "DD")) {
+        i += 2;
+        while (i < len && card[i] == ' ')
+            i++;
+        if (jcd_word(card, len, i, "DATA"))
+            st->indata = 1;
+    }
+}
+
+int
+ftpd_jcd_no_job(const ftpd_jcd_t *st)
+{
+    return !st || !st->has_job;
 }
 
 void
@@ -116,6 +185,10 @@ ftpd_jcd_feed(ftpd_jcd_t *st, char *card, int len)
 
     if (!st || !card || len < 0 || st->phase == 3)
         return st ? jcd_refuse(st) : FTPD_JCD_REFUSE;
+
+    /* In every phase, and before DONE changes the card. */
+    if (!st->has_job)
+        jcd_watch(st, card, len);
 
     if (st->phase == 2)
         return FTPD_JCD_PASS;

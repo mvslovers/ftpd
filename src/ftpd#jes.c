@@ -11,6 +11,8 @@
 ** 4. Hold back the JOB statement until its end is known, then inject
 **    USER= and PASSWORD= continuation lines behind it (ftpd#jcd.c)
 ** 5. jesirput() per card, jesircl2() to trigger JES2 processing
+** 6. A stream without a JOB statement is answered 550: the reader hands back
+**    the number of an earlier job for it
 **
 ** USER/PASSWORD injection follows mvsmf/src/jobsapi.c process_jobcard().
 */
@@ -260,6 +262,10 @@ ftpd_jes_submit(ftpd_session_t *sess)
     /* The stream ended inside the JOB statement: what is held is no job. */
     if (ftpd_jcd_unfinished(&js.jcd)) goto refused;
 
+    /* No JOB statement for JES2: it makes no job of the stream, and the
+    ** jobid the reader hands back is that of an earlier one (#387). */
+    if (ftpd_jcd_no_job(&js.jcd)) goto no_job;
+
     ftpd_data_close(sess);
 
     ftpd_log(LOG_INFO, "JES: closing internal reader, %d cards, %ld bytes",
@@ -323,7 +329,8 @@ cut_off:
         what = rc < 0 ? "the job being received could not be purged and "
                         "may run"
                       : "the job being received was purged";
-        if (jesircl2(intrdr, jobid_raw) == 0) {
+        /* Without a JOB statement the jobid is another job's (#387). */
+        if (jesircl2(intrdr, jobid_raw) == 0 && !ftpd_jcd_no_job(&js.jcd)) {
             memcpy(jobid, jobid_raw, 8);
             jobid[8] = '\0';
         }
@@ -361,6 +368,17 @@ refused:
     ftpd_session_reply(sess, FTP_550,
                        "JOB statement cannot be continued with the "
                        "credentials; job not submitted");
+    return 0;
+
+no_job:
+    ftpd_data_close(sess);
+    ftpd_log(LOG_INFO, "JES: no JOB statement in the stream, %d cards, "
+             "%ld bytes, no job submitted", js.cardcount, total);
+    rc = jesircls(intrdr);
+    if (rc != 0)
+        ftpd_log(LOG_ERROR, "JES: jesircls() failed rc=%d", rc);
+    ftpd_session_reply(sess, FTP_550,
+                       "No JOB statement found; job not submitted");
     return 0;
 }
 

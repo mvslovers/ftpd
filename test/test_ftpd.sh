@@ -54,6 +54,8 @@
 #   25. RNFR/RNTO and DELE of data sets and members on mounted volumes: the
 #       new name holds the data, the old one is gone, a name that is taken
 #       is refused and both data sets stay (#494)
+#   26. A stream without a JOB statement is answered 550 without a job id;
+#       one JES2 takes a job from keeps its 250 (#387)
 #
 # Test 13 reads the operator command F FTPD,STATS, which an FTP client cannot
 # reach.  Set FTPD_CONSOLE to a command that sends one operator command and
@@ -4237,6 +4239,8 @@ printf '//F383M JOB MSGCLASS=X\n//S1 EXEC PGM=IEFBR14\n' > "$TMPDIR/je_m.jcl"
 printf '//F383Z JOB (ACCT),'"'"'T'"'"',CLASS=A\n//S1 EXEC PGM=IEFBR14\n' > "$TMPDIR/je_z.jcl"
 
 # je_stor FILE LABEL EXPECTED-REPLY: submit one stream in the JES view.
+# EXPECTED-REPLY is 250, 550 (the JOB statement is refused) or NOJOB (the
+# stream has no JOB statement, Test 26).
 je_stor() {
     local f="$1" label="$2" want="$3"
     ftp_run "site filetype=jes
@@ -4252,7 +4256,9 @@ put $TMPDIR/je_$f.jcl je_$f.jcl" "$TMPDIR/ftp_je_$f.log"
             fail "$label: not submitted"; tail -6 "$TMPDIR/ftp_je_$f.log" | sed 's/^/    /'
         fi
     else
-        if grep -q '^550 JOB statement cannot be continued' "$TMPDIR/ftp_je_$f.log" \
+        local reply='^550 JOB statement cannot be continued'
+        [ "$want" = NOJOB ] && reply='^550 No JOB statement found'
+        if grep -q "$reply" "$TMPDIR/ftp_je_$f.log" \
            && ! grep -q 'It is known to JES' "$TMPDIR/ftp_je_$f.log"; then
             pass "$label: refused with 550, no job id"
         else
@@ -4462,6 +4468,57 @@ ren_case "DELE the member"         "250"       "delete '$DSN_LIB(TWO)'"
 ren_case "DELE it again"           "550"       "delete '$DSN_LIB(TWO)'"
 ren_case "RNTO the PDS"            "250"       "rename '$DSN_LIB' '$DSN_NEW'"
 ren_case "RMD the PDS"             "250"       "rmdir '$DSN_NEW'"
+
+# ============================================================
+# Test 26: a stream without a JOB statement (#387)
+#
+# JES2 throws such a stream away, and the internal reader hands back the
+# number of the job it took last, which FTPD reported with 250.  Each stream
+# without a job is sent behind one that has a job, so there is a number to
+# report.  A card JES2 takes for a JOB statement and FTPD does not (a name of
+# nine characters) is still a job of its own and keeps its 250.
+# Uses je_stor of Test 22.
+# ============================================================
+section "Test 26: stream without a JOB statement (#387)"
+
+printf '//F387A JOB (ACCT),'"'"'T'"'"',CLASS=A,MSGCLASS=X\n//S1 EXEC PGM=IEFBR14\n' \
+    > "$TMPDIR/je_ja.jcl"
+printf '//S1 EXEC PGM=IEFBR14\n' > "$TMPDIR/je_jb.jcl"
+: > "$TMPDIR/je_jc.jcl"
+printf '//* a comment\n//* X JOB\n' > "$TMPDIR/je_jd.jcl"
+printf 'hello world\nRUN THE JOB NOW\n' > "$TMPDIR/je_je.jcl"
+printf '//X DD DATA\n//F387F JOB (ACCT),'"'"'T'"'"',CLASS=A,MSGCLASS=X\n' \
+    > "$TMPDIR/je_jf.jcl"
+printf '//* before the job\n/*JOBPARM LINES=5\n//F387G JOB (ACCT),'"'"'T'"'"',CLASS=A,MSGCLASS=X\n//S1 EXEC PGM=IEFBR14\n' \
+    > "$TMPDIR/je_jg.jcl"
+printf '//NINECHARS JOB (ACCT),'"'"'T'"'"',CLASS=A,MSGCLASS=X\n//S1 EXEC PGM=IEFBR14\n' \
+    > "$TMPDIR/je_jh.jcl"
+
+je_stor ja "a job of its own, before the streams without one" 250
+je_stor jb "EXEC card without a JOB card" NOJOB
+je_stor jc "empty stream" NOJOB
+je_stor jd "comment cards only" NOJOB
+je_stor je "plain data" NOJOB
+je_stor jf "JOB card behind DD DATA" NOJOB
+je_stor jg "comment and control card before the JOB card" 250
+je_stor jh "job name of nine characters, a job for JES2" 250
+
+if [ -n "$JE_ID_ja" ] && [ -n "$JE_ID_jg" ] && [ -n "$JE_ID_jh" ] \
+   && [ "$JE_ID_ja" != "$JE_ID_jg" ] && [ "$JE_ID_jg" != "$JE_ID_jh" ] \
+   && [ "$JE_ID_ja" != "$JE_ID_jh" ]; then
+    pass "each accepted stream has its own job id"
+else
+    fail "job ids not distinct: $JE_ID_ja $JE_ID_jg $JE_ID_jh"
+fi
+
+sleep 10
+ftp_run "site filetype=jes
+ls" "$TMPDIR/ftp_je_ls387.log"
+if [ -n "$JE_ID_jg" ] && grep -q "F387G .*$JE_ID_jg .*OUTPUT" "$TMPDIR/ftp_je_ls387.log"; then
+    pass "job $JE_ID_jg is F387G, the user's own job"
+else
+    fail "job $JE_ID_jg is not listed as F387G"
+fi
 
 # ============================================================
 # Summary
