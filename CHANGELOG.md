@@ -21,6 +21,16 @@ when it belongs to uid 0 with mode `0755`.
 
 ### Fixed
 
+- **A list of data sets no longer stops after 1453 catalog entries.** Up to
+  1.3.4 `LIST` and `NLST` read the catalog with a single query that holds no
+  more than 1453 entries of all types, data and index components and aliases
+  included. On a larger level the list ended early and was still answered
+  `226`, and a data set behind that point was reported as
+  `550 No data sets found.`, also when it was named exactly. Now the whole level
+  is read. Two replies change with this: when the catalog cannot be read, FTPD
+  answers `451 Cannot read the catalog for <level>.` where it answered `550`,
+  and a list that fails part way ends with `451`, not `226`. A large level
+  takes correspondingly longer.
 - **A `STOR` or `APPE` that is answered `425` leaves the server as it was.**
   Up to 1.3.4 FTPD opened the target before the data connection was there. When
   the connection could not be opened, which a client behind NAT or a firewall is

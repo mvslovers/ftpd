@@ -143,7 +143,7 @@ ftpd_lvl_of(const char *pattern, char *level, int levelsz)
     if (len <= 0 || len >= levelsz || len >= (int)sizeof(tmp))
         return 0;
 
-    /* The level goes into LISTC LEVEL('...'): only a plain name gets there. */
+    /* The level goes into the catalog search: only a plain name gets there. */
     memcpy(tmp, pattern, len);
     tmp[len] = '\0';
     if (!ftpd_dsn_valid(tmp, 0))
@@ -167,18 +167,4 @@ ftpd_lvl_keep(const char *filter, int has_wildcard, const char *dsn)
     len = strlen(filter);
     return strcmp(filter, dsn) == 0 ||
            (strncmp(filter, dsn, len) == 0 && dsn[len] == '.');
-}
-
-int
-ftpd_lvl_first(const char *filter, int has_wildcard,
-               const char *(*name_at)(void *ctx, int i), void *ctx)
-{
-    const char *dsn;
-    int i;
-
-    for (i = 0; (dsn = name_at(ctx, i)) != NULL; i++) {
-        if (ftpd_lvl_keep(filter, has_wildcard, dsn))
-            return i;
-    }
-    return -1;
 }

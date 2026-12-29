@@ -144,6 +144,13 @@ sources = ["test/tstlmp.c", "src/ftpd#lmp.c", "src/ftpd#dsn.c"]
 [test.TSTLVL]
 sources = ["test/tstlvl.c", "src/ftpd#lvl.c", "src/ftpd#dsn.c"]
 
+# ftpd_cat_walk() -- the catalog level search behind LIST and NLST: a level of
+# more than 1453 entries is read completely (#514).  ftpd#cat.c is free of
+# project and MVS headers and takes the SVC as a callback, so this is DUAL like
+# TSTLVL.
+[test.TSTCAT]
+sources = ["test/tstcat.c", "src/ftpd#cat.c"]
+
 [test.TSTRET]
 sources = ["test/tstret.c", "src/ftpd#ret.c"]
 
@@ -245,6 +252,7 @@ sources = ["test/tstprm.c", "src/ftpd#cfg.c", "src/ftpd#log.c",
 host = false
 parm = "IBMUSER.FTPD.TCRT.NEW"
 sources = ["test/tstcrt.c", "src/ftpd#log.c",
+           "src/ftpd#cat.c", "src/ftpd#dsl.c",
            "src/ftpd#dsn.c", "src/ftpd#lmp.c", "src/ftpd#lvl.c",
            "src/ftpd#lse.c", "src/ftpd#rec.c", "src/ftpd#ret.c", "src/ftpd#xlt.c"]
 
@@ -295,6 +303,7 @@ sources = ["test/tstdcb.c", "src/ftpd#*.c"]
 [test.TSTRCL]
 host = false
 sources = ["test/tstrcl.c", "src/ftpd#log.c",
+           "src/ftpd#cat.c", "src/ftpd#dsl.c",
            "src/ftpd#dsn.c", "src/ftpd#lmp.c", "src/ftpd#lvl.c",
            "src/ftpd#lse.c", "src/ftpd#rec.c", "src/ftpd#ret.c", "src/ftpd#xlt.c"]
 
@@ -307,6 +316,7 @@ sources = ["test/tstrcl.c", "src/ftpd#log.c",
 host = false
 parm = "IBMUSER.FTPD.TOPN"
 sources = ["test/tstopn.c", "src/ftpd#log.c",
+           "src/ftpd#cat.c", "src/ftpd#dsl.c",
            "src/ftpd#dsn.c", "src/ftpd#lmp.c", "src/ftpd#lvl.c",
            "src/ftpd#lse.c", "src/ftpd#rec.c", "src/ftpd#ret.c", "src/ftpd#xlt.c"]
 
@@ -320,6 +330,7 @@ sources = ["test/tstopn.c", "src/ftpd#log.c",
 host = false
 parm = "IBMUSER.FTPD.TNVL"
 sources = ["test/tstnvl.c", "src/ftpd#log.c",
+           "src/ftpd#cat.c", "src/ftpd#dsl.c",
            "src/ftpd#dsn.c", "src/ftpd#lmp.c", "src/ftpd#lvl.c",
            "src/ftpd#lse.c", "src/ftpd#rec.c", "src/ftpd#ret.c", "src/ftpd#xlt.c"]
 
@@ -341,6 +352,7 @@ sources = ["test/tstufr.c", "src/ftpd#log.c", "src/ftpd#xlt.c",
 host = false
 parm = "IBMUSER.FTPD.TCUT"
 sources = ["test/tstcut.c", "src/ftpd#log.c",
+           "src/ftpd#cat.c", "src/ftpd#dsl.c",
            "src/ftpd#dsn.c", "src/ftpd#lmp.c", "src/ftpd#lvl.c",
            "src/ftpd#lse.c", "src/ftpd#rec.c", "src/ftpd#ret.c", "src/ftpd#xlt.c"]
 
@@ -352,6 +364,18 @@ sources = ["test/tstcut.c", "src/ftpd#log.c",
 host = false
 parm = "21773"
 sources = ["test/tstdat.c", "src/ftpd#*.c"]
+
+# LIST/NLST of a level with more than 1453 entries: IDCAMS LISTC LEVEL stops
+# there without a word (#514).  MVS-only: the test catalogs the names under
+# the qualifier in parm, which must have nothing below it, and uncatalogs them
+# again.  Keep parm short, see TSTPRM.
+[test.TSTBIG]
+host = false
+parm = "IBMUSER.FTPD.TBIG"
+sources = ["test/tstbig.c", "src/ftpd#log.c",
+           "src/ftpd#cat.c", "src/ftpd#dsl.c",
+           "src/ftpd#dsn.c", "src/ftpd#lmp.c", "src/ftpd#lvl.c",
+           "src/ftpd#lse.c", "src/ftpd#rec.c", "src/ftpd#ret.c", "src/ftpd#xlt.c"]
 
 # ── Dependencies ─────────────────────────────────────────
 # Only ufsd is a declared dependency: libufs.h / libufs.a are ufsd-specific.
