@@ -25,6 +25,7 @@
 #include "ftpd#dat.h"
 #include "ftpd#aut.h"
 #include <mbtcheck.h>
+#include "tstcon.h"
 
 #define ENTRIES     1460        /* above 1453 */
 
@@ -46,21 +47,6 @@ ftpd_session_reply(ftpd_session_t *s, int code, const char *fmt, ...)
 }
 
 int ftpd_data_open(ftpd_session_t *s)  { s->data_failed = 0; return 0; }
-void ftpd_data_close(ftpd_session_t *s) { (void)s; }
-const char *ftpd_data_why(const ftpd_session_t *s) { (void)s; return ""; }
-int ftpd_data_send(ftpd_session_t *s, const void *buf, int len)
-{
-    (void)s;
-    (void)buf;
-    return len;
-}
-int ftpd_data_recv(ftpd_session_t *s, void *buf, int len)
-{
-    (void)s;
-    (void)buf;
-    (void)len;
-    return 0;
-}
 
 /* Counts the lines of a listing and keeps the last one. */
 int
@@ -75,10 +61,6 @@ ftpd_data_printf(ftpd_session_t *s, const char *fmt, ...)
     lines++;
     return 0;
 }
-
-int ftpd_racf_allowed(int rc) { return rc == 0 || rc == FTPD_RACF_NOTPROT; }
-void ftpd_acee_enter(ftpd_session_t *s) { (void)s; }
-void ftpd_acee_leave(ftpd_session_t *s) { (void)s; }
 
 /* ftpd#mvs.c is part of this translation unit for catalog_svc(). */
 #include "../src/ftpd#mvs.c"

@@ -29,6 +29,7 @@
 #include <mvs/racf.h>
 #include <mvs/recovery.h>
 #include <mbtcheck.h>
+#include "tstcon.h"
 
 #define MANY        1460        /* above 1453 */
 
@@ -87,21 +88,6 @@ int ftpd_data_open(ftpd_session_t *s)
     opens++;
     return 0;
 }
-void ftpd_data_close(ftpd_session_t *s) { (void)s; }
-const char *ftpd_data_why(const ftpd_session_t *s) { (void)s; return ""; }
-int ftpd_data_send(ftpd_session_t *s, const void *buf, int len)
-{
-    (void)s;
-    (void)buf;
-    return len;
-}
-int ftpd_data_recv(ftpd_session_t *s, void *buf, int len)
-{
-    (void)s;
-    (void)buf;
-    (void)len;
-    return 0;
-}
 
 int
 ftpd_data_printf(ftpd_session_t *s, const char *fmt, ...)
@@ -122,10 +108,6 @@ ftpd_data_printf(ftpd_session_t *s, const char *fmt, ...)
     }
     return 0;
 }
-
-int ftpd_racf_allowed(int rc) { return rc == 0 || rc == FTPD_RACF_NOTPROT; }
-void ftpd_acee_enter(ftpd_session_t *s) { (void)s; }
-void ftpd_acee_leave(ftpd_session_t *s) { (void)s; }
 
 /* The rest of what ftpd#ses.c calls and no listing reaches. */
 int ftpd_cmd_dispatch(ftpd_session_t *s, const char *cmd, const char *arg)
