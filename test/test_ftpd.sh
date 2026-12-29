@@ -62,6 +62,10 @@
 #   28. STOR and APPE in TYPE E and TYPE I without a usable record length:
 #       550, never 250; a data set the command created is gone, an existing
 #       one stays (#512)
+#   29. LIST and NLST of data sets show only what the user may read (#333):
+#       a user without access to one of two data sets sees the other one, an
+#       administrator sees both (needs RAKF with ADDUSER, and a RAKF
+#       administrator as test user, see below)
 #
 # Test 13 reads the operator command F FTPD,STATS, which an FTP client cannot
 # reach.  Set FTPD_CONSOLE to a command that sends one operator command and
@@ -87,6 +91,12 @@
 #
 # Test 18 changes SYS1.SECURE.CNTL(PROFILES) and (USERS) of the system under
 # test and puts them back.  Run it against a throwaway container only.
+#
+# Test 29 does the same: it adds the user LF333 (group USER) and a profile
+# that refuses one data set.  It is reported as SKIPPED when the test user
+# cannot read PROFILES and USERS.  It expects the server to run with the
+# default, LISTFILTER=YES; for a server with LISTFILTER=NO in DD:FTPDPRM set
+# FTPD_LISTFILTER=NO, and it expects both data sets for both users.
 # ============================================================
 
 HOST="${1:-localhost}"
@@ -4821,6 +4831,133 @@ for zr_type in ebcdic binary; do
 done
 
 ftp_run "delete '$DSN_ZRE'" /dev/null
+
+# ============================================================
+# Test 29: LIST and NLST show only the data sets the user may read (#333)
+#
+# Two data sets under one level, one of them behind a profile that gives
+# group USER nothing.  The user LF333 is in that group: LIST and NLST name the
+# other one only.  The test user is a RAKF administrator and sees both.  With
+# LISTFILTER=NO in the server both see both.
+# ============================================================
+section "Test 29: LIST and NLST show readable data sets only (#333)"
+
+LF_USER=LF333
+LF_LVL="${HLQ}.LF333"
+LF_OPEN="${LF_LVL}.B"
+LF_SHUT="${LF_LVL}.C"
+LF_FILTER="${FTPD_LISTFILTER:-YES}"
+LF_OUT="$TMPDIR/lf.log"
+
+# Names of one listing of the user $1, blank-separated.  The last word of a
+# line is the name, in NLST and in LIST; the header line of LIST is left out.
+lf_names() {
+    jw_ftp "$1" "type ascii
+$2"
+    sed -n '/^150 /,/^226 /p' "$JW_OUT" \
+        | grep -v '^1[0-9][0-9] \|^226 \|^Volume ' \
+        | awk '{ printf "%s ", $NF }' | sed 's/ $//'
+}
+
+lf_expect() {   # user command names label
+    local got
+    got=$(lf_names "$1" "$2")
+    if [ "$got" = "$3" ]; then
+        pass "$4"
+    else
+        fail "$4: got '$got', wanted '$3'"; tail -6 "$JW_OUT" | sed 's/^/    /'
+    fi
+}
+
+LF_SETUP=0
+JW_TABLE="$LF_USER:USER::"
+JW_LOGFAIL=" "
+if jw_get "$JW_PROF" "$JW_PROF_ORIG" && jw_get "$JW_USRS" "$JW_USERS_ORIG" \
+   && jw_get_bin "$JW_PROF" "$JW_PROF_BIN" \
+   && jw_get_bin "$JW_USRS" "$JW_USERS_BIN"; then
+    if grep -q "^$LF_USER " "$JW_USERS_ORIG" || grep -q "$LF_LVL" "$JW_PROF_ORIG"; then
+        fail "setup: user $LF_USER or a profile for $LF_LVL exists already"
+    else
+        LF_SETUP=1
+    fi
+else
+    jw_skip "Test 29: PROFILES and USERS cannot be read ($JW_PROF)"
+fi
+
+if [ "$LF_SETUP" = 1 ]; then
+    # The profile goes to its sorted place among the DATASET lines.  A
+    # specific profile hides the lines of DATASET *, so ADMIN is named again.
+    # Group USER needs FTPAUTH where the system does not give it.
+    LF_AUTH=1
+    grep -q '^FACILITYFTPAUTH  *USER  *READ' "$JW_PROF_ORIG" && LF_AUTH=0
+    awk -v name="$LF_SHUT" -v auth="$LF_AUTH" '
+        function ours() {
+            printf "%-8s%-44s%-8s%s\n", "DATASET", name, "", "NONE"
+            printf "%-8s%-44s%-8s%s\n", "DATASET", name, "ADMIN", "ALTER"
+            done = 1
+        }
+        !done && $0 !~ /^[*#]/ && (substr($0, 1, 8) > "DATASET " ||
+            (substr($0, 1, 8) == "DATASET " && substr($0, 9, 44) > name)) { ours() }
+        { print }
+        auth && substr($0, 9, 7) == "FTPAUTH" && substr($0, 53, 5) == "ADMIN" &&
+        substr($0, 61, 4) == "READ" {
+            printf "%-8s%-44s%-8s%s\n", "FACILITY", "FTPAUTH", "USER", "READ"
+        }
+        END { if (!done) ours() }' "$JW_PROF_ORIG" > "$TMPDIR/lf_profiles.txt"
+
+    printf 'one\n' > "$TMPDIR/lf.txt"
+    ftp_run "delete '$LF_OPEN'
+delete '$LF_SHUT'" /dev/null
+    ftp_run "type ascii
+put $TMPDIR/lf.txt '$LF_OPEN'
+put $TMPDIR/lf.txt '$LF_SHUT'" "$TMPDIR/lf_setup.log"
+
+    JW_DIRTY=1
+    JW_USERS_MADE=1
+    jw_put "$TMPDIR/lf_profiles.txt" "$JW_PROF" \
+        || { fail "setup: PROFILES could not be written"; LF_SETUP=0; }
+fi
+if [ "$LF_SETUP" = 1 ]; then
+    echo "ADDUSER $LF_USER PASSWORD($JW_PW) DFLTGRP(USER)" \
+        | jw_tso "RAKFUSER RAKFPROF"
+    if ! grep -q 'RAKFUIDS4  USER TABLE UPDATED' "$TMPDIR/jw_tso.out" \
+       || ! grep -q 'RAKFPROF7  RAKF PROFILES UPDATED' "$TMPDIR/jw_tso.out"; then
+        fail "setup: user and profile are not loaded (RAKFUIDS4, RAKFPROF7)"
+        LF_SETUP=0
+    fi
+fi
+
+if [ "$LF_SETUP" = 1 ]; then
+    if [ "$LF_FILTER" = NO ]; then
+        LF_SEEN="$LF_OPEN $LF_SHUT"
+    else
+        LF_SEEN="$LF_OPEN"
+    fi
+    # nlist sends NLST, dir sends LIST.  The administrator's working
+    # directory is the own qualifier, so the names come without it.
+    for c in nlist dir; do
+        [ "$c" = nlist ] && LF_CMD=NLST || LF_CMD=LIST
+        lf_expect "$JW_ME" "$c '$LF_LVL.*'" "${LF_OPEN#$HLQ.} ${LF_SHUT#$HLQ.}" \
+            "$LF_CMD of the administrator: both data sets"
+        lf_expect "$LF_USER" "$c '$LF_LVL.*'" "$LF_SEEN" \
+            "$LF_CMD of $LF_USER, LISTFILTER=$LF_FILTER: $LF_SEEN"
+    done
+
+    # Named in full: the refused one is answered like one that is not there.
+    jw_ftp "$LF_USER" "nlist '$LF_SHUT'"
+    if [ "$LF_FILTER" = NO ]; then
+        grep -q '^226 ' "$JW_OUT" && pass "NLST of the refused name: listed" \
+            || fail "NLST of the refused name: $(grep '^[45]' "$JW_OUT" | head -1)"
+    elif grep -q '^550 No data sets found' "$JW_OUT" && ! grep -q '^150 ' "$JW_OUT"; then
+        pass "NLST of the refused name: 550 No data sets found, no 150"
+    else
+        fail "NLST of the refused name: $(grep '^[1245]' "$JW_OUT" | tail -3 | tr '\n' ' ')"
+    fi
+fi
+
+jw_restore
+ftp_run "delete '$LF_OPEN'
+delete '$LF_SHUT'" /dev/null
 
 # ============================================================
 # Summary

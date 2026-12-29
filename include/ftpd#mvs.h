@@ -135,4 +135,11 @@ int ftpd_mvs_scratch(ftpd_session_t *sess, const char *dsn)
 */
 void ftpd_mvs_free_dd(ftpd_session_t *sess)         asm("FTPMVFDD");
 
+/*
+** Release the work area in sess->cat_area, if there is one.  A data set
+** listing calls it when the catalog search is over, ABEND recovery when the
+** search never returned.
+*/
+void ftpd_mvs_free_cat(ftpd_session_t *sess)        asm("FTPMVFCT");
+
 #endif /* FTPD_MVS_H */

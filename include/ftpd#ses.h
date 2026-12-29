@@ -100,6 +100,9 @@ struct ftpd_session {
                                     ** owns yet, "" otherwise.  Once a
                                     ** FILE is open on it, the FILE
                                     ** releases it at CLOSE.             */
+    unsigned char   *cat_area;      /* work area of the catalog search
+                                    ** of a LIST/NLST in flight, NULL
+                                    ** otherwise; ftpd_mvs_free_cat()  */
     struct libufs_file *cur_ufs_file; /* open UFSD file during a UFS
                                     ** RETR/STOR transfer; NULL else.
                                     ** ufs_fclose() releases it.        */

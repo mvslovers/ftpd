@@ -2063,6 +2063,34 @@ struct dslist_run {
     int             locate_rc;      /* LOCATE failed, 0 for none        */
 };
 
+/* --------------------------------------------------------------------
+** Release the work area of the catalog search of a LIST/NLST.  The session
+** owns it, so that ABEND recovery finds it; the pointer is cleared first, so
+** that a second recovery does not free it again.
+** ----------------------------------------------------------------- */
+void
+ftpd_mvs_free_cat(ftpd_session_t *sess)
+{
+    unsigned char *area = sess->cat_area;
+
+    sess->cat_area = NULL;
+    free(area);
+}
+
+/* May the user read dsn?  racf_auth() takes the ACEE as an argument, so no
+** identity window is needed.  Without an ACEE the answer is no: racf_auth()
+** would check against the ACEE of the address space, which is the server's.
+** A refusal is what a filtered list is made of, so it is not logged. */
+static int
+dslist_readable(ftpd_session_t *sess, const char *dsn)
+{
+    if (!sess->acee)
+        return 0;
+
+    return ftpd_racf_allowed(racf_auth(sess->acee, "DATASET", dsn,
+                                       RACF_ATTR_READ));
+}
+
 /* After a shutdown or a lost data connection nothing more is read. */
 static int
 dslist_stop(void *ctx)
@@ -2089,6 +2117,8 @@ dslist_entry(void *ctx, int type, const char *name)
     if (type != FTPD_CAT_NONVSAM)
         return 0;
     if (!ftpd_lvl_keep(run->filter, run->has_wildcard, name))
+        return 0;
+    if (sess->server->config.listfilter && !dslist_readable(sess, name))
         return 0;
 
     if (run->nlst) {
@@ -2141,6 +2171,8 @@ dslist_entry(void *ctx, int type, const char *name)
 **   pattern, or an empty level -- answers 550 "No data sets found." before
 **   the data connection is opened, as z/OS does; a 226 behind an empty list
 **   leaves a client that waits for a line (Zowe zftp) hanging (#344)
+** - LISTFILTER=YES: a data set listing shows only what the user may read,
+**   and one that may read none of it is answered like an empty one (#333)
 ** - A '**' that is not a qualifier of its own ("**ASM") answers 501 (#344)
 ** ----------------------------------------------------------------- */
 int
@@ -2408,19 +2440,20 @@ ftpd_mvs_list(ftpd_session_t *sess, const char *arg, int nlst)
         ** level.
         **
         ** No identity window: the search performs no per-entry data set
-        ** authorization.  RACF DATASET profiles gate access, not catalog
-        ** enumeration -- ISPF 3.4 shows the name of a data set you cannot
-        ** read, too.  Measured with LISTC (#123) and with the search itself
-        ** (#514).  The boundary that matters sits one level in and is
-        ** enforced there: the member listing via __listpd() above, and the
-        ** content via RETR, both check and both run under the session ACEE.
-        ** A window would cost an address-space wide ENQ per LIST. */
+        ** authorization, so a window would change nothing (measured with
+        ** LISTC, #123, and with the search itself, #514).  It would cost an
+        ** address-space wide ENQ per LIST.  LISTFILTER=YES asks RAKF for
+        ** each name instead, with the session ACEE as an argument (#333).
+        ** With LISTFILTER=NO every cataloged name is shown, as ISPF 3.4
+        ** does.  What the data sets hold is checked one level in either way:
+        ** the member listing via __listpd() above, and the content via
+        ** RETR. */
         memset(&cat, 0, sizeof(cat));
         cat.ask = ftpd_dsl_ask;
         cat.stop = dslist_stop;
         cat.entry = dslist_entry;
         cat.ctx = &run;
-        cat.area = malloc(FTPD_CAT_AREALEN);
+        cat.area = sess->cat_area = malloc(FTPD_CAT_AREALEN);
         if (!cat.area) {
             ftpd_log(LOG_ERROR, "LIST: out of storage listing %s", level);
             ftpd_session_reply(sess, FTP_451,
@@ -2429,7 +2462,7 @@ ftpd_mvs_list(ftpd_session_t *sess, const char *arg, int nlst)
         }
 
         wrc = ftpd_cat_walk(&cat, level);
-        free(cat.area);
+        ftpd_mvs_free_cat(sess);
         if (wrc == FTPD_CAT_FAIL)
             ftpd_log(LOG_ERROR, "LIST: catalog search under %s failed, "
                      "rc=%d reason=%08X", level, cat.rc, cat.reason);

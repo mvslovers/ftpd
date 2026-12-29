@@ -92,6 +92,18 @@ MAXRETPD=365
 #
 SSLPROXY=NO
 #
+# --- Data set lists ---
+#
+# LIST and NLST of MVS data sets show only the data sets the user may read
+# (RAKF class DATASET, access READ).  A name that no profile covers is shown.
+# A user who may read none of them is answered 550 No data sets found.
+#
+# LISTFILTER=NO shows every cataloged name of the level, as FTPD did up to
+# 1.3.4.  Member lists, RETR and the other commands check the access of the
+# user with either value.
+#
+# LISTFILTER=YES
+#
 # --- Default allocation parameters ---
 #
 # What a session starts with; SITE overrides any of it for the rest of

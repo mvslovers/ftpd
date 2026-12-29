@@ -69,6 +69,9 @@ typedef struct ftpd_config {
                                     ** nothing.  Only correct behind a
                                     ** TLS terminating proxy -- see
                                     ** SSLPROXY in the sample config  */
+    int             listfilter;     /* LISTFILTER: 1 = LIST and NLST
+                                    ** show only the data sets the user
+                                    ** may read, 0 = every name        */
 
     /* Default allocation parameters.
     **
