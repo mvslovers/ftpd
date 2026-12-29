@@ -4621,6 +4621,27 @@ else
     ftp_replies "$FTP_OUT" | tail -8 | sed 's/^/    /'
 fi
 
+# A new data set is allocated once the data connection stands.  When that
+# fails, the 550 follows the 125 and nothing is cataloged.
+FTP_OUT="$TMPDIR/dc_alloc.log"
+rm -f "$TMPDIR/dc.out"
+ftp_run_wd "site cylinders
+site primary=3000
+type ascii
+put $TMPDIR/dc.ok '$DSN_DCN'
+get '$DSN_DCN' $TMPDIR/dc.out
+$DC_SITE
+put $TMPDIR/dc.ok '$DSN_DCOK'" "$FTP_OUT"
+if ftp_replies "$FTP_OUT" | grep -q '^550 Cannot allocate dataset' &&
+   [ ! -f "$TMPDIR/dc.out" ] &&
+   ftp_replies "$FTP_OUT" | grep -v '^221' | tail -1 | grep -qE '^(226|250) '
+then
+    pass "a data set that cannot be allocated answers 550 and is not there"
+else
+    fail "allocation that cannot be met"
+    ftp_replies "$FTP_OUT" | tail -8 | sed 's/^/    /'
+fi
+
 FTP_OUT="$TMPDIR/dc_clean.log"
 ftp_run "delete '$DSN_DCS'
 delete '$DSN_DCOK'

@@ -655,6 +655,23 @@ retained_reply(ftpd_session_t *sess, const char *verb, const char *dsn,
 }
 
 /* --------------------------------------------------------------------
+** Helper: the reply for a STOR or APPE that does not get its existing data
+** set open.  'rc' is what alloc_for_open() returned, 0 when it was fopen()
+** that failed.
+** ----------------------------------------------------------------- */
+static void
+open_failed_reply(ftpd_session_t *sess, int rc, const char *verb,
+                  const char *dsn, const ftpd_ret_date_t *until)
+{
+    if (rc == S99_RETAINED)
+        retained_reply(sess, verb, dsn, until);
+    else if (!refused_reply(sess, rc, dsn))
+        ftpd_session_reply(sess, FTP_550,
+            "Cannot open dataset %s for %s", dsn,
+            strcmp(verb, "APPE") == 0 ? "appending" : "writing");
+}
+
+/* --------------------------------------------------------------------
 ** Helper: rename member 'from' of 'dsn' to 'to'.
 **
 ** __renmemv() allocates and opens the PDS itself.  Whether the user may
@@ -3318,6 +3335,56 @@ mvs_store(ftpd_session_t *sess, const char *arg, int append)
         return 0;
     }
 
+    /* The UPDATE check above covers writing; a new name needs more. */
+    if (!ds_exists && check_create_access(sess, dsn) != 0)
+        return 0;
+
+    if (member[0])
+        snprintf(fname, sizeof(fname), "'%s(%s)'", dsn, member);
+    else
+        snprintf(fname, sizeof(fname), "'%s'", dsn);
+    snprintf(sess->xfer_name, sizeof(sess->xfer_name), "%s", fname);
+
+    /* "ab" only where there is something to extend: an existing sequential
+    ** data set.  A new data set and a new member are written from the start,
+    ** and the PDS member case was refused above. */
+    mode = (append && ds_exists && !member[0]) ? "ab" : "wb";
+
+    /* The order of what follows: nothing is created or opened for output
+    ** before the data connection stands.  An OPEN for output empties what
+    ** is there, so a STOR that ends in 425 must not have got that far (#516).
+    ** The 125 goes ahead of the connection, a client in passive mode may
+    ** connect only once it has it.
+    **
+    ** What would refuse an existing data set is asked ahead of the 125 as
+    ** well, so a refusal stays a 550 of its own.  The DD is released again:
+    ** it is not held while FTPD waits for the client, and the question is
+    ** put once more at the OPEN. */
+    if (ds_exists) {
+        ftpd_acee_enter(sess);
+        rc = alloc_for_open(sess, dsn, member[0] ? S99_SHR : S99_OLD,
+                            mode[0] == 'a' ? S99_EXTEND : 0, 0,
+                            RACF_ATTR_UPDATE, &until);
+        ftpd_mvs_free_dd(sess);
+        ftpd_acee_leave(sess);
+        if (rc != 0) {
+            open_failed_reply(sess, rc, verb, dsn, &until);
+            return 0;
+        }
+    }
+
+    ftpd_session_reply(sess, FTP_125, "%s data set %s",
+                       append ? "Appending to" : "Storing",
+                       member[0] ? arg : dsn);
+
+    if (ftpd_data_open(sess) != 0) {
+        ftpd_session_reply(sess, FTP_425,
+                           "Cannot open data connection");
+        return 0;
+    }
+
+    /* From here on a failure closes the data connection before the reply. */
+
     /* Step 1: If dataset doesn't exist, create it via __dsalcf():
     ** SVC 99 allocation, then __dsfree() to release the DD.  Step 2
     ** allocates it again like any other, and OPEN reads the DCB back from
@@ -3334,10 +3401,6 @@ mvs_store(ftpd_session_t *sess, const char *arg, int append)
         char spc[16];
         char ddname[9];
         int  n;
-
-        /* The UPDATE check above covers writing; a new name needs more. */
-        if (check_create_access(sess, dsn) != 0)
-            return 0;
 
         n = snprintf(opts, sizeof(opts),
             "DSN=%s;DISP=(NEW,CATLG,DELETE);DSORG=PS;RECFM=%s;"
@@ -3385,6 +3448,7 @@ mvs_store(ftpd_session_t *sess, const char *arg, int append)
 
         if (rc != 0) {
             ftpd_log(LOG_ERROR, "%s: __dsalcf failed rc=%d", verb, rc);
+            ftpd_data_close(sess);
             ftpd_session_reply(sess, FTP_550,
                 "Cannot allocate dataset %s", dsn);
             return 0;
@@ -3415,17 +3479,6 @@ mvs_store(ftpd_session_t *sess, const char *arg, int append)
     ** command's, and is not scratched.
     **
     ** The DD is allocated, asked and opened in one identity window. */
-    if (member[0])
-        snprintf(fname, sizeof(fname), "'%s(%s)'", dsn, member);
-    else
-        snprintf(fname, sizeof(fname), "'%s'", dsn);
-    snprintf(sess->xfer_name, sizeof(sess->xfer_name), "%s", fname);
-
-    /* "ab" only where there is something to extend: an existing sequential
-    ** data set.  A new data set and a new member are written from the start,
-    ** and the PDS member case was refused above. */
-    mode = (append && ds_exists && !member[0]) ? "ab" : "wb";
-
     fp = NULL;
     ftpd_acee_enter(sess);
     rc = alloc_for_open(sess, dsn, member[0] ? S99_SHR : S99_OLD,
@@ -3447,32 +3500,18 @@ mvs_store(ftpd_session_t *sess, const char *arg, int append)
         fp = fopen(ddfile, mode);
     }
     ftpd_acee_leave(sess);
-    if (rc == S99_RETAINED) {
-        retained_reply(sess, verb, dsn, &until);
-        return 0;
-    }
-    if (rc != 0) {
-        if (allocated_new) {
-            ftpd_mvs_scratch(sess, dsn);
-            ftpd_session_reply(sess, FTP_550,
-                "Cannot allocate dataset %s", dsn);
-        } else if (rc == S99_NOVOL) {
-            novol_reply(sess, dsn);
-        } else if (rc == S99_DENIED) {
-            denied_reply(sess, dsn);
-        } else {
-            ftpd_session_reply(sess, FTP_550,
-                "Cannot open dataset %s for %s", dsn,
-                append ? "appending" : "writing");
-        }
-        return 0;
-    }
 
     if (fp == NULL) {
         ftpd_mvs_free_dd(sess);
-        ftpd_session_reply(sess, FTP_550,
-            "Cannot open dataset %s for %s", dsn,
-            append ? "appending" : "writing");
+        ftpd_data_close(sess);
+        if (allocated_new) {
+            /* what this command created is not left behind, empty */
+            ftpd_mvs_scratch(sess, dsn);
+            ftpd_session_reply(sess, FTP_550,
+                "Cannot allocate dataset %s", dsn);
+        } else {
+            open_failed_reply(sess, rc, verb, dsn, &until);
+        }
         return 0;
     }
 
@@ -3493,19 +3532,6 @@ mvs_store(ftpd_session_t *sess, const char *arg, int append)
     if (allocated_new) {
         strncpy(sess->cur_new_dsn, dsn, sizeof(sess->cur_new_dsn) - 1);
         sess->cur_new_dsn[sizeof(sess->cur_new_dsn) - 1] = '\0';
-    }
-
-    ftpd_session_reply(sess, FTP_125, "%s data set %s",
-                       append ? "Appending to" : "Storing",
-                       member[0] ? arg : dsn);
-
-    if (ftpd_data_open(sess) != 0) {
-        sess->cur_new_dsn[0] = '\0';
-        fclose(fp);
-        sess->cur_file = NULL;
-        ftpd_session_reply(sess, FTP_425,
-                           "Cannot open data connection");
-        return 0;
     }
 
     total = 0;
