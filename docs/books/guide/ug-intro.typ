@@ -173,8 +173,16 @@ book explains the subject:
       SA03. One case remains (ftpd\#511).], [@ug-ops-stop],
     [An upload that is cut off is answered #cmd("426"). A data set that it
       created is deleted, and a half job is purged. A cut listing is answered
-      #cmd("426") as well. Before, FTPD answered #cmd("250") or #cmd("226").],
+      #cmd("426") as well. Before, an upload to a data set or a job got
+      #cmd("250"), and a listing of data sets or UFS files got #cmd("226").],
       [@ug-data-cut, @ug-jes-submit],
+    [A #cmd("put") or #cmd("append") whose data connection cannot be opened
+      (#cmd("425")) leaves the target as it was, and creates nothing. Before, a
+      #cmd("put") had emptied an existing member, data set or UFS file, and a
+      new one stayed, empty. So the #cmd("550") for a new data set that MVS
+      does not create, and for a UFS file that cannot be opened, now follows
+      the #cmd("125") or #cmd("150").],
+      [@ug-data-cut, @ug-data-stor, @ug-ufs-perm],
     [The protocol trace no longer records the argument of #cmd("PASS"). In the
       output of #cmd("TRACE DUMP") a #cmd("PASS") line reads
       #cmd("PASS ********").], [@ug-ops-con],

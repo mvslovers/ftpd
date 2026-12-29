@@ -500,8 +500,9 @@ The value stays for the session. #cmd("SITE RETPD=0") and #cmd("SITE RETPD")
 with no value both switch it off.
 
 If the system refuses the allocation with the retention period, the reply to
-#cmd("STOR") is #cmd("550 Cannot allocate dataset NAME") and FTPD removes the
-data set that it had created for the transfer.
+#cmd("STOR") is #cmd("550 Cannot allocate dataset NAME"), after the
+#cmd("125"), and FTPD removes the data set that it had created for the
+transfer.
 
 === The Limit of the Server <ref-site-retpd-limit>
 

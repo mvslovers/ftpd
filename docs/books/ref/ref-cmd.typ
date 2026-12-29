@@ -382,7 +382,9 @@ The rules for names are in the _FTPD User's Guide_, "Working with Data Sets".
       UFS: #cmd("150 Opening data connection for PATH") and
       #cmd("226 Transfer complete"). A file that exists is replaced. JES:
       submits the data as a job. A transfer that is cut off gets #cmd("426")
-      (@ref-reply-426).],
+      (@ref-reply-426). A #cmd("425") leaves the target unchanged, and a
+      #cmd("550") can follow the #cmd("125") or #cmd("150")
+      (@ref-reply-425).],
     [#cmd("APPE")], [MVS: appends to a sequential data set
       (#cmd("125 Appending to data set NAME")). Creates a data set or a member
       that does not exist. The access is that of #cmd("STOR"): UPDATE, and ALTER
