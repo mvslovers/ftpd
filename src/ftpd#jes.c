@@ -7,10 +7,13 @@
 ** Line-by-line processing (no bulk buffer):
 ** 1. Read byte-by-byte from data connection in ASCII
 ** 2. Split at ASCII LF (0x0A) — each line is one JCL card
-** 3. Convert each line ASCII→EBCDIC (CP037), pad to 80 with blanks
+** 3. Convert each line ASCII→EBCDIC (CP037), pad to 80 with blanks, take a
+**    X'00' byte for a blank
 ** 4. Hold back the JOB statement until its end is known, then inject
 **    USER= and PASSWORD= continuation lines behind it (ftpd#jcd.c)
 ** 5. jesirput() per card, jesircl2() to trigger JES2 processing
+** 6. A stream without a JOB statement is answered 550: the reader hands back
+**    the number of an earlier job for it
 **
 ** USER/PASSWORD injection follows mvsmf/src/jobsapi.c process_jobcard().
 */
@@ -34,6 +37,10 @@
 /* --------------------------------------------------------------------
 ** Helper: build an 80-byte EBCDIC card from an ASCII line.
 ** Pads with ASCII blanks (0x20) to 80, then translates to EBCDIC.
+**
+** jesirput() takes a card only up to its first X'00' and fails on one that
+** starts with it, so a X'00' becomes a blank: the card JES2 reads is the card
+** the JOB statement is looked for in.
 ** ----------------------------------------------------------------- */
 static void
 build_card(ftpd_session_t *sess, const char *line, int linelen, char *card)
@@ -49,6 +56,11 @@ build_card(ftpd_session_t *sess, const char *line, int linelen, char *card)
     /* Translate the full 80-byte card ASCII→EBCDIC (CP037) */
     if (sess->type == XFER_TYPE_A)
         ftpd_xlat_mvs_a2e((unsigned char *)card, 80);
+
+    for (int i = 0; i < 80; i++) {
+        if (card[i] == '\0')
+            card[i] = ' ';
+    }
 }
 
 /* --------------------------------------------------------------------
@@ -260,6 +272,10 @@ ftpd_jes_submit(ftpd_session_t *sess)
     /* The stream ended inside the JOB statement: what is held is no job. */
     if (ftpd_jcd_unfinished(&js.jcd)) goto refused;
 
+    /* No JOB statement for JES2: it makes no job of the stream, and the
+    ** jobid the reader hands back is that of an earlier one (#387). */
+    if (ftpd_jcd_no_job(&js.jcd)) goto no_job;
+
     ftpd_data_close(sess);
 
     ftpd_log(LOG_INFO, "JES: closing internal reader, %d cards, %ld bytes",
@@ -323,7 +339,10 @@ cut_off:
         what = rc < 0 ? "the job being received could not be purged and "
                         "may run"
                       : "the job being received was purged";
-        if (jesircl2(intrdr, jobid_raw) == 0) {
+        /* Without a JOB statement the jobid is another job's (#387).  One
+        ** that is still held back has not reached the reader either. */
+        if (jesircl2(intrdr, jobid_raw) == 0 && !ftpd_jcd_no_job(&js.jcd) &&
+            !ftpd_jcd_unfinished(&js.jcd)) {
             memcpy(jobid, jobid_raw, 8);
             jobid[8] = '\0';
         }
@@ -361,6 +380,17 @@ refused:
     ftpd_session_reply(sess, FTP_550,
                        "JOB statement cannot be continued with the "
                        "credentials; job not submitted");
+    return 0;
+
+no_job:
+    ftpd_data_close(sess);
+    ftpd_log(LOG_INFO, "JES: no JOB statement in the stream, %d cards, "
+             "%ld bytes, no job submitted", js.cardcount, total);
+    rc = jesircls(intrdr);
+    if (rc != 0)
+        ftpd_log(LOG_ERROR, "JES: jesircls() failed rc=%d", rc);
+    ftpd_session_reply(sess, FTP_550,
+                       "No JOB statement found; job not submitted");
     return 0;
 }
 

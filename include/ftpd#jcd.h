@@ -22,6 +22,11 @@
 ** ends inside a quoted string is refused too: JES2 does not take the string
 ** carried over to the next card as a continuation of the JOB statement, so
 ** the cards that follow would be statements of their own.
+**
+** Whether the stream has a JOB statement at all is a second question, and
+** JES2 answers it, not the rule FTPD puts the credentials by.  JES2 throws a
+** stream without one away, while ENDREQ on the internal reader still hands
+** back the number of the job that reader took last -- somebody else's (#387).
 */
 
 /* Most cards a JOB statement may have, comment cards between continuation
@@ -42,6 +47,9 @@ typedef struct ftpd_jcd {
     int depth;          /* open parentheses */
     int nheld;          /* cards HOLD or DONE returned so far */
     int has_notify;     /* a card of the statement contains NOTIFY */
+    int has_job;        /* a card fed is a JOB statement for JES2; one
+                        ** still held has not reached the reader */
+    int indata;         /* before that: behind DD DATA, cards are data */
 } ftpd_jcd_t;
 
 /* Is card (len bytes, in the runtime character set, not necessarily NUL
@@ -65,5 +73,14 @@ int ftpd_jcd_feed(ftpd_jcd_t *st, char *card, int len)      asm("FTPJCDFD");
 /* Has the stream ended inside the JOB statement?  Then the held cards are
 ** not a complete statement and must not be put. */
 int ftpd_jcd_unfinished(const ftpd_jcd_t *st)               asm("FTPJCDUF");
+
+/* Has no card of the stream been one JES2 takes for a JOB statement?  Then
+** the submit made no job.  That rule is wider than ftpd_jcd_is_job(): the
+** name field may hold anything or be empty, and a job with such a name has a
+** number although FTPD added nothing to it.  A card behind DD DATA, before
+** any JOB statement, is data up to the delimiter and does not count.
+** A held card counts too, although JES2 has not been given it: when a stream
+** is cut off, ask ftpd_jcd_unfinished() as well. */
+int ftpd_jcd_no_job(const ftpd_jcd_t *st)                   asm("FTPJCDNJ");
 
 #endif /* FTPD_JCD_H */

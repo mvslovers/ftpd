@@ -6,6 +6,9 @@
 ** And for ftpd_jcd_feed() -- where that statement ends, so the credentials
 ** never land behind a card that is not part of it (#383).
 **
+** And for ftpd_jcd_no_job() -- a stream JES2 makes no job of must not be
+** answered with a job number (#387).
+**
 ** ftpd#jcd.c is free of project and MVS headers, so this is a DUAL test.
 */
 #include <stdio.h>
@@ -282,6 +285,167 @@ test_statement_end(void)
     CHECK(ftpd_jcd_feed(&st, NULL, 80) == FTPD_JCD_REFUSE, "NULL card");
 }
 
+/* Feed a whole stream, a NULL ends it: would JES2 have made a job of it? */
+static int
+has_job(const char *const *cards)
+{
+    ftpd_jcd_init(&st);
+    for (; *cards; cards++)
+        feed(*cards);
+    return !ftpd_jcd_no_job(&st);
+}
+
+static int
+one_card(const char *text)
+{
+    const char *cards[2];
+
+    cards[0] = text;
+    cards[1] = NULL;
+    return has_job(cards);
+}
+
+/* Two slashes, a name field up to the blank in column blankcol, then JOB. */
+static int
+long_name(int blankcol)
+{
+    char buf[81];
+
+    memset(buf, ' ', 80);
+    buf[80] = '\0';
+    memcpy(buf, "//", 2);
+    fill(buf, 2, blankcol - 3, 'N');
+    memcpy(buf + blankcol, "JOB", 3);
+    return one_card(buf);
+}
+
+/* A JOB statement whose operation starts in column col. */
+static int
+job_in_column(int col)
+{
+    char buf[81];
+
+    memset(buf, ' ', 80);
+    buf[80] = '\0';
+    memcpy(buf, "//A-B", 5);        /* not a name FTPD itself takes */
+    memcpy(buf + col - 1, "JOB", 3);
+    return one_card(buf);
+}
+
+/* A card with text b starting in column col behind text a. */
+static void
+at_column(char *buf, const char *a, int col, const char *b)
+{
+    memset(buf, ' ', 80);
+    buf[80] = '\0';
+    memcpy(buf, a, strlen(a));
+    memcpy(buf + col - 1, b, strlen(b));
+}
+
+/* The stream of one DD card followed by a JOB statement. */
+static int
+dd_then_job(const char *dd)
+{
+    const char *cards[3];
+
+    cards[0] = dd;
+    cards[1] = "//J JOB (A)";
+    cards[2] = NULL;
+    return has_job(cards);
+}
+
+/* Where JES2 4.1 stops to take a DD card for DD DATA, and what the internal
+** reader keeps to itself while card scan is off. */
+static void
+test_dd_data_edges(void)
+{
+    static const char *const scan[] = { "//X DD DATA", "/*SCAN", "//J JOB (A)",
+                                        NULL };
+    static const char *const scanx[] = { "//X DD DATA", "/*SCANX",
+                                         "//J JOB (A)", NULL };
+    static const char *const del[] = { "//X DD DATA", "/*DEL", "//J JOB (A)",
+                                       NULL };
+    char buf[81];
+
+    at_column(buf, "//X DD DATA", 72, "X");
+    CHECK(dd_then_job(buf) == 1, "DD DATA with column 72: not followed");
+    at_column(buf, "//X DD", 71, "DATA");
+    CHECK(dd_then_job(buf) == 1, "DATA from column 71 runs over column 72");
+    at_column(buf, "//X DD", 73, "DATA");
+    CHECK(dd_then_job(buf) == 1, "DATA in column 73 is not looked at");
+    at_column(buf, "//X DD", 68, "DATA");
+    CHECK(dd_then_job(buf) == 0, "DATA ending in column 71 hides");
+
+    CHECK(has_job(scan) == 0, "/*SCAN does not end DD DATA");
+    CHECK(has_job(scanx) == 1, "/*SCANX is no /*SCAN card");
+    CHECK(has_job(del) == 1, "/*DEL turns the card scan on again");
+}
+
+/* What JES2 takes for a JOB statement is wider than what FTPD puts the
+** credentials behind: a reply that says "no job" must go by JES2 (#387). */
+static void
+test_no_job(void)
+{
+    static const char *const empty[] = { NULL };
+    static const char *const no_card[] = { "//S1 EXEC PGM=IEFBR14", NULL };
+    static const char *const data[] = { "hello world", "RUN THE JOB NOW", NULL };
+    static const char *const comments[] = { "//* X JOB", "//*", NULL };
+    static const char *const jecl[] = { "/*ROUTE PRINT LOCAL", "/*$DI", "//",
+                                        NULL };
+    static const char *const late[] = { "junk", "/*", "/*JOBPARM LINES=5",
+                                        "//J JOB (A)", NULL };
+    static const char *const dd_star[] = { "//X DD *", "//J JOB (A)", NULL };
+    static const char *const dd_dlm[] = { "//X DD *,DLM=ZZ", "//J JOB (A)",
+                                          NULL };
+    static const char *const hidden[] = { "//X DD DATA", "//J JOB (A)", NULL };
+    static const char *const hidden_nn[] = { "//  DD  DATA  COMMENT",
+                                             "//J JOB (A)", "ZZ",
+                                             "//K JOB (A)", NULL };
+    static const char *const after[] = { "//X DD DATA", "//J JOB (A)", "/*",
+                                         "//K JOB (A)", NULL };
+    static const char *const data_parm[] = { "//X DD DATA,DLM=ZZ", "ZZ",
+                                             "//J JOB (A)", NULL };
+    static const char *const data_in_job[] = { "//J JOB (A)", "//X DD DATA",
+                                               NULL };
+    static const char *const held[] = { "//* comment", "//J JOB (A),", NULL };
+
+    CHECK(has_job(empty) == 0, "empty stream");
+    CHECK(has_job(no_card) == 0, "stream without a JOB card");
+    CHECK(has_job(data) == 0, "plain data");
+    CHECK(has_job(comments) == 0, "comment cards only");
+    CHECK(has_job(jecl) == 0, "control cards and the null statement only");
+    CHECK(has_job(late) == 1, "JOB card behind other cards");
+    CHECK(one_card("//J JOB (A)") == 1, "a plain JOB card");
+
+    /* JES2 makes a job of these, FTPD adds no credentials to them */
+    CHECK(one_card("//NINECHARS JOB") == 1, "name of nine characters");
+    CHECK(one_card("//A-B JOB (A)") == 1, "name with a hyphen");
+    CHECK(one_card("//abc JOB (A)") == 1, "name in lower case");
+    CHECK(one_card("// JOB") == 1, "no name");
+    CHECK(long_name(68) == 1, "name field ends in column 68");
+    CHECK(long_name(69) == 0, "name field ends in column 69");
+    CHECK(job_in_column(70) == 1, "operation in column 70");
+    CHECK(job_in_column(71) == 0, "operation in column 71");
+
+    CHECK(one_card("//J job (A)") == 0, "operation in lower case");
+    CHECK(one_card("//J JOBS") == 0, "operation JOBS");
+    CHECK(one_card("//J JOB,") == 0, "comma right behind JOB");
+    CHECK(one_card("//J") == 0, "name only");
+
+    CHECK(has_job(dd_star) == 1, "DD * hides no JOB card");
+    CHECK(has_job(dd_dlm) == 1, "DD * with DLM= hides none either");
+    CHECK(has_job(hidden) == 0, "JOB card behind DD DATA is data");
+    CHECK(has_job(hidden_nn) == 0, "DD DATA without a name, no delimiter");
+    CHECK(has_job(after) == 1, "JOB card behind the delimiter of DD DATA");
+    CHECK(has_job(data_parm) == 1, "DD DATA with parameters hides nothing");
+    CHECK(has_job(data_in_job) == 1, "DD DATA inside a job");
+
+    /* A stream cut off here has put the comment card only: the JOB card is
+    ** held, so no number may be named although the stream has one. */
+    CHECK(has_job(held) == 1, "a held JOB card counts");
+    CHECK(ftpd_jcd_unfinished(&st) == 1, "and has not reached the reader");
+}
+
 int
 main(void)
 {
@@ -331,6 +495,8 @@ main(void)
     CHECK(ftpd_jcd_is_job(NULL, 80) == 0, "NULL");
 
     test_statement_end();
+    test_no_job();
+    test_dd_data_edges();
 
     return mbt_test_summary("TSTJCD");
 }
