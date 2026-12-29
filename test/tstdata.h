@@ -24,5 +24,10 @@ int ftpd_data_printf(ftpd_session_t *s, const char *fmt, ...)
     (void)s; (void)fmt;
     return 0;
 }
+const char *ftpd_data_why(const ftpd_session_t *s)
+{
+    (void)s;
+    return "data connection lost";
+}
 
 #endif

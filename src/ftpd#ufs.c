@@ -229,7 +229,7 @@ ftpd_ufs_list(ftpd_session_t *sess, const char *arg, int nlst)
     }
 
     // Send entries
-    while ((entry = ufs_dirread(dd)) != NULL) {
+    while (!sess->data_failed && (entry = ufs_dirread(dd)) != NULL) {
         // Skip . and ..
         if (strcmp(entry->name, ".") == 0 ||
             strcmp(entry->name, "..") == 0)
@@ -270,6 +270,11 @@ ftpd_ufs_list(ftpd_session_t *sess, const char *arg, int nlst)
 
     ufs_dirclose(&dd);
     ftpd_data_close(sess);
+    if (sess->data_failed) {
+        ftpd_session_reply(sess, FTP_426, "Transfer aborted: %s.",
+                           ftpd_data_why(sess));
+        return 0;
+    }
     ftpd_session_reply(sess, FTP_226, "Transfer complete");
     sess->xfer_count++;
     return 0;
@@ -315,6 +320,7 @@ ftpd_ufs_retr(ftpd_session_t *sess, const char *arg)
 
     /* Track for ABEND recovery (releases the cross-AS UFSD file). */
     sess->cur_ufs_file = fp;
+    snprintf(sess->xfer_name, sizeof(sess->xfer_name), "%s", path);
 
     // Open data connection
     ftpd_session_reply(sess, FTP_150,
@@ -355,12 +361,11 @@ ftpd_ufs_retr(ftpd_session_t *sess, const char *arg)
     ** checked first: once it is gone, 426 is the reply RFC 959 has for it,
     ** whatever the read did before. */
     if (conn_lost) {
-        ftpd_log(LOG_ERROR,
-                 "RETR: data connection failed on %s after %ld bytes",
-                 path, total);
+        ftpd_log(LOG_ERROR, "RETR: %s on %s after %ld bytes",
+                 ftpd_data_why(sess), path, total);
         ftpd_session_reply(sess, FTP_426,
-                           "Connection closed; transfer aborted after %ld "
-                           "bytes.", total);
+                           "Transfer aborted: %s after %ld bytes.",
+                           ftpd_data_why(sess), total);
         return 0;
     }
 
@@ -421,6 +426,7 @@ ftpd_ufs_stor(ftpd_session_t *sess, const char *arg)
 
     /* Track for ABEND recovery (releases the cross-AS UFSD file). */
     sess->cur_ufs_file = fp;
+    snprintf(sess->xfer_name, sizeof(sess->xfer_name), "%s", path);
 
     // Open data connection
     ftpd_session_reply(sess, FTP_150,
@@ -527,13 +533,11 @@ ftpd_ufs_stor(ftpd_session_t *sess, const char *arg)
     ** has 426 for exactly this, and answering 226 would tell the client --
     ** the only party still holding the whole file -- to delete its copy. */
     if (n < 0) {
-        ftpd_log(LOG_ERROR,
-                 "STOR: data connection failed on %s after %ld bytes",
-                 path, total);
+        ftpd_log(LOG_ERROR, "STOR: %s on %s after %ld bytes",
+                 ftpd_data_why(sess), path, total);
         ftpd_session_reply(sess, FTP_426,
-                           "Connection closed; transfer aborted after %ld "
-                           "bytes. The file on the server is incomplete.",
-                           total);
+                           "Transfer aborted, %s: %s is incomplete.",
+                           ftpd_data_why(sess), path);
         return 0;
     }
 

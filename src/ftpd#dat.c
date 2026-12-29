@@ -7,6 +7,7 @@
 #include "ftpd#ses.h"
 #include "ftpd#dat.h"
 #include "ftpd#pvp.h"
+#include <time.h>
 #include <sys/socket.h>
 #include <netinet/in.h>
 #include <sys/select.h>
@@ -235,6 +236,36 @@ ftpd_data_epsv(ftpd_session_t *sess)
 }
 
 /* --------------------------------------------------------------------
+** The data socket is non-blocking, and FTPD does the waiting.
+**
+** On a blocking socket recv() in libc370 returns only when the whole length
+** asked for is there, and send() waits for room on its own: with a client
+** that is slow or silent the call does not come back, and a shutdown is
+** never seen (#464).
+** ----------------------------------------------------------------- */
+static void
+data_nonblock(int sock)
+{
+    int nb = 1;
+
+    if (ioctlsocket(sock, FIONBIO, &nb) != 0)
+        ftpd_log(LOG_WARN, "%s: FIONBIO failed, errno=%d: a shutdown waits "
+                 "for this transfer", __func__, errno);
+}
+
+/* One wait for the data socket: 0.08 seconds, the poll libc370 itself uses. */
+static void
+data_pause(void)
+{
+    __asm__("STIMER WAIT,BINTVL==F'8'" : : : "0", "1", "14", "15", "memory");
+}
+
+/* send() gives a client that takes nothing ten seconds, as libc370 does on a
+** blocking socket.  By the clock, not by counting pauses: where FIONBIO did
+** not take, every send() of libc370 has already waited that long. */
+#define DATA_SEND_STALL     10      /* seconds without progress */
+
+/* --------------------------------------------------------------------
 ** Establish data connection.
 ** For PORT: connect to client.
 ** For PASV: accept from passive listener.
@@ -249,6 +280,13 @@ ftpd_data_open(ftpd_session_t *sess)
     fd_set rfds;
     struct timeval tv;
     int rc;
+
+    sess->data_failed = 0;
+
+    /* errno is a call in libc370, one that takes a lock (ENQ and DEQ).  A
+    ** transfer passes here once per record: the address is taken once, on
+    ** the task that runs the transfer. */
+    sess->data_errno = &errno;
 
     if (sess->data_mode == DATA_PASV) {
         /* Accept connection on passive socket */
@@ -278,6 +316,7 @@ ftpd_data_open(ftpd_session_t *sess)
             return -1;
         }
 
+        data_nonblock(sock);
         sess->data_sock = sock;
         ftpd_trace("PASV: data connection accepted");
     }
@@ -304,6 +343,7 @@ ftpd_data_open(ftpd_session_t *sess)
             return -1;
         }
 
+        data_nonblock(sock);
         sess->data_sock = sock;
         ftpd_trace("PORT: data connection established");
     }
@@ -332,27 +372,77 @@ ftpd_data_close(ftpd_session_t *sess)
 }
 
 /* --------------------------------------------------------------------
+** A shutdown ends the transfer in flight.  Both directions ask before every
+** call, so a client that is fast does not keep the server either.
+** ----------------------------------------------------------------- */
+static int
+data_stopping(const ftpd_session_t *sess)
+{
+    return (sess->server->flags & FTPD_QUIESCE) != 0;
+}
+
+/* --------------------------------------------------------------------
+** Why the data connection of the last transfer failed, for the reply.
+** ----------------------------------------------------------------- */
+const char *
+ftpd_data_why(const ftpd_session_t *sess)
+{
+    return data_stopping(sess) ? "FTPD is shutting down"
+                               : "data connection lost";
+}
+
+/* A transfer that failed stays failed: what is left of a listing must not
+** wait out the stall limit line by line. */
+static int
+data_fail(ftpd_session_t *sess)
+{
+    sess->data_failed = 1;
+    return -1;
+}
+
+/* --------------------------------------------------------------------
 ** Send data on data connection.
-** Returns number of bytes sent, or -1 on error.
+** Returns number of bytes sent, or -1 on error or shutdown.
 ** ----------------------------------------------------------------- */
 int
 ftpd_data_send(ftpd_session_t *sess, const void *buf, int len)
 {
+    int *err = sess->data_errno;
     int sent = 0;
+    time_t stalled = 0;         /* when send() first found no room */
     int rc;
 
+    if (sess->data_failed)
+        return -1;
+
     while (sent < len) {
-        rc = send(sess->data_sock, (const char *)buf + sent, len - sent, 0);
-        if (rc <= 0) {
-            /* errno only carries a diagnosis when send() itself failed;
-            ** for any other non-positive return it is a leftover from an
-            ** earlier call and reads like a real cause. */
-            ftpd_log(LOG_ERROR, "%s: send failed after %d of %d bytes, "
-                     "rc=%d, errno=%d", __func__, sent, len, rc,
-                     (rc < 0) ? errno : 0);
-            return -1;
+        if (data_stopping(sess)) {
+            ftpd_log(LOG_INFO, "%s: stopped by the shutdown", __func__);
+            return data_fail(sess);
         }
-        sent += rc;
+
+        rc = send(sess->data_sock, (const char *)buf + sent, len - sent, 0);
+        if (rc > 0) {
+            sent += rc;
+            stalled = 0;
+            continue;
+        }
+        if (rc < 0 && *err == EWOULDBLOCK) {
+            if (stalled == 0)
+                stalled = time(NULL);
+            if (time(NULL) - stalled < DATA_SEND_STALL) {
+                data_pause();
+                continue;
+            }
+        }
+
+        /* errno only carries a diagnosis when send() itself failed;
+        ** for any other non-positive return it is a leftover from an
+        ** earlier call and reads like a real cause. */
+        ftpd_log(LOG_ERROR, "%s: send failed after %d of %d bytes, "
+                 "rc=%d, errno=%d", __func__, sent, len, rc,
+                 (rc < 0) ? *err : 0);
+        return data_fail(sess);
     }
 
     /* The only place bytes are counted (with ftpd_data_recv). */
@@ -362,14 +452,20 @@ ftpd_data_send(ftpd_session_t *sess, const void *buf, int len)
 
 /* --------------------------------------------------------------------
 ** Receive data from data connection.
-** Returns number of bytes received, 0 on EOF, or -1 on error.
+** Returns number of bytes received, 0 on EOF, or -1 on error or shutdown.
+** -1 is never the end of the file: the caller must not take what it has
+** for the whole of it.
 ** ----------------------------------------------------------------- */
 int
 ftpd_data_recv(ftpd_session_t *sess, void *buf, int len)
 {
+    int *err = sess->data_errno;
     int rc;
 
-    /* Reads the full length asked for.  It used to cap every receive at 256
+    if (sess->data_failed)
+        return -1;
+
+    /* Asks for the full length.  It used to cap every receive at 256
     ** bytes, the X'75' copy segment, to work around libc370#154: recv() asked
     ** the emulator for up to 4096 per X'75', and a page translation exception
     ** part-way through restarted the instruction with the guest side resuming
@@ -390,11 +486,32 @@ ftpd_data_recv(ftpd_session_t *sess, void *buf, int len)
     ** The mirror, send(), is capped the same way since libc370 2.24.0
     ** (libc370#160): one 256-byte segment per call and the short count
     ** returned, so ftpd_data_send() above needs no cap of its own, only
-    ** the loop on partial writes it already has (#137). */
-    rc = recv(sess->data_sock, buf, len, 0);
-    if (rc < 0) {
-        ftpd_log(LOG_ERROR, "%s: recv failed, errno=%d", __func__, errno);
-        return -1;
+    ** the loop on partial writes it already has (#137).
+    **
+    ** The socket is non-blocking (data_nonblock), so what has arrived is
+    ** returned and may be less than len. */
+    for (;;) {
+        if (data_stopping(sess)) {
+            ftpd_log(LOG_INFO, "%s: stopped by the shutdown", __func__);
+            return data_fail(sess);
+        }
+
+        *err = 0;
+        rc = recv(sess->data_sock, buf, len, 0);
+
+        /* recv() returns what it had read when a later segment fails, with
+        ** that error in errno: it is a failed transfer, not a short read. */
+        if (rc >= 0 && (rc == 0 || rc == len || *err == 0 ||
+                        *err == EWOULDBLOCK))
+            break;
+
+        if (rc < 0 && *err == EWOULDBLOCK) {
+            data_pause();
+            continue;
+        }
+
+        ftpd_log(LOG_ERROR, "%s: recv failed, errno=%d", __func__, *err);
+        return data_fail(sess);
     }
 
     sess->bytes_recv += rc;
