@@ -21,6 +21,9 @@ when it belongs to uid 0 with mode `0755`.
 
 ### Fixed
 
+- **Replies on the control connection are limited to a fixed length.** A
+  reply longer than 509 characters is cut there and ends with CR LF like any
+  other.
 - **A list of data sets no longer stops after 1453 catalog entries.** Up to
   1.3.4 `LIST` and `NLST` read the catalog with a single query that holds no
   more than 1453 entries of all types, data and index components and aliases

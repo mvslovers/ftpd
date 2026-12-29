@@ -8,6 +8,7 @@
 #include "ftpd#ses.h"
 #include "ftpd#lin.h"               /* command line assembly           */
 #include "ftpd#msk.h"               /* what the trace may record       */
+#include "ftpd#rln.h"               /* reply line, cut to the buffer   */
 #include "ftpd#aut.h"               /* identity window for the scratch */
 #include "ftpd#mvs.h"               /* ftpd_mvs_scratch()              */
 #include "ftpd#cmd.h"
@@ -174,20 +175,19 @@ ftpd_session_reply(ftpd_session_t *sess, int code, const char *fmt, ...)
     int rc;
     int masked;
 
-    /* Format: "code message\r\n" */
-    len = snprintf(buf, sizeof(buf) - 2, "%d ", code);
+    /* Format: "code message\r\n", a message that does not fit is cut */
+    len = ftpd_rln_add(buf, sizeof(buf), 0, "%d ", code);
 
     va_start(ap, fmt);
-    len += vsnprintf(buf + len, sizeof(buf) - len - 2, fmt, ap);
+    len = ftpd_rln_vadd(buf, sizeof(buf), len, fmt, ap);
     va_end(ap);
 
-    /* Decided while the text is still EBCDIC and still ends in the NUL
-    ** of vsnprintf, which the CR below overwrites. */
+    /* Decided while the text is still EBCDIC, and before CR LF takes the
+    ** place of its NUL.
+    */
     masked = ftpd_msk_reply(buf + 4);
 
-    /* Ensure CRLF termination */
-    buf[len++] = '\r';
-    buf[len++] = '\n';
+    len = ftpd_rln_end(buf, len);
 
     /* EBCDIC -> ASCII */
     for (i = 0; i < len; i++)
@@ -219,14 +219,16 @@ ftpd_session_reply_multi(ftpd_session_t *sess, int code,
     int i;
 
     /* First line: "code-text\r\n" */
-    len = snprintf(buf, sizeof(buf) - 2, "%d-%s\r\n", code, first);
+    len = ftpd_rln_add(buf, sizeof(buf), 0, "%d-%s", code, first);
+    len = ftpd_rln_end(buf, len);
     for (i = 0; i < len; i++)
         buf[i] = ebc2asc[(unsigned char)buf[i]];
     if (ftpd_session_send(sess, buf, len) < 0)
         return -1;
 
     /* Last line: "code text\r\n" */
-    len = snprintf(buf, sizeof(buf) - 2, "%d %s\r\n", code, last);
+    len = ftpd_rln_add(buf, sizeof(buf), 0, "%d %s", code, last);
+    len = ftpd_rln_end(buf, len);
     for (i = 0; i < len; i++)
         buf[i] = ebc2asc[(unsigned char)buf[i]];
     return ftpd_session_send(sess, buf, len);
