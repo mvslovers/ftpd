@@ -49,7 +49,10 @@ FTPD". This chapter lists the syntax and every message that a command writes.
       entries in a ring buffer of 512 entries.],
     [#cmd("TRACE OFF")], [#cmd("FTPD081I TRACE DISABLED").],
     [#cmd("TRACE DUMP")], [FTPD writes the entries to the DD name #cmd("STDOUT")
-      and answers #cmd("FTPD082I TRACE DUMPED, n ENTRIES").],
+      and answers #cmd("FTPD082I TRACE DUMPED, n ENTRIES"). Since FTPD 1.4.0 a
+      command line that begins with #cmd("PASS"), in any case, reads
+      #cmd("PASS ********") in this output. A reply that repeats such a
+      command word reads #cmd("unknown command ********") there.],
     [#cmd("TRACE")], [With no word, or with a word other than #cmd("ON"),
       #cmd("OFF") and #cmd("DUMP"): #cmd("FTPD021E TRACE: SYNTAX: TRACE ON|OFF|DUMP").],
     [#cmd("HELP")], [#cmd("FTPD020I COMMANDS: STATS, SESSIONS, CONFIG, VERSION, TRACE, HELP, SHUTDOWN").],
