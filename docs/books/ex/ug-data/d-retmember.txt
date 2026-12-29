@@ -1,0 +1,21 @@
+ftp> ls 'IBMUSER.ARCHIVE(*)'
+229 Entering Extended Passive Mode (|||22100|)
+150 Opening data connection for file list
+ Name     VV.MM   Created       Changed      Size  Init   Mod   Id
+Q1      
+226 List completed successfully.
+ftp> delete 'IBMUSER.ARCHIVE(Q1)'
+550 IBMUSER.ARCHIVE is retained until 2027-01-27 (2027.027) and is not opened for writing before then.
+ftp> rename 'IBMUSER.ARCHIVE(Q1)' 'IBMUSER.ARCHIVE(Q2)'
+350 RNFR accepted. Please supply new name for RNTO.
+550 IBMUSER.ARCHIVE is retained until 2027-01-27 (2027.027) and is not opened for writing before then.
+ftp> ls 'IBMUSER.ARCHIVE(*)'
+229 Entering Extended Passive Mode (|||22100|)
+150 Opening data connection for file list
+ Name     VV.MM   Created       Changed      Size  Init   Mod   Id
+Q1      
+226 List completed successfully.
+ftp> rmdir 'IBMUSER.ARCHIVE'
+250 IBMUSER.ARCHIVE deleted.
+ftp> quit
+221 Quit command received. Goodbye.

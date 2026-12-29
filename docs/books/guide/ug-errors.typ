@@ -127,14 +127,23 @@ last column is the section with the session.
       [The started task is out of storage. Narrow the directory, or ask the
       operator to raise the region.], [@ug-data-list],
     [#cmd("426 Transfer aborted: data connection lost ...")],
-      [The connection broke during the transfer. What the client has is
-      incomplete. Start again.], [@ug-data-retr],
+      [The connection broke during the transfer, or FTPD was stopped
+      (#cmd("FTPD is shutting down")). What the client has is incomplete. Start
+      again.], [@ug-data-retr],
   )
 ]
 
 #tab(caption: [Errors when writing data sets])[
   #table(columns: (1.8in, 1fr, 1.5in),
     [Reply], [Cause and remedy], [Section],
+    [#cmd("426 Transfer aborted, ... was not kept.") or #cmd("... is incomplete.")],
+      [The upload did not arrive whole: the data connection failed, or FTPD was
+      stopped. Send the file again.], [@ug-data-cut],
+    [#cmd("425 Cannot open data connection")],
+      [FTPD could not open the data connection, and nothing was written. In
+      passive mode the client has to reach the port that FTPD named, in active
+      mode FTPD has to reach the client. A firewall or NAT between them is a
+      common cause.], [_FTPD Reference_, "The 425 Reply"],
     [#cmd("552 Requested file action aborted: out of space ...")],
       [The allocation was too small. Allocate more with #cmd("site primary"),
       #cmd("site secondary") and #cmd("site cylinders"). A retry with the same
@@ -152,10 +161,19 @@ last column is the section with the session.
     [#cmd("550 Access denied to NAME")],
       [RAKF does not allow the access. To write into a data set that exists
       needs UPDATE. To create one needs ALTER. A name that no profile covers is
-      refused then, unless its first qualifier is your user ID.], [@ug-security-dsn],
+      refused when you create it, and, for a data set that is RACF indicated,
+      when FTPD has to open it, unless its first qualifier is your user ID.],
+      [@ug-security-dsn],
+    [#cmd("550 Cannot allocate dataset NAME") or #cmd("550 Cannot create NAME")],
+      [MVS did not create the data set. One cause: the first qualifier has no
+      alias, and you have no UPDATE on the master catalog. The console then
+      shows #cmd("RAKF000A") with that catalog. Ask the administrator for an
+      alias for the qualifier. For #cmd("put") and #cmd("append") the reply
+      follows the #cmd("125").], [@ug-security-dsn, @ug-data-stor],
     [#cmd("550 NAME is retained until DATE ... and is not opened for writing before then.")],
-      [The data set has not reached its expiration date and is not overwritten.
-      Delete it, or store under another name.], [@ug-data-retained],
+      [The data set has not reached its expiration date and is not written into.
+      Delete the data set as a whole, or store under another name.],
+      [@ug-data-retained],
     [#cmd("550 APPE needs a sequential data set or a new member")],
       [#cmd("append") to a partitioned data set without a member. Name the
       member.], [@ug-data-manage],
@@ -175,6 +193,10 @@ last column is the section with the session.
       [#cmd("delete"), #cmd("rmdir") or #cmd("rename") of a data set that
       another job holds, as a rule. Try again when it is free.],
       [@ug-data-manage],
+    [#cmd("550 NAME is retained until DATE ... and is not opened for writing before then.")],
+      [#cmd("delete") or #cmd("rename") of a member in a partitioned data set
+      whose expiration date has not come. The member is unchanged. Wait for the
+      date, or delete the data set as a whole if its members are not needed.], [@ug-data-retained],
     [#cmd("550 Rename fails: NAME does not exist.")],
       [The data set is no longer cataloged, for example because it was deleted
       after the client named it. Check the name with #cmd("dir").],
@@ -271,6 +293,11 @@ last column is the section with the session.
     [#cmd("550 Spool file n not found for Jobid ...")],
       [The number after the point is past the output files of the job. The reply
       says how many there are.], [@ug-jes-output],
+    [#cmd("426 Transfer aborted, ... the job being received ...") or
+      #cmd("... nothing of it was submitted.")],
+      [The #cmd("put") of a job was cut off. Unless the text says that the job
+      may run, the half job does not start. Look at the list of jobs, then send
+      the file again.], [@ug-jes-submit],
     [#cmd("451 Unable to open JES checkpoint")],
       [FTPD cannot read the JES2 checkpoint. Ask the operator.],
       [@ug-jes],
@@ -284,7 +311,7 @@ last column is the section with the session.
     [#cmd("550 Permission denied") (UFS view)],
       [UFSD does not permit the command for your user ID: the owner of the mount
       or the permissions of the directory or file. Ask the administrator of
-      UFSD.], [@ug-ufs-perm],
+      UFSD. For #cmd("put") the reply follows the #cmd("150").], [@ug-ufs-perm],
     [#cmd("450 File is locked")],
       [Another open file holds a lock on the UFS file. Try again later.],
       [@ug-ufs-errors],
@@ -299,9 +326,10 @@ last column is the section with the session.
     [#cmd("451 Read error on the server after N bytes: transfer is incomplete.")],
       [#cmd("get") of a UFS file stopped: the read failed. The local file is
       incomplete. Fetch it again.], [@ug-ufs-read-errors],
-    [#cmd("426 Connection closed; transfer aborted after N bytes.")],
-      [#cmd("get") of a UFS file stopped: the data connection broke. The local
-      file is incomplete. Fetch it again.], [@ug-ufs-read-errors],
+    [#cmd("426 Transfer aborted: data connection lost after N bytes.")],
+      [#cmd("get") of a UFS file stopped: the data connection broke, or FTPD was
+      stopped. The local file is incomplete. Fetch it again.],
+      [@ug-ufs-read-errors],
   )
 ]
 

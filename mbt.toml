@@ -90,6 +90,12 @@ sources = ["test/tstuer.c", "src/ftpd#urc.c"]
 [test.TSTLIN]
 sources = ["test/tstlin.c", "src/ftpd#lin.c"]
 
+# ftpd_msk_command() and ftpd_msk_reply() -- what the protocol trace records
+# in place of a PASS line.  ftpd#msk.c is free of project and MVS headers, so
+# this is DUAL like TSTADR.
+[test.TSTMSK]
+sources = ["test/tstmsk.c", "src/ftpd#msk.c"]
+
 # ftpd_ufs_path_resolve() -- the UFS path resolver behind ftpd_ufs_resolve():
 # a path of 256 or more characters is refused, never shortened (#456).
 # ftpd#upr.c is free of ftpd.h and of MVS services, so this is DUAL like TSTADR.
@@ -137,6 +143,13 @@ sources = ["test/tstlmp.c", "src/ftpd#lmp.c", "src/ftpd#dsn.c"]
 # free of project and MVS headers, so this is DUAL like TSTLMP.
 [test.TSTLVL]
 sources = ["test/tstlvl.c", "src/ftpd#lvl.c", "src/ftpd#dsn.c"]
+
+# ftpd_cat_walk() -- the catalog level search behind LIST and NLST: a level of
+# more than 1453 entries is read completely (#514).  ftpd#cat.c is free of
+# project and MVS headers and takes the SVC as a callback, so this is DUAL like
+# TSTLVL.
+[test.TSTCAT]
+sources = ["test/tstcat.c", "src/ftpd#cat.c"]
 
 [test.TSTRET]
 sources = ["test/tstret.c", "src/ftpd#ret.c"]
@@ -239,6 +252,7 @@ sources = ["test/tstprm.c", "src/ftpd#cfg.c", "src/ftpd#log.c",
 host = false
 parm = "IBMUSER.FTPD.TCRT.NEW"
 sources = ["test/tstcrt.c", "src/ftpd#log.c",
+           "src/ftpd#cat.c", "src/ftpd#dsl.c",
            "src/ftpd#dsn.c", "src/ftpd#lmp.c", "src/ftpd#lvl.c",
            "src/ftpd#lse.c", "src/ftpd#rec.c", "src/ftpd#ret.c", "src/ftpd#xlt.c"]
 
@@ -289,6 +303,7 @@ sources = ["test/tstdcb.c", "src/ftpd#*.c"]
 [test.TSTRCL]
 host = false
 sources = ["test/tstrcl.c", "src/ftpd#log.c",
+           "src/ftpd#cat.c", "src/ftpd#dsl.c",
            "src/ftpd#dsn.c", "src/ftpd#lmp.c", "src/ftpd#lvl.c",
            "src/ftpd#lse.c", "src/ftpd#rec.c", "src/ftpd#ret.c", "src/ftpd#xlt.c"]
 
@@ -301,6 +316,7 @@ sources = ["test/tstrcl.c", "src/ftpd#log.c",
 host = false
 parm = "IBMUSER.FTPD.TOPN"
 sources = ["test/tstopn.c", "src/ftpd#log.c",
+           "src/ftpd#cat.c", "src/ftpd#dsl.c",
            "src/ftpd#dsn.c", "src/ftpd#lmp.c", "src/ftpd#lvl.c",
            "src/ftpd#lse.c", "src/ftpd#rec.c", "src/ftpd#ret.c", "src/ftpd#xlt.c"]
 
@@ -314,6 +330,7 @@ sources = ["test/tstopn.c", "src/ftpd#log.c",
 host = false
 parm = "IBMUSER.FTPD.TNVL"
 sources = ["test/tstnvl.c", "src/ftpd#log.c",
+           "src/ftpd#cat.c", "src/ftpd#dsl.c",
            "src/ftpd#dsn.c", "src/ftpd#lmp.c", "src/ftpd#lvl.c",
            "src/ftpd#lse.c", "src/ftpd#rec.c", "src/ftpd#ret.c", "src/ftpd#xlt.c"]
 
@@ -326,6 +343,39 @@ sources = ["test/tstnvl.c", "src/ftpd#log.c",
 host = false
 sources = ["test/tstufr.c", "src/ftpd#log.c", "src/ftpd#xlt.c",
            "src/ftpd#urc.c", "src/ftpd#upr.c"]
+
+# A STOR cut off by a shutdown or a lost data connection is answered 426 and
+# leaves no data set it created (#464).  MVS-only: the test includes
+# ftpd#mvs.c with a scripted data connection and writes real data sets under
+# the qualifier in parm, which must not exist yet.
+[test.TSTCUT]
+host = false
+parm = "IBMUSER.FTPD.TCUT"
+sources = ["test/tstcut.c", "src/ftpd#log.c",
+           "src/ftpd#cat.c", "src/ftpd#dsl.c",
+           "src/ftpd#dsn.c", "src/ftpd#lmp.c", "src/ftpd#lvl.c",
+           "src/ftpd#lse.c", "src/ftpd#rec.c", "src/ftpd#ret.c", "src/ftpd#xlt.c"]
+
+# ftpd_data_recv()/ftpd_data_send() -- a data connection with a slow or silent
+# client does not keep a shutdown waiting (#464).  MVS-only: real loopback
+# sockets; every ftpd#*.c comes along, ftpd.c (main) does not.  parm is the
+# first of four loopback listen ports.
+[test.TSTDAT]
+host = false
+parm = "21773"
+sources = ["test/tstdat.c", "src/ftpd#*.c"]
+
+# LIST/NLST of a level with more than 1453 entries: IDCAMS LISTC LEVEL stops
+# there without a word (#514).  MVS-only: the test catalogs the names under
+# the qualifier in parm, which must have nothing below it, and uncatalogs them
+# again.  Keep parm short, see TSTPRM.
+[test.TSTBIG]
+host = false
+parm = "IBMUSER.FTPD.TBIG"
+sources = ["test/tstbig.c", "src/ftpd#log.c",
+           "src/ftpd#cat.c", "src/ftpd#dsl.c",
+           "src/ftpd#dsn.c", "src/ftpd#lmp.c", "src/ftpd#lvl.c",
+           "src/ftpd#lse.c", "src/ftpd#rec.c", "src/ftpd#ret.c", "src/ftpd#xlt.c"]
 
 # ── Dependencies ─────────────────────────────────────────
 # Only ufsd is a declared dependency: libufs.h / libufs.a are ufsd-specific.

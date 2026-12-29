@@ -34,6 +34,19 @@ jobs:
             exit 1
           fi
 
+      # typst reads a line that starts with a number and a period ("8. " or
+      # "8." alone) as a numbered list item, so a wrapped sentence breaks
+      # apart; the build stays green. The books use `+` for numbered lists.
+      - name: No line that starts a numbered list by accident
+        run: |
+          hits=$(grep -rnE --include='*.typ' --exclude-dir=bookmaster \
+            '^[[:space:]]*[0-9]+\.([[:space:]]|$)' docs/books) || [ $? -eq 1 ]
+          if [ -n "$hits" ]; then
+            echo "$hits"
+            echo '::error::typst prints these lines as list items, break the line elsewhere'
+            exit 1
+          fi
+
       - name: Build the manuals
         run: make -C docs/books
 

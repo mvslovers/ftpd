@@ -353,7 +353,7 @@ The rules for names are in the _FTPD User's Guide_, "Working with Data Sets".
       #cmd("VBA"). For record format #cmd("U") one block is one line
       (_FTPD User's Guide_, "Downloading a Data Set"). UFS: #cmd("150 Opening data connection for PATH") and #cmd("226 Transfer complete").
       A read that fails is answered with #cmd("451 Read error on the server after n bytes: transfer is incomplete."),
-      and a send that fails with #cmd("426 Connection closed; transfer aborted after n bytes.") (_FTPD User's Guide_, "When a File Cannot Be Read").
+      and a send that fails with #cmd("426 Transfer aborted: data connection lost after n bytes.") (_FTPD User's Guide_, "When a File Cannot Be Read").
       JES: the output
       of a job (@ref-cmd-jes).],
     [#cmd("STOR")], [MVS: #cmd("125 Storing data set NAME"), the data, and
@@ -381,7 +381,10 @@ The rules for names are in the _FTPD User's Guide_, "Working with Data Sets".
       Data Set").
       UFS: #cmd("150 Opening data connection for PATH") and
       #cmd("226 Transfer complete"). A file that exists is replaced. JES:
-      submits the data as a job.],
+      submits the data as a job. A transfer that is cut off gets #cmd("426")
+      (@ref-reply-426). A #cmd("425") leaves the target unchanged, and a
+      #cmd("550") can follow the #cmd("125") or #cmd("150")
+      (@ref-reply-425).],
     [#cmd("APPE")], [MVS: appends to a sequential data set
       (#cmd("125 Appending to data set NAME")). Creates a data set or a member
       that does not exist. The access is that of #cmd("STOR"): UPDATE, and ALTER
@@ -414,7 +417,10 @@ Guide_, "Working with Data Sets", for the rules.]
 #tab(caption: [File management commands by view])[
   #table(columns: (0.9in, 1fr),
     [Command], [MVS view, UFS view, JES view],
-    [#cmd("DELE")], [MVS: deletes a data set or a member (#cmd("250 NAME deleted.")). UFS:
+    [#cmd("DELE")], [MVS: deletes a data set or a member (#cmd("250 NAME deleted.")). A
+      member of a partitioned data set whose retention period has not expired is
+      not deleted: #cmd("550") with the date (@ref-site-retained) (FTPD 1.4.0).
+      UFS:
       #cmd("250 File deleted"). JES: cancels the job and removes its output
       (@ref-cmd-jes).],
     [#cmd("MKD")], [MVS: creates a partitioned data set (#cmd("257 'NAME' created.")\; #cmd("501") for a name with a member, @ref-cmd-member); #cmd("SITE DIRECTORY")
@@ -427,7 +433,9 @@ Guide_, "Working with Data Sets", for the rules.]
     [#cmd("RMD")], [MVS: deletes a data set, never a member (#cmd("501") for a name with a member, @ref-cmd-member). UFS: #cmd("250 Directory removed")\; a directory that is not empty gets #cmd("550").],
     [#cmd("RNFR")], [MVS: #cmd("350 RNFR accepted. Please supply new name for RNTO."). UFS: #cmd("350 File exists, ready for destination").],
     [#cmd("RNTO")], [MVS: renames a data set or a member (#cmd("250 OLD renamed to NEW")). The command must
-      follow #cmd("RNFR") at once. For a data set see @ref-cmd-rename.
+      follow #cmd("RNFR") at once. For a data set see @ref-cmd-rename. A member of
+      a partitioned data set whose retention period has not expired is not
+      renamed: #cmd("550") with the date (@ref-site-retained) (FTPD 1.4.0).
       UFS: #cmd("502 Rename not supported for UFS").],
   )
 ]
@@ -443,6 +451,9 @@ In the MVS view the replies to a delete that fails are:
     [#cmd("550 DELE fails: NAME could not be allocated, it may be in use.")],
       [#cmd("DELE"), FTPD cannot allocate the data set, as a rule because
       another job holds it.],
+    [#cmd("550 NAME is retained until YYYY-MM-DD (YYYY.DDD) and is not opened for writing before then.")],
+      [#cmd("DELE") of a member, the retention period of the partitioned data
+      set has not expired. For the other texts see @ref-site-retained.],
     [#cmd("550 Cannot remove NAME, it could not be allocated and may be in use.")],
       [The same for #cmd("RMD").],
     [#cmd("550 DELE fails: NAME could not be deleted -- reason (IDCAMS rc=n).")],
@@ -454,6 +465,54 @@ In the MVS view the replies to a delete that fails are:
 
 #cmd("DELE") of a catalog entry whose data set is not on its volume removes the
 entry.
+
+== Access to Data Sets <ref-cmd-access>
+
+#idx("data set", "access")#idx("RACF indicator")#idx("S913")#idx("550", "access denied")
+In the MVS view FTPD asks RAKF for the logged-in user before a command reads or
+changes a data set (class #cmd("DATASET")):
+
+#tab(caption: [Access checked per command])[
+  #table(columns: (3.4in, 1fr),
+    [Command], [Access],
+    [#cmd("RETR"), #cmd("LIST") and #cmd("NLST") of members], [READ],
+    [#cmd("STOR"), #cmd("APPE") of a data set or a member of a data set that
+      exists], [UPDATE],
+    [#cmd("STOR"), #cmd("APPE") and #cmd("MKD") that create a data set], [ALTER],
+    [#cmd("DELE"), #cmd("RMD"), #cmd("RNFR"), #cmd("RNTO")], [ALTER],
+  )
+]
+
+A refusal is #cmd("550 Access denied to NAME"). When no profile covers the name,
+the answer depends on the case:
+
+#tab(caption: [A name that no profile covers])[
+  #table(columns: (3.4in, 1fr),
+    [Case], [FTPD],
+    [The first qualifier is the user ID], [Allows: RAKF permits it.],
+    [A data set that #cmd("STOR"), #cmd("APPE") or #cmd("MKD") would create],
+      [Refuses with #cmd("550").],
+    [A data set that is RACF indicated, and #cmd("RETR"), #cmd("STOR"),
+      #cmd("APPE"), a member list, or #cmd("DELE"), #cmd("RNFR") or #cmd("RNTO")
+      of a member], [Refuses with #cmd("550") (FTPD 1.4.0; before, abend S913,
+      and #cmd("550") for #cmd("DELE") of a member).],
+    [A data set without the RACF indicator], [Allows.],
+    [#cmd("DELE"), #cmd("RMD"), #cmd("RNTO") of a whole data set], [Lets it
+      pass. MVS applies its own check.],
+  )
+]
+
+The RACF indicator is a flag in the VTOC entry of a data set. The data sets of a
+standard system have it. For a catalog alias, FTPD asks about the name of the
+data set that it opens when that data set has the indicator.
+
+#idx("master catalog")
+A new data set whose first qualifier has no alias is cataloged in the master
+catalog, and also needs UPDATE on that catalog. Without it the reply is
+#cmd("550 Cannot allocate dataset NAME") (#cmd("STOR"), #cmd("APPE")) or
+#cmd("550 Cannot create NAME") (#cmd("MKD")). The normal remedy is an alias for
+the first qualifier. The _FTPD User's Guide_, "Controlling Access to Data
+Sets", describes it.
 
 == Renaming a Data Set <ref-cmd-rename>
 
@@ -640,7 +699,8 @@ as before:
       that binds them directly behind its operand field.
       #cmd("550 JOB statement cannot be continued with the credentials; job not submitted")
       if the statement cannot take them, and then none of its cards reaches JES2
-      (@ref-reply-550-job). Since FTPD 1.3.3.],
+      (@ref-reply-550-job). Since FTPD 1.3.3. A transfer that is cut off gets
+      #cmd("426"), and the job does not start (@ref-reply-426).],
     [#cmd("LIST"), #cmd("NLST")], [The list of jobs, filtered by the owner,
       the job name and the status of #cmd("SITE"). At most 200 entries.],
     [#cmd("LIST JOBnnnnn")], [The spool files of one job in the z/OS layout:

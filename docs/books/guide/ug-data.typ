@@ -156,6 +156,11 @@ data set is not there, is not partitioned, or has no member that fits. Before
 FTPD 1.3.1 the list of such a name was empty. The _FTPD Reference_, "LIST and
 NLST", has the rules.
 
+A list that is cut off, by a failed data connection or by a stop of FTPD, ends
+with #cmd("426 Transfer aborted: data connection lost.") or
+#cmd("426 Transfer aborted: FTPD is shutting down.") and not with #cmd("226").
+What the client shows is a part of the list.
+
 === Absolute Names and Patterns <ug-data-list-abs>
 
 #idx("LIST", "absolute name")#idx("NLST", "absolute name")#idx("catalog level")
@@ -315,7 +320,8 @@ The error replies are:
   #cmd("550 Request nonexistent member NAME(MEMBER) to be sent.") for a
   member (the last lines of the session above).
 - *The data connection breaks during the transfer:*
-  #cmd("426 Transfer aborted: data connection lost after N bytes.")
+  #cmd("426 Transfer aborted: data connection lost after N bytes.") At a stop of
+  FTPD the reply is #cmd("426 Transfer aborted: FTPD is shutting down after N bytes.")
 - *The data set cannot be read to the end:* #cmd("451 Read error on data set after N bytes: transfer is incomplete.") The client holds a part of the data
   set.
 
@@ -329,12 +335,19 @@ member that exists is replaced, unless its retention period has not expired
 (@ug-data-retained). FTPD asks RAKF for the access first: UPDATE for a data set
 that exists, and ALTER for one that it has to create (@ug-security-dsn). Without
 the access the reply is #cmd("550 Access denied to NAME"), and nothing is created or
-changed. Otherwise FTPD sends
+changed. The same reply comes for a data set that no profile covers and that
+FTPD must not open, and a new name in the master catalog needs more than ALTER
+(both in @ug-security-dsn). Otherwise FTPD sends
 #cmd("125 Storing data set NAME"), reads the data and ends with
 #cmd("250 Transfer completed successfully.") when every record has reached the
 data set. A data set that exists on a volume that is not mounted is refused
-(@ug-data-volume). The session stores a text file and a binary file, and fetches them
-back:
+(@ug-data-volume).
+
+FTPD creates a new data set only after it has opened the data connection. When
+MVS does not create it, the #cmd("550 Cannot allocate dataset NAME") therefore
+follows the #cmd("125"). Up to FTPD 1.3.4 it came without a #cmd("125").
+
+The session stores a text file and a binary file, and fetches them back:
 
 #screen(raw(read("../ex/ug-data/d-upload.txt"), block: true))
 
@@ -490,6 +503,47 @@ rule about the new data set applies.
 Raise the space for the session with #cmd("site primary"),
 #cmd("site secondary") and #cmd("site cylinders") (@ug-site), or ask the
 administrator to raise #cmd("DEFPRIMARY") for everyone.
+
+=== When an Upload Is Cut Off <ug-data-cut>
+
+#idx("426", "upload")#idx("transfer", "cut off")#idx("upload", "incomplete")
+A #cmd("put") that does not arrive whole is answered with #cmd("426"). That
+happens when the data connection fails with an error, and when FTPD is stopped
+while the data is coming (@ug-ops-stop). The reply gives the reason,
+#cmd("data connection lost") or #cmd("FTPD is shutting down"), and says what
+became of the target:
+
+- #cmd("426 Transfer aborted, data connection lost: 'NAME' was not kept.") This
+  #cmd("put") had created the data set. FTPD has deleted it and writes
+  #cmd("FTPD074I").
+- #cmd("426 Transfer aborted, data connection lost: 'NAME' is incomplete.") The
+  data set existed before and stays. After a #cmd("put") its old content is
+  gone and it holds the records that had arrived. After an #cmd("append") it
+  holds the old records and those that had arrived.
+- #cmd("426 Transfer aborted, data connection lost: 'NAME(MEMBER)' is incomplete.")
+  The member stays with what had arrived, also when it is a new one. The other
+  members are unchanged.
+
+Send the file again. The reply for a file in UFS is in @ug-ufs-errors, the one
+for a job in @ug-jes-submit.
+
+FTPD cannot see every cut. The end of the data connection is the end of the
+file, so a client that closes the connection in the normal way in the middle of
+its file is answered #cmd("250"). When a client was interrupted, check what it
+left.
+
+Up to FTPD 1.3.4 a #cmd("put") of a data set whose data connection failed was
+answered #cmd("250"), because FTPD took the error for the end of the file.
+
+#idx("425")#idx("data connection", "not opened")
+A data connection that cannot be opened at all is not a cut upload. The reply
+is #cmd("425 Cannot open data connection"), and the target is not touched: a
+data set, member or UFS file that existed keeps its content, and one that the
+#cmd("put") or #cmd("append") would have created does not exist. The
+#cmd("125") or #cmd("150") before the #cmd("425") only announces the transfer
+and is no sign that anything was written. Up to FTPD 1.3.4 FTPD opened the
+target first: after the #cmd("425"), a data set, member or file that a
+#cmd("put") was to replace was empty, and a new one stayed, empty.
 
 == Partitioned Data Sets and Members <ug-data-pds>
 
@@ -838,32 +892,52 @@ A data set that was allocated with a retention period must not be overwritten
 before the period is over. #cmd("site retpd=n") sets the period in days for
 the data sets that #cmd("put") and #cmd("mkdir") create. #cmd("put") and
 #cmd("append") of an existing data set check the expiration date before they
-open it. When it has not come, FTPD refuses and names the date:
+open it, and so do #cmd("delete") and #cmd("rename") of a member, which write
+into the partitioned data set. When the date has not come, FTPD refuses and
+names it:
 
 #screen(raw(read("../ex/ug-data/d-retain.txt"), block: true))
 
 The first #cmd("put") created #cmd("KEEPME") with one day of retention. The
 second, and the #cmd("append"), got the #cmd("550"), and the data set was not
-touched. #cmd("delete") does not check the date, and neither does
-#cmd("rmdir"): to replace a retained data set, delete it, or store under a new
-name. The bare #cmd("site retpd") switches the retention off, and the data set
+touched. #cmd("delete") of a data set does not check the date, and neither
+does #cmd("rmdir"): to replace a retained data set, delete it, or store under a
+new name. The bare #cmd("site retpd") switches the retention off, and the data set
 that the next #cmd("put") creates can be stored into again and again.
 
-- A data set expires on its expiration date. On that day #cmd("put") and
-  #cmd("append") work again.
+The members of a retained partitioned data set can be neither deleted nor
+renamed. In this session, #cmd("IBMUSER.ARCHIVE") has the member #cmd("Q1"). A
+batch job created it with a retention period of 30 days
+(#cmd("LABEL=RETPD=30") on the DD statement):
+
+#screen(raw(read("../ex/ug-data/d-retmember.txt"), block: true))
+
+#cmd("delete") and #cmd("rename") got the #cmd("550") at once, and the member
+list is the same as before. #cmd("rmdir") removed the data set as a whole, with
+its member. Up to FTPD 1.3.4 the two commands made the system ask the operator
+(message #cmd("IEC507D")), and the client got no reply until the message was
+answered.
+
+- A data set expires on its expiration date. On that day #cmd("put"),
+  #cmd("append") and the #cmd("delete") and #cmd("rename") of a member work
+  again.
 - The expiration date is in the data set, so every session is refused, not
   only the one that used #cmd("site retpd").
 - A data set with the expiration date 99365 or 99366 never expires. The reply
-  for it is #cmd("550 NAME has a permanent retention period and is not opened for writing."). A data set with the expiration date 99000 is no calendar date,
-  but it is retained all the same, with its own reply, #cmd("550 NAME has the expiration date 99000 and is not opened for writing."). For #cmd("append") the
-  last word of the replies is #cmd("appending").
+  for it is #cmd("550 NAME has a permanent retention period and is not opened for writing.").
+- An expiration date can have a day that no calendar has, such as 99000
+  or 28000. The data set is retained all the same while that date lies ahead,
+  and the reply names the date as the data set carries it, for example
+  #cmd("550 NAME has the expiration date 28000 and is not opened for writing.").
+- For #cmd("append") the replies say #cmd("appending") instead of
+  #cmd("writing").
 - A member is stored into a partitioned data set that exists, and its label
   decides. A partitioned data set that #cmd("mkdir") created under
   #cmd("site retpd") takes no member, new or existing, until it expires. To get
   a partitioned data set that takes members, set #cmd("site retpd") back to
   nothing before #cmd("mkdir").
 
-FTPD 1.2.0 and earlier do not check. There the system asks the operator with
+FTPD 1.2.0 and earlier do not check #cmd("put") and #cmd("append"). There the system asks the operator with
 message #cmd("IEC507D") when it opens a retained data set for output, and the
 session waits for the reply. The _FTPD Reference_ has the texts and the order
 of the checks, in "RETPD".

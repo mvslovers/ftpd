@@ -140,6 +140,16 @@ book explains the subject:
       for UPDATE only, and a creation that the system refused ended in abend
       S130 or in #cmd("550 Cannot allocate dataset") or
       #cmd("550 Cannot create").], [@ug-security-dsn],
+    [A data set that is RACF indicated and that no profile covers is not opened:
+      #cmd("get"), #cmd("put"), #cmd("append"), a list of the members and the
+      rename of a member answer #cmd("550 Access denied to NAME"). Before, they
+      ended in the abend S913 with #cmd("451"). The delete of a member answers
+      #cmd("550"), as before. A user's own data sets are not affected.],
+      [@ug-security-dsn],
+    [#cmd("delete") and #cmd("rename") of a member in a partitioned data set
+      whose retention period has not expired are answered at once with
+      #cmd("550"). Before, the system asked the operator, and the client got no
+      reply until the message was answered.], [@ug-data-retained],
     [A command line of more than 510 bytes is discarded with
       #cmd("500 Command line too long"). Before, FTPD ran the front of it as a
       command and the rest as the next one.],
@@ -158,6 +168,24 @@ book explains the subject:
       into the master catalog needs UPDATE on that catalog. A catalog entry
       without a data set on its volume is not renamed any more, and
       #cmd("delete") removes it.], [@ug-data-rename],
+    [A stop with #cmd("/P FTPD") during a transfer ends the transfer with
+      #cmd("426") and then FTPD. Before, FTPD could end with the abend S0C1 or
+      SA03. One case remains (ftpd\#511).], [@ug-ops-stop],
+    [An upload that is cut off is answered #cmd("426"). A data set that it
+      created is deleted, and a half job is purged. A cut listing is answered
+      #cmd("426") as well. Before, an upload to a data set or a job got
+      #cmd("250"), and a listing of data sets or UFS files got #cmd("226").],
+      [@ug-data-cut, @ug-jes-submit],
+    [A #cmd("put") or #cmd("append") whose data connection cannot be opened
+      (#cmd("425")) leaves the target as it was, and creates nothing. Before, a
+      #cmd("put") had emptied an existing member, data set or UFS file, and a
+      new one stayed, empty. So the #cmd("550") for a new data set that MVS
+      does not create, and for a UFS file that cannot be opened, now follows
+      the #cmd("125") or #cmd("150").],
+      [@ug-data-cut, @ug-data-stor, @ug-ufs-perm],
+    [The protocol trace no longer records the argument of #cmd("PASS"). In the
+      output of #cmd("TRACE DUMP") a #cmd("PASS") line reads
+      #cmd("PASS ********").], [@ug-ops-con],
   )
 ]
 

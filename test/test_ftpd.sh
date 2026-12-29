@@ -23,7 +23,8 @@
 #   10. SITE in any spelling: verb, keywords and values (quote form)
 #   11. Member STOR into a PDS with a full directory: 552 + SITE DIRECTORY=;
 #       the full PDS can then be renamed, its old name reused and deleted
-#   12. STOR and APPE on a retained data set: 550 with the date, no IEC507D
+#   12. STOR, APPE and member DELE/RNTO on a retained data set: 550 with the
+#       date, no IEC507D
 #   13. Byte counters: F FTPD,STATS counts every transferred byte once
 #       (needs FTPD_CONSOLE, see below)
 #   14. FEAT, SIZE and MDTM in the MVS and in the UFS view: one FEAT reply
@@ -53,6 +54,9 @@
 #   25. RNFR/RNTO and DELE of data sets and members on mounted volumes: the
 #       new name holds the data, the old one is gone, a name that is taken
 #       is refused and both data sets stay (#494)
+#   27. STOR and APPE whose data connection cannot be opened (425): what was
+#       there keeps its content, what the command would have created is not
+#       there; a refused open answers 550 after the 125 or 150 (#516)
 #
 # Test 13 reads the operator command F FTPD,STATS, which an FTP client cannot
 # reach.  Set FTPD_CONSOLE to a command that sends one operator command and
@@ -1789,7 +1793,7 @@ else
 fi
 
 # ============================================================
-# Test 12: STOR and APPE on a retained data set (#198)
+# Test 12: STOR, APPE, DELE and RNTO on a retained data set (#198, #500)
 #
 # OPEN for output of a data set whose expiration date has not passed raises
 # IEC507D and waits for an operator reply.  FTPD answers 550 with the date
@@ -1797,10 +1801,16 @@ fi
 # answers; ftp_run_wd cuts such a session off, and the console still shows
 # the IEC507D to reply to.
 #
+# DELE and RNTO of a member open the PDS for output too.  A PDS that is under
+# retention AND holds a member cannot be built over FTP (every STOR into one
+# that MKD created with RETPD is refused), so a batch job builds it.  It does so
+# twice: with a retention period, and with day 000 of a coming year.
+#
 # Needs RETPD (SITE RETPD, #130).  Expiration is one day ahead, so the data
-# sets are deleted at the end: DELE and RMD do not ask for retention.
+# sets are deleted at the end: DELE and RMD of a whole data set do not ask for
+# retention.
 # ============================================================
-section "Test 12: STOR and APPE on a retained data set"
+section "Test 12: STOR, APPE, DELE and RNTO on a retained data set"
 
 DSN_RET="${HLQ}.TEST.RETSEQ"
 DSN_RETP="${HLQ}.TEST.RETPDS"
@@ -1877,6 +1887,87 @@ else
     fail "retained PDS: $RETP_REFUSED of 2 member STORs answered 550 with a date"
     tail -8 "$FTP_OUT" | sed 's/^/    /'
 fi
+
+# retm_case <dsn> <LABEL= value> <pattern of the 550 reply> <name>
+# A batch job builds a retained PDS with member M1; DELE and RNTO of the member
+# must be refused at once and leave the PDS as it was.
+retm_case() {
+    local dsn="$1" label="$2" reply="$3" name="$4"
+    local job="" ready=0 refused
+
+    ftp_run "rmdir '$dsn'" /dev/null
+    info "DELE and RNTO of a member in a PDS $name -> '$dsn'"
+    cat > "$TMPDIR/retm.jcl" <<JCLEOF
+//FTPD12   JOB (ACCT),'FTPD TEST',CLASS=A,MSGCLASS=X
+//STEP1    EXEC PGM=IEBGENER
+//SYSPRINT DD SYSOUT=*
+//SYSIN    DD DUMMY
+//SYSUT1   DD *
+RETAINED-MEMBER
+/*
+//SYSUT2   DD DSN=$dsn(M1),DISP=(NEW,CATLG),
+//            UNIT=SYSDA,SPACE=(TRK,(1,1,2)),LABEL=$label,
+//            DCB=(RECFM=FB,LRECL=80,BLKSIZE=3120)
+JCLEOF
+    FTP_OUT="$TMPDIR/ftp_ret_job.log"
+    ftp_run "site filetype=jes
+type ascii
+put $TMPDIR/retm.jcl retm.jcl" "$FTP_OUT"
+    job=$(grep -o 'JOB[0-9][0-9][0-9][0-9][0-9]' "$FTP_OUT" | head -1)
+    for _ in $(seq 30); do
+        [ -n "$job" ] || break
+        ftp_run "site filetype=jes
+ls" "$FTP_OUT"
+        if grep -q " $job .*OUTPUT" "$FTP_OUT"; then
+            ready=1
+            break
+        fi
+        sleep 2
+    done
+    FTP_OUT="$TMPDIR/ftp_ret_mbr_before.log"
+    ftp_run "ls '$dsn(*)'" "$FTP_OUT"
+    grep -q '^M1' "$FTP_OUT" || ready=0
+
+    if [ "$ready" -ne 1 ]; then
+        fail "PDS $name with a member was not built (job '$job')"
+        tail -6 "$FTP_OUT" | sed 's/^/    /'
+        ftp_run_wd "rmdir '$dsn'" /dev/null
+        return
+    fi
+
+    FTP_OUT="$TMPDIR/ftp_ret_mbr.log"
+    ftp_run_wd "delete '$dsn(M1)'
+rename '$dsn(M1)' '$dsn(M2)'
+quote PWD" "$FTP_OUT"
+    refused=$(grep -cE "^550 .* $reply" "$FTP_OUT")
+    if [ "$refused" -eq 2 ] && grep -q "^257 " "$FTP_OUT"; then
+        pass "DELE and RNTO of a member in a PDS $name answer 550 with the date"
+    else
+        fail "member of a PDS $name: $refused of 2 (DELE, RNTO) answered 550 with a date (a hang is IEC507D)"
+        tail -8 "$FTP_OUT" | sed 's/^/    /'
+    fi
+
+    FTP_OUT="$TMPDIR/ftp_ret_mbr_after.log"
+    ftp_run_wd "ls '$dsn(*)'" "$FTP_OUT"
+    if grep -q '^M1' "$FTP_OUT" && ! grep -q '^M2' "$FTP_OUT"; then
+        pass "The PDS $name is unchanged"
+    else
+        fail "PDS $name changed or not listed"
+        tail -6 "$FTP_OUT" | sed 's/^/    /'
+    fi
+    ftp_run_wd "rmdir '$dsn'" /dev/null
+}
+
+retm_case "${HLQ}.TEST.RETMBR" "RETPD=1" \
+    "is retained until [0-9]{4}-[0-9]{2}-[0-9]{2} \([0-9]{4}\.[0-9]{3}\)" \
+    "with a retention period"
+
+# Day 000 of a coming year: no calendar day, OPEN asks all the same.  Two
+# years ahead, so that the clocks of this host and of MVS cannot disagree.
+RETM_DAY0=$(printf '%02d000' $(( (10#$(date +%y) + 2) % 100 )))
+retm_case "${HLQ}.TEST.RETMBR0" "EXPDT=$RETM_DAY0" \
+    "has the expiration date $RETM_DAY0 " \
+    "with the expiration date $RETM_DAY0"
 
 info "DELE and RMD of the retained data sets"
 FTP_OUT="$TMPDIR/ftp_ret_clean.log"
@@ -4374,6 +4465,198 @@ ren_case "DELE the member"         "250"       "delete '$DSN_LIB(TWO)'"
 ren_case "DELE it again"           "550"       "delete '$DSN_LIB(TWO)'"
 ren_case "RNTO the PDS"            "250"       "rename '$DSN_LIB' '$DSN_NEW'"
 ren_case "RMD the PDS"             "250"       "rmdir '$DSN_NEW'"
+
+# ============================================================
+# Test 27: STOR and APPE without a data connection (#516)
+#
+# A STOR that is answered 425 has to leave the server as it was.  The data
+# connection fails in three ways: PORT names a port nobody listens on, PASV
+# without the client ever connecting (FTPD waits 30 seconds), and no PORT or
+# PASV at all.  The command is sent with "quote", so that the client opens no
+# data connection of its own for it.
+# ============================================================
+section "Test 27: STOR and APPE without a data connection (425)"
+
+DSN_DCS="${HLQ}.TEST.DCSEQ"
+DSN_DCP="${HLQ}.TEST.DCPDS"
+DSN_DCN="${HLQ}.TEST.DCNEW"
+DSN_DCOK="${HLQ}.TEST.DCOK"
+DC_UFS="/tmp/ftpddc$$"
+
+printf 'OLD-000001\nOLD-000002\nOLD-000003\n' > "$TMPDIR/dc.old"
+echo "STILL-WORKS" > "$TMPDIR/dc.ok"
+
+DC_SITE="site recfm=fb
+site lrecl=80
+site blksize=3120
+site primary=2
+site secondary=1
+site tracks"
+
+# The command that makes the data connection of the next transfer fail
+dc_setup() {
+    case "$1" in
+        port) echo "quote PORT 127,0,0,1,0,1" ;;
+        pasv) echo "quote PASV" ;;
+    esac
+}
+
+# $1 label, $2 port|pasv|none, $3 STOR|APPE, $4 target, $5 kept|gone,
+# $6 commands ahead of it (SITE, cd).  The same session then reads the target
+# back and does a transfer that must work.
+dc_case() {
+    local label="$1" how="$2" verb="$3" target="$4" want="$5" pre="$6"
+    local log="$TMPDIR/dc.log" out="$TMPDIR/dc.out" bad=""
+
+    rm -f "$out"
+    ftp_run_wd "$DC_SITE
+$pre
+type ascii
+$(dc_setup "$how")
+quote $verb $target
+get $target $out
+put $TMPDIR/dc.ok '$DSN_DCOK'" "$log"
+
+    ftp_replies "$log" | grep -q '^425 ' || bad="no 425"
+    # a UFS case means nothing if the session stayed in the data set view
+    case "$pre" in
+        cd\ *) ftp_replies "$log" | grep -q '^250 HFS directory' ||
+                   bad="$bad; not in the UFS directory" ;;
+    esac
+    if [ "$want" = "kept" ]; then
+        if [ ! -f "$out" ]; then
+            bad="$bad; target cannot be read back"
+        elif ! diff -q "$TMPDIR/dc.old" \
+                <(tr -d '\r' < "$out" | sed 's/[[:space:]]*$//') >/dev/null; then
+            bad="$bad; content changed ($(wc -l < "$out" | tr -d ' ') lines left)"
+        fi
+    elif [ -f "$out" ]; then
+        bad="$bad; target exists ($(wc -c < "$out" | tr -d ' ') bytes)"
+    elif ! ftp_replies "$log" | grep -q '^550 '; then
+        bad="$bad; RETR of the target answered no 550"
+    fi
+    ftp_replies "$log" | grep -v '^221' | tail -1 | grep -qE '^(226|250) ' ||
+        bad="$bad; the next STOR in the session failed"
+
+    # what a failing case leaves behind must not decide the next one
+    if [ "$want" = "gone" ] && [ -f "$out" ]; then
+        ftp_run "$pre
+delete $target" /dev/null
+    fi
+
+    if [ -z "$bad" ]; then
+        pass "$label"
+    else
+        fail "$label: ${bad#; }"
+        ftp_replies "$log" | tail -8 | sed 's/^/    /'
+    fi
+}
+
+ftp_run "delete '$DSN_DCS'
+delete '$DSN_DCN'
+delete '$DSN_DCOK'
+rmdir '$DSN_DCP'" /dev/null
+
+FTP_OUT="$TMPDIR/dc_setup.log"
+ftp_run "$DC_SITE
+type ascii
+put $TMPDIR/dc.old '$DSN_DCS'
+mkdir '$DSN_DCP'
+put $TMPDIR/dc.old '$DSN_DCP(OLD)'
+cd /
+mkdir $DC_UFS
+cd $DC_UFS
+put $TMPDIR/dc.old old.txt" "$FTP_OUT"
+if [ "$(ftp_replies "$FTP_OUT" | grep -cE '^(226|250) Transfer')" -eq 3 ] &&
+   ftp_replies "$FTP_OUT" | grep -q '^257 .*'"$DC_UFS"; then
+    pass "set up a data set, a member and a UFS file"
+else
+    fail "set up of the Test 27 targets"
+    ftp_replies "$FTP_OUT" | sed 's/^/    /'
+fi
+
+for how in port pasv none; do
+    case $how in
+        port) DC_HOW="closed PORT" ;;
+        pasv) DC_HOW="PASV without a connect" ;;
+        none) DC_HOW="no PORT or PASV" ;;
+    esac
+    dc_case "STOR, $DC_HOW: the member keeps its content" \
+        $how STOR "'$DSN_DCP(OLD)'" kept
+    dc_case "STOR, $DC_HOW: no new member" \
+        $how STOR "'$DSN_DCP(NEW)'" gone
+    dc_case "STOR, $DC_HOW: the data set keeps its content" \
+        $how STOR "'$DSN_DCS'" kept
+    dc_case "STOR, $DC_HOW: no new data set" \
+        $how STOR "'$DSN_DCN'" gone
+    dc_case "STOR, $DC_HOW: the UFS file keeps its content" \
+        $how STOR old.txt kept "cd $DC_UFS"
+    dc_case "STOR, $DC_HOW: no new UFS file" \
+        $how STOR new.txt gone "cd $DC_UFS"
+done
+
+dc_case "APPE, closed PORT: the data set keeps its content" \
+    port APPE "'$DSN_DCS'" kept
+dc_case "APPE, closed PORT: no new data set" \
+    port APPE "'$DSN_DCN'" gone
+dc_case "APPE, closed PORT: no new member" \
+    port APPE "'$DSN_DCP(NEW)'" gone
+dc_case "STOR with SITE RETPD, closed PORT: no new data set" \
+    port STOR "'$DSN_DCN'" gone "site retpd=1"
+
+# An open that is refused is still a 550, and the session goes on.  A UFS
+# path below a directory that does not exist is refused by the open itself.
+# The file is opened after the data connection, so the 550 follows the 150.
+FTP_OUT="$TMPDIR/dc_refused.log"
+ftp_run_wd "$DC_SITE
+type ascii
+cd $DC_UFS
+put $TMPDIR/dc.ok nodir/x.txt
+put $TMPDIR/dc.ok '$DSN_DCOK'" "$FTP_OUT"
+if ftp_replies "$FTP_OUT" | grep -B1 '^550 ' | head -1 | grep -q '^150 ' &&
+   ftp_replies "$FTP_OUT" | grep -v '^221' | tail -1 | grep -qE '^(226|250) '
+then
+    pass "a UFS open that is refused answers 150, then 550, and the session goes on"
+else
+    fail "refused UFS open"
+    ftp_replies "$FTP_OUT" | tail -8 | sed 's/^/    /'
+fi
+
+# A new data set is allocated once the data connection stands.  When that
+# fails, the 550 follows the 125 and nothing is cataloged.
+FTP_OUT="$TMPDIR/dc_alloc.log"
+rm -f "$TMPDIR/dc.out"
+ftp_run_wd "site cylinders
+site primary=3000
+type ascii
+put $TMPDIR/dc.ok '$DSN_DCN'
+get '$DSN_DCN' $TMPDIR/dc.out
+$DC_SITE
+put $TMPDIR/dc.ok '$DSN_DCOK'" "$FTP_OUT"
+if ftp_replies "$FTP_OUT" | grep -B1 '^550 Cannot allocate dataset' |
+       head -1 | grep -q '^125 ' &&
+   [ ! -f "$TMPDIR/dc.out" ] &&
+   ftp_replies "$FTP_OUT" | grep -v '^221' | tail -1 | grep -qE '^(226|250) '
+then
+    pass "a data set that cannot be allocated answers 125, then 550, and is not there"
+else
+    fail "allocation that cannot be met"
+    ftp_replies "$FTP_OUT" | tail -8 | sed 's/^/    /'
+fi
+
+FTP_OUT="$TMPDIR/dc_clean.log"
+ftp_run "delete '$DSN_DCS'
+delete '$DSN_DCOK'
+rmdir '$DSN_DCP'
+cd /
+delete $DC_UFS/old.txt
+rmdir $DC_UFS" "$FTP_OUT"
+if [ "$(ftp_replies "$FTP_OUT" | grep -c '^250 ')" -ge 5 ]; then
+    pass "Test 27 targets removed"
+else
+    fail "cleanup of Test 27"
+    ftp_replies "$FTP_OUT" | sed 's/^/    /'
+fi
 
 # ============================================================
 # Summary

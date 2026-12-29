@@ -7,6 +7,7 @@
 #include "ftpd.h"
 #include "ftpd#ses.h"
 #include "ftpd#lin.h"               /* command line assembly           */
+#include "ftpd#msk.h"               /* what the trace may record       */
 #include "ftpd#aut.h"               /* identity window for the scratch */
 #include "ftpd#mvs.h"               /* ftpd_mvs_scratch()              */
 #include "ftpd#cmd.h"
@@ -171,6 +172,7 @@ ftpd_session_reply(ftpd_session_t *sess, int code, const char *fmt, ...)
     int len;
     int i;
     int rc;
+    int masked;
 
     /* Format: "code message\r\n" */
     len = snprintf(buf, sizeof(buf) - 2, "%d ", code);
@@ -178,6 +180,10 @@ ftpd_session_reply(ftpd_session_t *sess, int code, const char *fmt, ...)
     va_start(ap, fmt);
     len += vsnprintf(buf + len, sizeof(buf) - len - 2, fmt, ap);
     va_end(ap);
+
+    /* Decided while the text is still EBCDIC and still ends in the NUL
+    ** of vsnprintf, which the CR below overwrites. */
+    masked = ftpd_msk_reply(buf + 4);
 
     /* Ensure CRLF termination */
     buf[len++] = '\r';
@@ -191,8 +197,12 @@ ftpd_session_reply(ftpd_session_t *sess, int code, const char *fmt, ...)
 
     /* Trace what actually went out -- a reply that never reached the
     ** client must not appear in the trace as if it had. */
-    if (rc == 0)
-        ftpd_trace(">>> %d %.*s", code, len - 2, buf + 4);
+    if (rc == 0) {
+        if (masked)
+            ftpd_trace(">>> %d %s", code, FTPD_MSK_REPLY);
+        else
+            ftpd_trace(">>> %d %.*s", code, len - 2, buf + 4);
+    }
 
     return rc;
 }
@@ -298,7 +308,7 @@ ftpd_session_getline(ftpd_session_t *sess)
                             c, asc2ebc);
 
         if (rc == FTPD_LINE_DONE) {
-            ftpd_trace("<<< %s", sess->cmd);
+            ftpd_trace("<<< %s", ftpd_msk_command(sess->cmd));
             return sess->line.len;
         }
 
@@ -678,7 +688,11 @@ ftpd_session_run(void *udata, CTHDWORK *work)
         ** a handler that sets its own state after a failed reply would
         ** otherwise clear SESS_CLOSING again. */
         while (sess->state != SESS_CLOSING && !sess->ctrl_dead) {
-            if (work->state == CTHDWORK_STATE_SHUTDOWN)
+            /* A session whose command was cut short by the shutdown, or
+            ** has just ended, is not left waiting for the next one: the
+            ** pool gives a busy worker up after a while (#464). */
+            if (work->state == CTHDWORK_STATE_SHUTDOWN ||
+                (server->flags & FTPD_QUIESCE))
                 break;
 
             rc = ftpd_session_getline(sess);
@@ -713,6 +727,7 @@ ftpd_session_run(void *udata, CTHDWORK *work)
             ** recovery so the client is answered and the guard advances. */
             sess->dispatch_rc = 0;
             try_rc = try(ftpd_run_command, sess, cmd, arg);
+            sess->xfer_name[0] = '\0';
 
             if (try_rc != 0) {
                 unsigned abcode = (try_rc > 0) ? (unsigned)try_rc : 0;

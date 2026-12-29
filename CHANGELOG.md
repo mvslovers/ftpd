@@ -19,8 +19,49 @@ line. Otherwise even the owner of the mount gets
 `550 Permission denied`. The same holds for a shared directory such as `/tmp`
 when it belongs to uid 0 with mode `0755`.
 
+### Fixed
+
+- **A list of data sets no longer stops after 1453 catalog entries.** Up to
+  1.3.4 `LIST` and `NLST` read the catalog with a single query that holds no
+  more than 1453 entries of all types, data and index components and aliases
+  included. On a larger level the list ended early and was still answered
+  `226`, and a data set behind that point was reported as
+  `550 No data sets found.`, also when it was named exactly. Now the whole level
+  is read. Two replies change with this: when the catalog cannot be read, FTPD
+  answers `451 Cannot read the catalog for <level>.` where it answered `550`,
+  and a list that fails part way ends with `451`, not `226`. A large level
+  takes correspondingly longer.
+- **A `STOR` or `APPE` that is answered `425` leaves the server as it was.**
+  Up to 1.3.4 FTPD opened the target before the data connection was there. When
+  the connection could not be opened, which a client behind NAT or a firewall is
+  enough for, an existing member, data set or UNIX file was empty afterwards,
+  and a new one stayed behind, empty. Now nothing is created or opened for
+  writing until the connection stands. One reply changes with this: when a new
+  data set cannot be allocated, or a UNIX file cannot be opened, the `550`
+  follows the `125` or `150`. A refusal because of missing authority, a
+  retention period or a volume that is not mounted is still answered with the
+  `550` alone.
+- **`P FTPD` during a transfer no longer ends in an ABEND.** Up to 1.3.4 a
+  running STOR or RETR did not look at the shutdown: FTPD ended with system
+  ABEND S0C1 or SA03, the client got no reply, and a cut upload could stay on
+  the system without a message. Now the transfer is ended, the client is
+  answered `426`, and the session is closed. A data set that the STOR created
+  is deleted; a data set that existed before, or a UNIX file, is kept and
+  named in the reply as incomplete. A job that was being received through
+  `SITE FILETYPE=JES` is purged, not submitted. One case remains: while FTPD
+  waits up to 30 seconds for the client to open the passive data connection,
+  `P FTPD` can still end in an ABEND.
+- **An upload whose data connection fails is no longer answered `250`.** FTPD
+  took the error for the end of the file. It now answers `426`, with the same
+  clean-up as above.
+- **A directory listing that was cut off is answered `426`,** not `226`.
+- A session that does not end at a shutdown is now named (`FTPD096E`, user and
+  data set), followed by `FTPD097E`; FTPD then does not write `FTPD099I`.
+
 ### Changed
 
+- **The protocol trace no longer records the argument of `PASS`.** In the output
+  of `TRACE DUMP` a `PASS` line reads `PASS ********`.
 - **SMP installs `FTPD.LINKLIB` through the DD name `FTPLINK`**, no longer
   through `LINKLIB`, the name that the SMP procedures give to `SYS1.LINKLIB`.
   The data set keeps its name, and the upgrade from 1.3.x with the shipped jobs
@@ -80,6 +121,13 @@ when it belongs to uid 0 with mode `0755`.
 - **A data set renamed to another high level qualifier is found under its new
   name.** Before, the new name could be entered in the catalog of the old one,
   where nothing looked for it.
+- **`DELE` and `RNTO` of a member in a partitioned data set with an unexpired
+  expiration date are answered `550` at once**, with the reply that `STOR`
+  gives for such a data set
+  (`550 <dsn> is retained until <date> and is not opened for writing before then.`).
+  The data set is not changed. Before, the system asked the operator
+  (`IEC507D`) and the client got no reply until the request was answered.
+  Deleting or renaming the whole data set works as before.
 - **Creating a data set without ALTER is refused with
   `550 Access denied to <dsn>`.** This applies to `STOR` and `APPE` to a new
   name and to `MKD`, both when a profile refuses ALTER and when no profile covers

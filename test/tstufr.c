@@ -81,6 +81,11 @@ ftpd_session_reply(ftpd_session_t *s, int code, const char *fmt, ...)
 
 int ftpd_data_open(ftpd_session_t *s)  { (void)s; return data_open_rc; }
 void ftpd_data_close(ftpd_session_t *s) { (void)s; data_closes++; }
+const char *ftpd_data_why(const ftpd_session_t *s)
+{
+    (void)s;
+    return "data connection lost";
+}
 int ftpd_data_recv(ftpd_session_t *s, void *b, int n)
 {
     (void)s; (void)b; (void)n;
