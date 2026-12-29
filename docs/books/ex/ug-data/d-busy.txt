@@ -1,0 +1,31 @@
+ftp> cd SRC
+250 The working directory "IBMUSER.SRC" is a partitioned data set
+ftp> put hello.c HELLO
+local: hello.c remote: HELLO
+229 Entering Extended Passive Mode (|||21000|)
+450 IBMUSER.SRC is being changed by another request, try again later; nothing was changed.
+ftp> delete WORLD
+450 IBMUSER.SRC is being changed by another request, try again later; nothing was changed.
+ftp> dir
+229 Entering Extended Passive Mode (|||21000|)
+150 Opening data connection for file list
+ Name     VV.MM   Created       Changed      Size  Init   Mod   Id
+HELLO
+WORLD
+226 List completed successfully.
+ftp> put hello.c HELLO
+local: hello.c remote: HELLO
+229 Entering Extended Passive Mode (|||21000|)
+125 Storing data set HELLO
+250 Transfer completed successfully.
+77 bytes sent in 00:00 (1.57 KiB/s)
+ftp> dir
+229 Entering Extended Passive Mode (|||21000|)
+150 Opening data connection for file list
+ Name     VV.MM   Created       Changed      Size  Init   Mod   Id
+BIG
+HELLO
+WORLD
+226 List completed successfully.
+ftp> quit
+221 Quit command received. Goodbye.

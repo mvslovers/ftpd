@@ -581,8 +581,9 @@ administrator to raise #cmd("DEFPRIMARY") for everyone.
 
 #idx("426", "upload")#idx("transfer", "cut off")#idx("upload", "incomplete")
 A #cmd("put") that does not arrive whole is answered with #cmd("426"). That
-happens when the data connection fails with an error, and when FTPD is stopped
-while the data is coming (@ug-ops-stop). The reply gives the reason,
+happens when the data connection fails with an error, when the client sends
+nothing for 60 seconds (below), and when FTPD is stopped while the data is
+coming (@ug-ops-stop). The reply gives the reason,
 #cmd("data connection lost") or #cmd("FTPD is shutting down"), and says what
 became of the target:
 
@@ -599,6 +600,20 @@ became of the target:
 
 Send the file again. The reply for a file in UFS is in @ug-ufs-errors, the one
 for a job in @ug-jes-submit.
+
+#idx("426", "silent upload")#idx("upload", "silent")#idx("timeout", "upload")
+*A client that goes silent.* Since FTPD 1.4.0, an upload that sends nothing for
+60 seconds is given up like a lost connection. This ends an upload whose client
+went away without closing the connection, for example a machine that went to
+sleep. The reply has the reason #cmd("no data for 60 seconds"), as in
+#cmd("426 Transfer aborted, no data for 60 seconds: 'NAME' is incomplete.")
+The target is treated as in the list above. Every byte that arrives starts the
+60 seconds again, so a slow upload is not affected. A client that pauses for
+longer in the middle of an upload gets the #cmd("426"), also when it would have
+gone on. The limit is fixed and has nothing to do with #cmd("IDLETIMEOUT"). It
+holds for uploads to data sets, to files in UFS and to JES. The log of FTPD has
+the line #cmd("[ERROR] ftpd_data_recv: no data for 60 seconds"). Up to FTPD
+1.3.4 FTPD waited without a limit.
 
 FTPD cannot see every cut. The end of the data connection is the end of the
 file, so a client that closes the connection in the normal way in the middle of
@@ -617,6 +632,45 @@ data set, member or UFS file that existed keeps its content, and one that the
 and is no sign that anything was written. Up to FTPD 1.3.4 FTPD opened the
 target first: after the #cmd("425"), a data set, member or file that a
 #cmd("put") was to replace was empty, and a new one stayed, empty.
+
+=== When Another Upload Is Writing the Data Set <ug-data-busy>
+
+#idx("450", "data set in use")#idx("upload", "concurrent")#idx("concurrent uploads")
+#idx("parallel uploads")#idx("lock", "data set")
+Since FTPD 1.4.0, one #cmd("put") or #cmd("append") at a time writes a data
+set. The unit is the data set and not the member: two uploads of different
+members of one partitioned data set also take turns. A second one waits for the
+first. A #cmd("delete") or a #cmd("rename") of a member of that data set waits
+as well. After 10 seconds FTPD gives up and answers
+#cmd("450 NAME is being changed by another request, try again later; nothing was changed.")
+Nothing was changed, so send the command again when the other upload has ended.
+
+In the session, a second connection is uploading the member #cmd("BIG") into the
+partitioned data set #cmd("SRC"). The first #cmd("put") and the #cmd("delete")
+are refused after 10 seconds each. #cmd("dir") is not held up. When the other
+upload has ended, the same #cmd("put") works:
+
+#screen(raw(read("../ex/ug-data/d-busy.txt"), block: true))
+
+- *The data set is taken from the start of the command*, also while FTPD waits
+  for the data connection of the first upload, in passive mode for up to 30
+  seconds.
+- *Several connections into one data set are no faster than one.* Send large
+  uploads into the same data set one after the other. Uploads into different
+  data sets and downloads do not wait.
+- *A command on the whole data set does not wait.* While an upload has the data
+  set open, #cmd("delete"), #cmd("rmdir") and #cmd("rename") of it are refused
+  with #cmd("550"). Before that, while the upload waits for its data connection,
+  they succeed, and the upload then ends with #cmd("550 Cannot open dataset") or
+  #cmd("550 Cannot allocate dataset").
+- *Programs outside FTPD are not kept away.* A TSO editor or a batch job can
+  write the data set while an upload runs (_FTPD Reference_, "One Writer for a
+  Data Set").
+
+Up to FTPD 1.3.4 such uploads ran at the same time and wrote over each other.
+Members held the lines of another member or were missing, and a sequential data
+set could hold a mix, although every upload was answered #cmd("250"). Check data
+that was uploaded in this way.
 
 == Partitioned Data Sets and Members <ug-data-pds>
 

@@ -79,7 +79,9 @@ You do not have to wait for the transfers to end. A #cmd("put"), a #cmd("get")
 or a listing that runs when the stop comes is ended. The client gets #cmd("426")
 with the words #cmd("FTPD is shutting down"), and FTPD closes the session. Then
 FTPD ends as usual, with #cmd("FTPD099I"). What a cut upload leaves behind is
-described in @ug-data-cut, and for a job in @ug-jes-submit.
+described in @ug-data-cut, and for a job in @ug-jes-submit. A command that
+waits for a data set that another upload is writing is not started. It gets
+#cmd("450 FTPD is stopping, nothing was changed in NAME.") (@ug-data-busy).
 
 Since FTPD 1.4.0. Up to 1.3.4 a stop during a transfer could end FTPD with the
 system abend S0C1 or SA03, and the client got no reply.
@@ -393,7 +395,8 @@ A session that sends nothing for #cmd("IDLETIMEOUT") seconds gets
 #cmd("421 Idle timeout, closing connection") and FTPD closes it. The default is
 300 seconds. A transfer is not idle time, but a client that waits between two
 commands is. Raise the value for clients that keep the control connection open
-for a long time.
+for a long time. An upload that goes silent has a limit of its own: after 60
+seconds without a byte it is given up (FTPD 1.4.0, @ug-data-cut).
 
 == Reading the Log <ug-ops-log>
 
