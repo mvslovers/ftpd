@@ -9,6 +9,10 @@ done by SMP Release 4, the SMP that comes with MVS 3.8j, not SMP/E. SMP keeps
 a record of what was installed, and so there is a defined way to remove it
 again (@ug-remove).
 
+*MVS/CE 4.1.2 and TK5 Update 6 already have FTPD.* On either system read
+@ug-install-shipped first: it says what is there and which parts of this chapter
+apply.
+
 Report a problem as an issue at https://github.com/mvslovers/ftpd/issues.
 Add the two build stamps that FTPD writes at the start (#cmd("FTPD000I") and
 #cmd("FTPD005I"), @ug-install-start), the console messages and, for an
@@ -252,6 +256,116 @@ stays in key 8. FTPD runs in problem state with key 8 either way, so under an
 APF entry it must never store into its own module storage. It does not, since
 1.0.1; FTPD 1.0.0 abends with S0C4 at the start from an APF-authorized library.
 
+== MVS/CE 4.1.2 and TK5 Update 6 <ug-install-shipped>
+
+#idx("MVS/CE", "shipped FTPD")
+#idx("TK5", "shipped FTPD")
+Both systems come with FTPD 1.3.4, set up and ready to run. There is nothing to
+install for 1.3.4. This section is for a later release, from 1.4.0.
+
+#tab(caption: [What the two systems ship])[
+  #table(columns: (1.6in, 1fr, 1fr),
+    [], [MVS/CE 4.1.2], [TK5 Update 6],
+    [Data sets #cmd("FTPD.*")], [#cmd("FTPD.LINKLIB"), #cmd("FTPD.SAMPLIB"),
+      #cmd("FTPD.AFTPDLOD")], [#cmd("FTPD.LINKLIB"), #cmd("FTPD.SAMPLIB"), no
+      #cmd("FTPD.AFTPDLOD")],
+    [SMP], [#cmd("TFTP134"), applied and accepted], [does not know FTPD],
+    [Procedure], [#cmd("SYS2.PROCLIB(FTPD)")], [#cmd("SYS2.PROCLIB(FTPD)")],
+    [Configuration], [#cmd("SYS2.PARMLIB(FTPDPRM0)")],
+      [#cmd("SYS2.SYSINLIB(FTPDPRM0)")],
+    [FTPD starts at the IPL], [no], [yes, from the standard start script
+      #cmd("SYS1.PARMLIB(STARTSTD)")],
+    [For SMP, the next release is], [an upgrade], [a first installation],
+  )
+]
+
+=== What Applies to Both <ug-install-shipped-both>
+
+*Send the two XMIT files first* (@ug-install-upload), then stop FTPD. The FTPD
+of the system can receive them\; on MVS/CE start it for that with #cmd("S FTPD").
+
+*Stop FTPD before the jobs* with #cmd("P FTPD"). #cmd("D A,L") shows whether it
+runs. The allocation job waits while FTPD holds #cmd("FTPD.LINKLIB"):
+
+#screen(raw(read("../ex/ug-install/alloc-waiting.txt")))
+
+The install job does *not* wait. It writes into #cmd("FTPD.LINKLIB") while FTPD
+runs, so do not rely on the system to hold it back.
+
+*Keep the procedure and the configuration member* of the system, and skip
+@ug-install-proc and @ug-install-rakfsetup: the started task, the user and the
+profile #cmd("FTPAUTH") are set up. The install job deletes
+#cmd("FTPD.SAMPLIB") and receives the one of the new release, so copy a member of
+your own out of it first. On TK5 do not replace
+#cmd("SYS2.SYSINLIB(FTPDPRM0)") with the sample: it holds the settings of TK5,
+such as #cmd("DEFVOLUME=TSO001").
+
+*The UFS view needs a newer UFSD.* Both systems come with UFSD 1.5.2, and FTPD
+1.4.0 needs UFSD 2.0. With UFSD 1.5.2 the UFS commands get
+#cmd("550 UFS service not available"), and data sets and JES work
+(@ug-install-ufsd).
+
+*Lists get shorter.* From 1.4.0, #cmd("dir") and #cmd("nlist") show only the data
+sets that the user may read (@ug-data-list-filter).
+
+=== MVS/CE: An Upgrade <ug-install-shipped-ce>
+
+#idx("upgrade", "MVS/CE")
++ Send the XMIT files (@ug-install-upload).
++ Take a copy of the libraries of FTPD and of the SMP data sets. SMP has no way
+  back from an upgrade (@ug-install-upgrade).
++ Stop FTPD if it runs.
++ Skip the allocation job (@ug-install-alloc). The data sets exist.
++ Run the install job (@ug-install-job), with the #cmd("VOLUME") lines for
+  #cmd("PUB000"). It ends with #cmd("COND CODE 0004"): the #cmd("APPLY") ends
+  with RC 04 and #cmd("HMA2461 SYSMOD TFTP134 NOT FOUND ON SMPSCDS LIBRARY"),
+  and every other step with RC 00.
++ Start FTPD with #cmd("S FTPD") and check that #cmd("FTPD000I") names the new
+  release (@ug-install-start).
++ Try it, then run the accept job (@ug-install-accept). It ends with
+  #cmd("COND CODE 0000").
+
+=== TK5: A First Installation <ug-install-shipped-tk5>
+
+#idx("installation", "TK5 Update 6")
+SMP does not know the FTPD of TK5, so this is a first installation. The
+allocation job refuses to run while #cmd("FTPD.LINKLIB") exists: its
+#cmd("CHECK") step ends with RC 8 and nothing is allocated. Rename the library
+out of the way first.
+
++ Send the XMIT files (@ug-install-upload).
++ Stop FTPD with #cmd("P FTPD").
++ Rename the load library that TK5 ships:
+
+  #screen(```
+  //FTPDREN  JOB (SYS),'FTPD RENAME',CLASS=A,MSGCLASS=H,MSGLEVEL=(1,1)
+  //RENAME  EXEC PGM=IKJEFT01
+  //SYSTSPRT DD  SYSOUT=*
+  //SYSTSIN  DD  *
+   RENAME 'FTPD.LINKLIB' 'FTPD.OLD.LINKLIB'
+  /*
+  //
+  ```)
+
++ Run the allocation job with #cmd("TGTVOL=TK5RES,DLBVOL=TK5DLB")
+  (@ug-install-alloc). It ends with CC 0000.
++ Run the install job (@ug-install-job) and leave the #cmd("VOLUME") lines alone.
+  Every step ends with RC 00.
++ Start FTPD with #cmd("S FTPD") and check that #cmd("FTPD000I") names the new
+  release (@ug-install-start). After the next IPL the standard start script of
+  TK5 starts it from the same library.
++ Try it, then run the accept job (@ug-install-accept). It ends with
+  #cmd("COND CODE 0000").
++ #cmd("FTPD.OLD.LINKLIB") still holds the module of 1.3.4. When you no longer
+  want it, delete it under TSO:
+
+  #screen(```
+  DELETE 'FTPD.OLD.LINKLIB'
+  ```)
+
+Both ways were run on test containers of the two systems, as they come, with a
+package of 1.4.0 built from the source before its release.
+
 == Sending the Two XMIT Files <ug-install-upload>
 
 #idx("upload")
@@ -348,8 +462,8 @@ log shows #cmd("IEF244I ... UNABLE TO ALLOCATE") and the console
 in a JCL error. Correct the volume and submit the job again.
 
 #note[Run this job once, for the first installation. An upgrade skips it when
-the data sets are already there\; on MVS/CE they are not (@ug-install-stop), so
-MVS/CE runs it. If you skip it where #cmd("FTPD.LINKLIB") does not exist, the
+the data sets are already there, as on MVS/CE 4.1.2. TK5 Update 6 runs it after
+a rename (@ug-install-shipped-tk5). If you skip it where #cmd("FTPD.LINKLIB") does not exist, the
 install job ends in a JCL error (@ug-install-ce-skip). The job has no DELETE step
 on purpose. After the accept job, #cmd("FTPD.AFTPDLOD") holds the accepted copy
 of the module that SMP keeps\; a re-run that scratched it would leave the SMP
@@ -368,25 +482,25 @@ from. Replacing it under a live started task risks a wild load.
 P FTPD
 ```)
 
-*MVS/CE ships with an FTPD 1.2.0 that is already running.* The image put it
-there; it was not installed through SMP, and the started task runs from
-#cmd("MVSLOVER.FTPD.LOADLIB"). Stop it too: a new FTPD started
-beside it ends with
+The install job does not wait for a running FTPD, so nothing holds you back if
+you forget. The allocation job does wait, with
+#cmd("IEF099I ... WAITING FOR DATA SETS"), when a running FTPD holds
+#cmd("FTPD.LINKLIB").
+
+*On a system that already runs an FTPD from another library, stop that one too.*
+Otherwise the new one ends with
 
 #screen(```
 FTPD002E FTPD IS ALREADY ACTIVE ON PORT 2121, THIS INSTANCE ENDS
 FTPD091E INITIALIZATION FAILED RC=8
 ```)
 
-and starts only after #cmd("P FTPD").
-
-On MVS/CE this is a first installation, as far as SMP and the data sets go.
-The data sets #cmd("FTPD.*") do not exist (#cmd("LISTCAT LEVEL(FTPD)") finds
-none), so the allocation job (@ug-install-alloc) is not optional there. Because
-SMP never saw that 1.2.0, #cmd("TFTP120") is not in its inventory, and the
-#cmd("APPLY") ends with #cmd("COND CODE 0000"), not with the 0004 that an
-upgrade gives (@ug-install-good). The old #cmd("MVSLOVER.FTPD.LOADLIB") stays
-where it is; the procedure of @ug-install-proc replaces the one that names it.
+and starts only after #cmd("P FTPD"). This is the case on an MVS/CE whose started
+task runs FTPD 1.2.0 from #cmd("MVSLOVER.FTPD.LOADLIB"). That FTPD is not an SMP
+installation: run a first installation, allocation job included, and replace its
+procedure and its configuration member (@ug-install-proc). The old library stays
+where it is and is no longer used. For MVS/CE 4.1.2 and TK5 Update 6 see
+@ug-install-shipped.
 
 == Running the Install Job <ug-install-job>
 
@@ -566,11 +680,11 @@ installation only if you come from 1.3.0, 1.3.1, 1.3.2 or 1.3.3. The usual cause
 is an older release that was not installed first (@ug-install-upgrade). The
 command #cmd("LIST CDS MOD(FTPD) .") names the owner.
 
-=== MVS/CE: When the Allocation Job Was Skipped <ug-install-ce-skip>
+=== When the Allocation Job Was Skipped <ug-install-ce-skip>
 
-#idx("MVS/CE", "allocation job")
-On MVS/CE no data set #cmd("FTPD.*") exists before the first installation. If
-you skip the allocation job (@ug-install-alloc), the job gets as far as
+#idx("allocation job", "skipped")
+On a system with no data set #cmd("FTPD.*"), a first installation needs the
+allocation job. If you skip the allocation job (@ug-install-alloc), the job gets as far as
 #cmd("APPLYCHK") and then ends in a JCL error, because
 #cmd("FTPD.LINKLIB") is not there. By then the step #cmd("RECV") has run, so
 the SYSMOD is in the SMP inventory:
@@ -620,9 +734,10 @@ Copy these members from #cmd("FTPD.SAMPLIB"):
 Look at the master JCL of your system if you are not sure which libraries the
 started tasks search.
 
-On MVS/CE the library #cmd("SYS2.PROCLIB") already has a member #cmd("FTPD"):
-the procedure of the image's FTPD 1.2.0, whose #cmd("STEPLIB") is
-#cmd("MVSLOVER.FTPD.LOADLIB"). Replace it with the member from
+MVS/CE 4.1.2 and TK5 Update 6 ship the procedure and the configuration member:
+keep them and skip this section (@ug-install-shipped). Where
+#cmd("SYS2.PROCLIB(FTPD)") still has a #cmd("STEPLIB") of
+#cmd("MVSLOVER.FTPD.LOADLIB") (@ug-install-stop), replace it with the member from
 #cmd("FTPD.SAMPLIB"). Otherwise the started task keeps running the old module.
 
 === Which PARMLIB <ug-install-parmlib>
@@ -675,6 +790,7 @@ a library with a larger block size failed on the test system (#cmd("IEB139I"),
 #cmd("IEBGENER").
 
 On MVS/CE the default is right, because #cmd("SYS2.PARMLIB") exists there.
+The procedure that TK5 Update 6 ships has #cmd("D='SYS2.SYSINLIB'").
 
 === The Procedure and JES <ug-install-jes>
 
@@ -730,8 +846,9 @@ a #cmd("\#") anywhere else is data.
 == Setting Up RAKF <ug-install-rakfsetup>
 
 #idx("RAKF")
-Without this, FTPD starts and refuses every login. @ug-security explains the
-two pieces; the short version for the installation:
+MVS/CE 4.1.2 and TK5 Update 6 come with this set up (@ug-install-shipped).
+Elsewhere, without it, FTPD starts and refuses every login. @ug-security
+explains the two pieces; the short version for the installation:
 
 + Give the started task #cmd("FTPD") a low-privilege identity in RAKF. FTPD does
   not log on to one itself: it keeps the identity that RAKF assigned when the
@@ -843,12 +960,8 @@ Start FTPD from the console:
 #screen(```
 /S FTPD                      default member (FTPDPRM0)
 /S FTPD,M=FTPDPRM1           another member
-/S FTPD,D='MY.PARMLIB'       another PARMLIB, needed on TK5
+/S FTPD,D='MY.PARMLIB'       another PARMLIB
 ```)
-
-On MVS/CE, stop the FTPD 1.2.0 that comes with the image first
-(@ug-install-stop); otherwise this start ends with #cmd("FTPD002E") and
-#cmd("FTPD091E").
 
 A healthy start ends with #cmd("FTPD001I ... READY"):
 
@@ -1046,9 +1159,12 @@ Ask SMP first which FMID owns the module. Run this under the SMP procedure:
       its package from the releases page, then come back here.],
     [#cmd("TFTP100")], [1.0.x. Upgrade to 1.1.0 first (@ug-install-from10),
       then to 1.2.0 and 1.3.0, then come back here.],
+    [#cmd("TFTP134")], [1.3.4, as MVS/CE 4.1.2 ships it. Upgrade with a later
+      release, from 1.4.0 (@ug-install-shipped-ce).],
     [none], [FTPD is not installed through SMP on this system. This chapter is
-      a new installation, allocation job included. This is the case on MVS/CE,
-      whose FTPD 1.2.0 comes with the image.],
+      a new installation, allocation job included. On TK5 Update 6, which ships
+      #cmd("FTPD.LINKLIB") without an SMP entry, see
+      @ug-install-shipped-tk5.],
   )
 ]
 
@@ -1218,15 +1334,19 @@ libraries are the way back until the banner says that the new release runs:
 #tab(caption: [Installation problems])[
   #table(columns: (1.9in, 1fr),
     [Symptom], [Likely cause],
-    [The allocation job fails, the data set exists], [It was run before, or
-      #cmd("FTPD.*") exists from an SMP install of 1.2.0. The #cmd("CHECK") step
-      ends with RC 8 and #cmd("ALLOC") is not run. Do not force it
-      (@ug-install-alloc).],
+    [The allocation job fails, the data set exists], [It was run before,
+      #cmd("FTPD.*") exists from an SMP install of an earlier release, or this is
+      TK5 Update 6, which ships #cmd("FTPD.LINKLIB")
+      (@ug-install-shipped-tk5). The #cmd("CHECK") step ends with RC 8 and
+      #cmd("ALLOC") is not run. Do not force it (@ug-install-alloc).],
+    [A job does not start and the console shows
+      #cmd("IEF099I ... WAITING FOR DATA SETS")], [A running FTPD holds
+      #cmd("FTPD.LINKLIB"). Stop it with #cmd("P FTPD")\; the job then goes on
+      (@ug-install-stop).],
     [The install job ends in a JCL error at #cmd("APPLYCHK"): #cmd("IEF212I")
       #cmd("LINKLIB - DATA SET NOT FOUND")], [#cmd("FTPD.LINKLIB") does not
-      exist: the allocation job was skipped. This is the MVS/CE case, where the
-      image's FTPD is not an SMP install. Run the allocation job and submit the
-      install job again (@ug-install-ce-skip).],
+      exist: the allocation job was skipped. Run the allocation job and submit
+      the install job again (@ug-install-ce-skip).],
     [After the allocation job, the install job ends with #cmd("COND CODE 0008")
       in #cmd("RECV"): #cmd("HMA3862 SYSMOD TFTP134 ALREADY RECEIVED")], [The
       first run had already received the SYSMOD before it stopped at
