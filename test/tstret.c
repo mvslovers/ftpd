@@ -15,13 +15,13 @@
 #include "ftpd#ret.h"
 #include <mbtcheck.h>
 
-/* DS1EXPDT for year (full) and day of the year, as MVS 3.8j stores it: the
-** two-digit year, so 2026.323 is X'1A0143' (read off a DSCB written by
-** SITE RETPD=30).  Years before 2000 keep their offset from 1900. */
+/* DS1EXPDT for year (full, 2000 and later) and day of the year, as MVS 3.8j
+** stores it: the two-digit year, so 2026.323 is X'1A0143' (read off a DSCB
+** written by SITE RETPD=30). */
 static void
 expdt(unsigned char b[3], int year, int yday)
 {
-    b[0] = (unsigned char)(year >= 2000 ? year - 2000 : year - 1900);
+    b[0] = (unsigned char)(year - 2000);
     b[1] = (unsigned char)(yday >> 8);
     b[2] = (unsigned char)(yday & 0xFF);
 }
@@ -78,9 +78,17 @@ main(void)
     CHECK(ftpd_ret_unexpired(b, 2026, 294, &d) == 1 && d.year == 2026
           && d.yday == 323, "X'1A0143' (SITE RETPD=30 on 2026.293) is 2026.323");
 
+    /* A year byte of 100 or more: OPEN compares it with the two-digit year
+    ** as it stands, so it lies in the future. */
     b[0] = 126; b[1] = 0x01; b[2] = 0x26;
-    CHECK(ftpd_ret_unexpired(b, 2026, 293, &d) == 1 && d.year == 2026
-          && d.yday == 294, "a year byte of 126 is the year since 1900");
+    CHECK(ftpd_ret_unexpired(b, 2026, 293, &d) == 1 && d.year == 2126
+          && d.yday == 294, "a year byte of 126 is 2126");
+    b[0] = 124; b[1] = 0x00; b[2] = 0x01;
+    CHECK(ftpd_ret_unexpired(b, 2026, 293, &d) == 1 && d.year == 2124,
+          "X'7C0001' is retained");
+    b[0] = 100; b[1] = 0x00; b[2] = 0x00;
+    CHECK(ftpd_ret_unexpired(b, 2026, 293, &d) == 1 && d.year == 2100,
+          "X'640000' is retained");
 
     /* Days that no calendar has: compared like any other. */
     expdt(b, 2027, 0);

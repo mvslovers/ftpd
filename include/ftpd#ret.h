@@ -24,9 +24,10 @@ typedef struct ftpd_ret_date {
 **
 ** expdt     -- DS1EXPDT, the three bytes of the format-1 DSCB: the year,
 **              then the day of the year as a big-endian halfword.  MVS 3.8j
-**              keeps two-digit years there (X'1A0143' is 2026.323), so a year
-**              byte below 100 is 20yy; a byte of 100 or more is read as the
-**              year since 1900.  All zero is "no expiration date".
+**              keeps two-digit years there (X'1A0143' is 2026.323), and OPEN
+**              compares the year byte unchanged with today's.  So every year
+**              byte counts from 2000, also one of 100 or more (X'7C' is 2124).
+**              All zero is "no expiration date".
 ** cur_year  -- today's full year, from the local clock (the clock OPEN uses).
 ** cur_yday  -- today's day of the year, 1-366.
 ** until     -- may be NULL; filled when the answer is 1.

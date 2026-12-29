@@ -37,7 +37,9 @@ ftpd_ret_unexpired(const unsigned char expdt[3], int cur_year, int cur_yday,
     if (expdt[0] == 0 && expdt[1] == 0 && expdt[2] == 0)
         return 0;                       /* no expiration date */
 
-    year = expdt[0] < 100 ? 2000 + expdt[0] : 1900 + expdt[0];
+    /* One rule for every year byte: OPEN compares it unchanged with the
+    ** two-digit year, so 100 and more lies in the future (2100 and on). */
+    year = 2000 + expdt[0];
     yday = (expdt[1] << 8) | expdt[2];
 
     permanent = (expdt[0] == 99 && (yday == 365 || yday == 366));
