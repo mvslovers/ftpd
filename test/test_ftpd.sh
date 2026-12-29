@@ -56,7 +56,7 @@
 #       is refused and both data sets stay (#494)
 #   27. STOR and APPE whose data connection cannot be opened (425): what was
 #       there keeps its content, what the command would have created is not
-#       there; a refused open answers 550 (#516)
+#       there; a refused open answers 550 after the 125 or 150 (#516)
 #
 # Test 13 reads the operator command F FTPD,STATS, which an FTP client cannot
 # reach.  Set FTPD_CONSOLE to a command that sends one operator command and
@@ -4606,16 +4606,17 @@ dc_case "STOR with SITE RETPD, closed PORT: no new data set" \
 
 # An open that is refused is still a 550, and the session goes on.  A UFS
 # path below a directory that does not exist is refused by the open itself.
+# The file is opened after the data connection, so the 550 follows the 150.
 FTP_OUT="$TMPDIR/dc_refused.log"
 ftp_run_wd "$DC_SITE
 type ascii
 cd $DC_UFS
 put $TMPDIR/dc.ok nodir/x.txt
 put $TMPDIR/dc.ok '$DSN_DCOK'" "$FTP_OUT"
-if ftp_replies "$FTP_OUT" | grep -q '^550 ' &&
+if ftp_replies "$FTP_OUT" | grep -B1 '^550 ' | head -1 | grep -q '^150 ' &&
    ftp_replies "$FTP_OUT" | grep -v '^221' | tail -1 | grep -qE '^(226|250) '
 then
-    pass "a UFS open that is refused answers 550 and the session goes on"
+    pass "a UFS open that is refused answers 150, then 550, and the session goes on"
 else
     fail "refused UFS open"
     ftp_replies "$FTP_OUT" | tail -8 | sed 's/^/    /'
@@ -4632,11 +4633,12 @@ put $TMPDIR/dc.ok '$DSN_DCN'
 get '$DSN_DCN' $TMPDIR/dc.out
 $DC_SITE
 put $TMPDIR/dc.ok '$DSN_DCOK'" "$FTP_OUT"
-if ftp_replies "$FTP_OUT" | grep -q '^550 Cannot allocate dataset' &&
+if ftp_replies "$FTP_OUT" | grep -B1 '^550 Cannot allocate dataset' |
+       head -1 | grep -q '^125 ' &&
    [ ! -f "$TMPDIR/dc.out" ] &&
    ftp_replies "$FTP_OUT" | grep -v '^221' | tail -1 | grep -qE '^(226|250) '
 then
-    pass "a data set that cannot be allocated answers 550 and is not there"
+    pass "a data set that cannot be allocated answers 125, then 550, and is not there"
 else
     fail "allocation that cannot be met"
     ftp_replies "$FTP_OUT" | tail -8 | sed 's/^/    /'
