@@ -472,7 +472,8 @@ session ends, after the #cmd("JES denied") line if there is one.
 #idx("ABEND")#idx("recovery")
 Every FTP command runs under the recovery of the C library. An ABEND
 in one command does not end the started task and does not end the other
-sessions. The recovery restores the identity of the started task, releases the
+sessions. The recovery restores the identity of the started task when the ABEND
+happened while the command worked under the user's identity. It releases the
 lock that protects the identity, tells the client, and closes the data
 connection and the file that the command used.
 
@@ -488,8 +489,13 @@ If FTPD could not even set up the recovery, the message says so in parentheses,
 #cmd("FTPD070E ABEND RECOVERY (ESTAE CREATE FAILED) CMD=... SOCKET=... TOTAL=..."),
 and the command did not run.
 
-The first step of the recovery puts the identity of the started task back. If
-that step ends in an ABEND itself, FTPD goes on with the recovery and writes
+The first step of the recovery puts the identity of the started task back, if
+the ABEND happened while the session worked under the identity of its user. An
+ABEND at any other time has switched nothing, and FTPD leaves the identity as
+it is. This is so since FTPD 1.4.0. Earlier releases put it back after every
+ABEND, and the request of another session could then fail with the abend S913.
+
+If the reset ends in an ABEND itself, FTPD goes on with the recovery and writes
 #cmd("FTPD077E IDENTITY RESET ABENDED Sxxx -- ASXBSENV MAY STILL HOLD A USER ACEE")
 before the #cmd("FTPD070E"). For a user ABEND the code reads
 #cmd("Unnnn"). If the recovery for the reset could not be set up, the reset did
@@ -497,6 +503,13 @@ not run, and the text reads #cmd("IDENTITY RESET NOT RUN, ESTAE FAILED") without
 a code. The address space may then still carry the security environment of the
 user of that session. Stop FTPD, start it again and report the ABEND code, if
 there is one. FTPD 1.3.0 writes this message.
+
+Since FTPD 1.4.0 the message can also come when a session ends. If the address
+space then still carries the security environment of that session, as after a
+reset that failed before, FTPD puts the identity of the started task back
+first. When that fails, FTPD writes
+#cmd("FTPD077E") and does not delete the security environment of the session.
+No #cmd("FTPD070E") follows. Stop FTPD and start it again in this case too.
 
 The client gets one of three replies:
 
