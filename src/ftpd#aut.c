@@ -225,7 +225,38 @@ ftpd_acee_enter(ftpd_session_t *sess)
                  "- nested enter, window exclusivity is broken", __func__);
 
     racf_set_acee(sess->acee);
+
+#ifdef FTPD_DEBUG_ABEND
+    /* SITE ABEND=HOLD: keep this window open long enough for a second
+    ** session to ABEND, then say whose identity the field holds. */
+    if (sess->debug_hold) {
+        sess->debug_hold = 0;
+        ftpd_log_wto("FTPD072W DEBUG WINDOW HELD SOCKET=%d", sess->ctrl_sock);
+        __asm__("STIMER WAIT,BINTVL==F'800'" : : : "0", "1", "14", "15");
+        ftpd_log_wto("FTPD072W DEBUG WINDOW RESUMED SOCKET=%d IDENTITY %s",
+                     sess->ctrl_sock, ftpd_debug_identity(sess));
+    }
+#endif
 }
+
+#ifdef FTPD_DEBUG_ABEND
+/* --------------------------------------------------------------------
+** Whose identity is in ASXBSENV, seen from this session?
+** ----------------------------------------------------------------- */
+const char *
+ftpd_debug_identity(ftpd_session_t *sess)
+{
+    ACEE *now = racf_get_acee();
+
+    if (!now)
+        return "NONE";
+    if (now == sess->server->stc_acee)
+        return "STC";
+    if (now == sess->acee)
+        return "OWN";
+    return "OTHER";
+}
+#endif
 
 /* --------------------------------------------------------------------
 ** Close the window: restore the STC identity captured at startup
@@ -249,6 +280,22 @@ ftpd_acee_leave(ftpd_session_t *sess)
 
     racf_set_acee(sess->server->stc_acee);
     unlock(&sess->server->acee_lock, LOCK_EXC);
+}
+
+/* --------------------------------------------------------------------
+** After an ABEND: put the STC identity back, if the window is this task's.
+**
+** ASXBSENV is one field for the whole address space, so a task that does
+** not hold the ENQ may be looking at another session's open window and
+** must leave the field alone.  RET=TEST answers 8 only to the holder;
+** 0 (nobody) and 4 (another task) both mean "not mine".  The ENQ stays
+** held; the caller releases it afterwards, in the order leave() keeps.
+** ----------------------------------------------------------------- */
+void
+ftpd_acee_restore(ftpd_server_t *server)
+{
+    if (testlock(&server->acee_lock, LOCK_EXC) == 8)
+        racf_set_acee(server->stc_acee);
 }
 
 /* --------------------------------------------------------------------
