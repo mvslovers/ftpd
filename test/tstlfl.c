@@ -118,6 +118,8 @@ int ftpd_cmd_dispatch(ftpd_session_t *s, const char *cmd, const char *arg)
     return 0;
 }
 void ftpd_ufs_free(ftpd_session_t *s) { (void)s; }
+/* Called by the recovery on an authorized server only; this one is not. */
+void ftpd_acee_restore(ftpd_server_t *server) { (void)server; }
 
 /* The replies of the listing are recorded, the ones of ftpd#ses.c -- its
 ** recovery -- stay the real ones: there is no control connection. */
