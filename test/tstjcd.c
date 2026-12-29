@@ -305,7 +305,7 @@ one_card(const char *text)
     return has_job(cards);
 }
 
-/* "//", a name field up to the blank in column blankcol, then JOB. */
+/* Two slashes, a name field up to the blank in column blankcol, then JOB. */
 static int
 long_name(int blankcol)
 {
