@@ -97,6 +97,21 @@ int ftpd_racf_allowed(int rc)                       asm("FTPRACOK");
 ** inside a window or with a DD allocated.  The one holding it may need a
 ** window to get done.
 **
+** ONE EXCEPTION to the rule on data sets: store_close() in ftpd#mvs.c
+** releases the DD of a PDS member that STOR or APPE has written inside a
+** window, so the DD is allocated -- the data set ENQ is held -- while the
+** window is entered.  It has to be in a window: releasing it makes MVS check catalog access against ASXBSENV,
+** which under the STC identity ends in RAKF000A (#123).  No DCB is open at
+** that point, and the only service in the window is the unallocation.  It
+** does not deadlock because the data set ENQ belongs to the job, not to the
+** task: the session that owns the window is never made to wait for it.
+** Do not take this as a reason to open a window around an open data set.
+**
+** store_close() holds the data set lock at that point, which is the order
+** above: it was taken before the window, is not waited for inside it, and
+** is released only after the DD.  Recovery from an ABEND releases the DD
+** before the lock as well.
+**
 ** Both are no-ops for an unauthenticated session (sess->acee == NULL), and
 ** must be used in matched pairs around the shortest possible window.  They
 ** must NOT nest: the ENQ is not recursive, so an inner leave() would end

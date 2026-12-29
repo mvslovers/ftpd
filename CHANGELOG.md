@@ -107,6 +107,14 @@ when it belongs to uid 0 with mode `0755`.
 - **An upload whose data connection fails is no longer answered `250`.** FTPD
   took the error for the end of the file. It now answers `426`, with the same
   clean-up as above.
+- **Storing a PDS member no longer raises a RAKF violation for FTPD's own
+  user.** Every `STOR`, and `APPE` of a new member, could put `RAKF000A` for the
+  user of the started task and `IEC331I 056-006` on the console, although the
+  member was stored and the client got `250`. It happened where that user may
+  not access the data set, also for a logged-in user with no more than `UPDATE`
+  on it. The DD is now released under the logged-in user. One case remains:
+  when a member cannot be stored because the PDS directory is full (`552`), the
+  message still appears.
 - **A directory listing that was cut off is answered `426`,** not `226`.
 - A session that does not end at a shutdown is now named (`FTPD096E`, user and
   data set), followed by `FTPD097E`; FTPD then does not write `FTPD099I`.

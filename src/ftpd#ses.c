@@ -664,6 +664,15 @@ ftpd_session_recover(ftpd_session_t *sess, unsigned abcode, const char *verb)
 
         memcpy(ddname, fp->ddname, sizeof(ddname));
         ddname[sizeof(ddname) - 1] = '\0';
+
+        /* STOR into a member keeps the DD out of the FILE while CLOSE runs,
+        ** see store_close() in ftpd#mvs.c.  Hand it back, so __fabandon()
+        ** releases it and the check below sees the result. */
+        if (sess->cur_dd[0]) {
+            sess->cur_dd[0] = '\0';
+            fp->flags |= _FILE_FLAG_DYNAMIC;
+        }
+
         arc = __fabandon(fp);
 
         if (arc > 0) {

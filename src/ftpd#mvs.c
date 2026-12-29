@@ -571,7 +571,8 @@ alloc_for_open(ftpd_session_t *sess, const char *dsn, char status, int opts,
 
 /* --------------------------------------------------------------------
 ** Helper: hand the DD in sess->cur_dd over to the FILE opened on it.
-** Every close of the FILE -- and recovery's -- then releases the DD.
+** Every close of the FILE -- and recovery's -- then releases the DD; the
+** one exception is store_close(), for a member that was written.
 ** Relies on libc370 2.29.2 internals (FILE flags, __fpfree): re-check on a
 ** libc370 bump.
 **
@@ -584,6 +585,55 @@ track_file(ftpd_session_t *sess, FILE *fp)
     fp->flags |= _FILE_FLAG_DYNAMIC;
     sess->cur_file = fp;
     sess->cur_dd[0] = '\0';
+}
+
+/* --------------------------------------------------------------------
+** Helper: close the FILE that mvs_store() writes to.
+**
+** Releasing the DD of a PDS member that was opened for output makes MVS go
+** to the catalog, and in a RACF indicated catalog that access is checked
+** against ASXBSENV.  Under the STC identity it ends in RAKF000A and IEC331I
+** 056-006 on the console, although the member is stored (#123).  So the DD
+** of a member is taken back from the FILE, and released in an identity
+** window after CLOSE, under the user that allocated it.
+**
+** CLOSE itself stays outside the window.  The window is nevertheless opened
+** with a DD allocated: the one exception to the rule in ftpd#aut.h.  The DD
+** is released before this returns, so before mvs_store() releases the data
+** set lock.
+**
+** While fclose() runs, the DD is named in sess->cur_dd and in the FILE, so
+** recovery from an ABEND inside CLOSE (SB14) finds it, see
+** ftpd_session_recover().
+**
+** Returns what fclose() returns, with errno as fclose() left it.  cur_file
+** stays set until fclose() has returned (#223).
+** ----------------------------------------------------------------- */
+static int
+store_close(ftpd_session_t *sess, FILE *fp, int is_member)
+{
+    int rc;
+    int err;
+
+    if (is_member) {
+        memcpy(sess->cur_dd, fp->ddname, sizeof(sess->cur_dd) - 1);
+        sess->cur_dd[sizeof(sess->cur_dd) - 1] = '\0';
+        fp->flags &= 0xFFFF - _FILE_FLAG_DYNAMIC;
+    }
+
+    rc = fclose(fp);
+    err = errno;
+    sess->cur_file = NULL;
+
+    if (is_member) {
+        ftpd_acee_enter(sess);
+        ftpd_mvs_free_dd(sess);
+        ftpd_acee_leave(sess);
+    }
+
+    errno = err;
+
+    return rc;
 }
 
 /* --------------------------------------------------------------------
@@ -3768,8 +3818,7 @@ store_locked(ftpd_session_t *sess, const char *arg, const char *dsn,
         ** the client would delete its copy (#512). */
         if (!record_buffer) {
             sess->cur_new_dsn[0] = '\0';
-            fclose(fp);
-            sess->cur_file = NULL;
+            store_close(sess, fp, member[0] != '\0');
             ftpd_data_close(sess);
             if (allocated_new)
                 ftpd_mvs_scratch(sess, dsn);
@@ -3966,8 +4015,7 @@ store_locked(ftpd_session_t *sess, const char *arg, const char *dsn,
     ** #194).  Clearing right after the return keeps what the early clear was
     ** for: once fclose() has freed the FILE, a later ABEND (in
     ** ftpd_data_close(), the reply) must not close it a second time. */
-    rc = fclose(fp);
-    sess->cur_file = NULL;
+    rc = store_close(sess, fp, member[0] != '\0');
     if (rc != 0) {
         if (!io_err)
             io_errno = errno;
