@@ -12,12 +12,11 @@ static int
 is_pass_line(const char *line)
 {
     static const char verb[] = "PASS";
-    int i;
 
     while (*line && !isalpha((unsigned char)*line))
         line++;
 
-    for (i = 0; verb[i]; i++)
+    for (int i = 0; verb[i]; i++)
         if (toupper((unsigned char)line[i]) != verb[i])
             return 0;
 

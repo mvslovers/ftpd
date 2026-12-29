@@ -181,12 +181,13 @@ ftpd_session_reply(ftpd_session_t *sess, int code, const char *fmt, ...)
     len += vsnprintf(buf + len, sizeof(buf) - len - 2, fmt, ap);
     va_end(ap);
 
+    /* Decided while the text is still EBCDIC and still ends in the NUL
+    ** of vsnprintf, which the CR below overwrites. */
+    masked = ftpd_msk_reply(buf + 4);
+
     /* Ensure CRLF termination */
     buf[len++] = '\r';
     buf[len++] = '\n';
-
-    /* Decided while the text is still EBCDIC. */
-    masked = ftpd_msk_reply(buf + 4);
 
     /* EBCDIC -> ASCII */
     for (i = 0; i < len; i++)
