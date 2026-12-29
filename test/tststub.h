@@ -16,6 +16,7 @@
 #include "ftpd#ses.h"
 #include "ftpd#dat.h"
 #include "ftpd#aut.h"
+#include "ftpd#lck.h"
 
 static int      last_code;
 static char     last_text[256];
@@ -37,6 +38,15 @@ int ftpd_data_open(ftpd_session_t *s)  { (void)s; return 0; }
 int ftpd_racf_allowed(int rc) { return rc == 0 || rc == FTPD_RACF_NOTPROT; }
 void ftpd_acee_enter(ftpd_session_t *s) { (void)s; }
 void ftpd_acee_leave(ftpd_session_t *s) { (void)s; }
+
+/* one program, one task: the data set lock is always to be had */
+int ftpd_lck_acquire(ftpd_session_t *s, const char *dsn)
+{
+    (void)s;
+    (void)dsn;
+    return FTPD_LCK_HELD;
+}
+void ftpd_lck_release(ftpd_session_t *s) { (void)s; }
 
 /* Was the last reply the refusal of a data set? */
 static int

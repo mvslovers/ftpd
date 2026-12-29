@@ -24,6 +24,32 @@
 #include "ftpd#jwn.h"
 #include <mbtcheck.h>
 
+#ifdef FTPD_DEBUG_ABEND
+#include "ftpd#aut.h"
+#include "ftpd#log.h"
+
+/* A debug build compiles SITE ABEND=... into ftpd#sit.c, which refers to
+** these.  No case here sends it. */
+void
+ftpd_log_wto(const char *fmt, ...)
+{
+    (void)fmt;
+}
+
+const char *
+ftpd_debug_identity(ftpd_session_t *s)
+{
+    (void)s;
+    return "NONE";
+}
+
+void
+ftpd_acee_enter(ftpd_session_t *s)
+{
+    (void)s;
+}
+#endif
+
 static ftpd_server_t    server;
 static ftpd_session_t   sess;
 static int              test_max_retpd = 9999;  /* MAXRETPD of fresh_session() */

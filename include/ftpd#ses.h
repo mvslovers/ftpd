@@ -6,6 +6,7 @@
 #include "ftpd#xlt.h"
 #include "ftpd#jwn.h"
 #include "ftpd#lin.h"
+#include "ftpd#rnm.h"
 
 /* Forward declaration — full definition in libufs.h */
 struct libufs_ufs;
@@ -103,6 +104,12 @@ struct ftpd_session {
     unsigned char   *cat_area;      /* work area of the catalog search
                                     ** of a LIST/NLST in flight, NULL
                                     ** otherwise; ftpd_mvs_free_cat()  */
+    char            lock_rname[FTPD_RNM_LEN + 1];
+                                    /* RNAME of the data set lock this
+                                    ** session holds (ftpd#lck.h), ""
+                                    ** otherwise.  Recovery releases it
+                                    ** last, after the scratch.          */
+    ftpd_session_t  *lck_next;      /* next in server->lck_queue        */
     struct libufs_file *cur_ufs_file; /* open UFSD file during a UFS
                                     ** RETR/STOR transfer; NULL else.
                                     ** ufs_fclose() releases it.        */

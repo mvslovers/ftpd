@@ -15,6 +15,7 @@
 #include "ftpd#dat.h"
 #include "ftpd#dsl.h"
 #include "ftpd#dsn.h"
+#include "ftpd#lck.h"
 #include "ftpd#lmp.h"
 #include "ftpd#lse.h"
 #include "ftpd#lvl.h"
@@ -907,6 +908,108 @@ member_base(const char *dsn, char out[45])
     if (cl && cl->is_alias && catalog_name_ok(cl->real))
         snprintf(out, 45, "%s", cl->real);
     free(cl);
+}
+
+/* --------------------------------------------------------------------
+** Helper: the name the data set lock of 'dsn' goes by, which for a catalog
+** alias is the name behind it: an upload through the alias and one under the
+** real name have to meet (ftpd#lck.h).
+**
+** A name that is not cataloged is its own.  For a cataloged one the DD tells:
+** SVC 99 has resolved an alias in its JFCB.  Where there is no DD -- another
+** job holds the data set -- the catalog is asked.  When neither can say, the
+** name as typed is not used: it might lock nothing.
+**
+** Allocates inside an identity window of its own, so it is called before the
+** lock is taken, never with it being waited for.
+**
+** Returns 0 with the name in 'out', or -1 with the reply sent.
+** ----------------------------------------------------------------- */
+static int
+lock_name(ftpd_session_t *sess, const char *dsn, char out[45])
+{
+    struct catlist *cl;
+    LOCWORK lw;
+    char vol[7];
+    int rc;
+
+    snprintf(out, 45, "%s", dsn);
+
+    memset(&lw, 0, sizeof(lw));
+    if (__locate(dsn, &lw) != 0)
+        return 0;
+
+    ftpd_acee_enter(sess);
+    rc = alloc_existing(dsn, S99_SHR, 0, 0, sess->cur_dd);
+    if (rc == 0) {
+        rc = dd_name(sess->cur_dd, out, vol);
+        ftpd_mvs_free_dd(sess);
+    }
+    if (rc != 0 && rc != S99_NOVOL) {
+        cl = catlist_read(dsn);
+        if (cl && !cl->is_alias) {
+            snprintf(out, 45, "%s", dsn);
+            rc = 0;
+        } else if (cl && catalog_name_ok(cl->real)) {
+            snprintf(out, 45, "%s", cl->real);
+            rc = 0;
+        }
+        free(cl);
+    }
+    ftpd_acee_leave(sess);
+
+    if (rc == 0)
+        return 0;
+    if (rc == S99_NOVOL) {
+        novol_reply(sess, dsn);
+    } else {
+        ftpd_log(LOG_ERROR, "%s: the data set behind %s cannot be named",
+                 __func__, dsn);
+        ftpd_session_reply(sess, FTP_451,
+            "Cannot tell which data set %s is, nothing was changed.", dsn);
+    }
+
+    return -1;
+}
+
+/* --------------------------------------------------------------------
+** Helper: take the lock of the data set behind 'dsn' for a command that
+** changes it.  The caller releases it with ftpd_lck_release(); recovery does
+** after an ABEND.  Not to be called inside an identity window or with a DD
+** allocated.
+**
+** Returns 0 when the lock is held, -1 with the reply sent and nothing
+** changed.
+** ----------------------------------------------------------------- */
+static int
+lock_dataset(ftpd_session_t *sess, const char *dsn)
+{
+    char real[45];
+
+    if (lock_name(sess, dsn, real) != 0)
+        return -1;
+
+    switch (ftpd_lck_acquire(sess, real)) {
+    case FTPD_LCK_HELD:
+        return 0;
+    case FTPD_LCK_BUSY:
+        ftpd_log(LOG_INFO, "%s: %s stayed in use for %d s, refused",
+                 __func__, real, FTPD_LCK_SECONDS);
+        ftpd_session_reply(sess, FTP_450,
+            "%s is being changed by another request, try again later; "
+            "nothing was changed.", dsn);
+        break;
+    case FTPD_LCK_STOPPING:
+        ftpd_session_reply(sess, FTP_450,
+            "FTPD is stopping, nothing was changed in %s.", dsn);
+        break;
+    default:
+        ftpd_session_reply(sess, FTP_451,
+            "Cannot lock %s, nothing was changed.", dsn);
+        break;
+    }
+
+    return -1;
 }
 
 /* --------------------------------------------------------------------
@@ -3340,7 +3443,10 @@ ftpd_mvs_scratch(ftpd_session_t *sess, const char *dsn)
 }
 
 /* --------------------------------------------------------------------
-** STOR and APPE — receive data from client, write to dataset/member
+** STOR and APPE under the lock of the data set 'dsn': everything from the
+** first question whether it exists to the reply, a scratch after a failure
+** included.  'dsn' and 'member' are the argument 'arg' taken apart and
+** authorized, see mvs_store().
 **
 ** One body for both: they differ in what happens to a data set that already
 ** holds records.  STOR replaces them ("wb").  APPE keeps them and adds to the
@@ -3350,11 +3456,10 @@ ftpd_mvs_scratch(ftpd_session_t *sess, const char *dsn)
 ** that does not exist yet is created by either command.
 ** ----------------------------------------------------------------- */
 static int
-mvs_store(ftpd_session_t *sess, const char *arg, int append)
+store_locked(ftpd_session_t *sess, const char *arg, const char *dsn,
+             const char *member, int append)
 {
     const char *verb = append ? "APPE" : "STOR";
-    char dsn[FTPD_MAX_DSN_LEN + 2];
-    char member[FTPD_MAX_MBR_LEN + 1];
     char fname[FTPD_MAX_DSN_LEN + FTPD_MAX_MBR_LEN + 4];
     char ddfile[FTPD_MAX_MBR_LEN + 16];
     FILE *fp;
@@ -3379,23 +3484,7 @@ mvs_store(ftpd_session_t *sess, const char *arg, int append)
     const char *mode;
     ftpd_ret_date_t until;
 
-    if (!arg || !arg[0]) {
-        ftpd_session_reply(sess, FTP_501, "Missing dataset name");
-        return 0;
-    }
-
-    rc = resolve_dsn(sess, arg, dsn, sizeof(dsn), 0);
-    if (rc != 0) {
-        dsn_error(sess, arg, dsn, rc);
-        return 0;
-    }
-
-    split_member(dsn, member, sizeof(member));
     allocated_new = 0;
-
-    /* RACF access check */
-    if (check_dataset_access(sess, dsn, RACF_ATTR_UPDATE) != 0)
-        return 0;
 
     /* Check if dataset exists */
     memset(&lw, 0, sizeof(lw));
@@ -3978,6 +4067,47 @@ mvs_store(ftpd_session_t *sess, const char *arg, int append)
     return 0;
 }
 
+/* --------------------------------------------------------------------
+** STOR and APPE: one upload at a time into a data set, whether it is a PDS
+** or a sequential one (ftpd#520, ftpd#526).  A second one waits up to 10
+** seconds and is then answered 450 with nothing changed.
+**
+** The lock covers the wait for the data connection as well, so that the 125
+** promises what the lock already holds.
+** ----------------------------------------------------------------- */
+static int
+mvs_store(ftpd_session_t *sess, const char *arg, int append)
+{
+    char dsn[FTPD_MAX_DSN_LEN + 2];
+    char member[FTPD_MAX_MBR_LEN + 1];
+    int rc;
+
+    if (!arg || !arg[0]) {
+        ftpd_session_reply(sess, FTP_501, "Missing dataset name");
+        return 0;
+    }
+
+    rc = resolve_dsn(sess, arg, dsn, sizeof(dsn), 0);
+    if (rc != 0) {
+        dsn_error(sess, arg, dsn, rc);
+        return 0;
+    }
+
+    split_member(dsn, member, sizeof(member));
+
+    /* RACF access check */
+    if (check_dataset_access(sess, dsn, RACF_ATTR_UPDATE) != 0)
+        return 0;
+
+    if (lock_dataset(sess, dsn) != 0)
+        return 0;
+
+    rc = store_locked(sess, arg, dsn, member, append);
+    ftpd_lck_release(sess);
+
+    return rc;
+}
+
 int
 ftpd_mvs_stor(ftpd_session_t *sess, const char *arg)
 {
@@ -4032,7 +4162,13 @@ ftpd_mvs_dele(ftpd_session_t *sess, const char *arg)
         return 0;
     }
 
+    /* A member goes out of a directory an upload may be writing.  A whole
+    ** data set needs no lock: it cannot be allocated while one holds it. */
+    if (member[0] && lock_dataset(sess, dsn) != 0)
+        return 0;
+
     rc = delete_on_dd(sess, dsn, member, &cc, &until);
+    ftpd_lck_release(sess);
     if (rc == S99_RETAINED) {
         retained_reply(sess, "DELE", dsn, &until);
         return 0;
@@ -4308,7 +4444,12 @@ ftpd_mvs_rnto(ftpd_session_t *sess, const char *arg)
         ** carries its own existence checks — rc 8 for a missing source and
         ** rc 4 for an occupied target are exactly the two answers __locate()
         ** could never give here (#92). */
+        if (lock_dataset(sess, dsn) != 0) {
+            sess->rnfr_path[0] = '\0';
+            return 0;
+        }
         arc = member_rename(sess, dsn, smember, tmember, &rc, &until);
+        ftpd_lck_release(sess);
         if (arc == S99_RETAINED) {
             retained_reply(sess, "RNTO", dsn, &until);
             sess->rnfr_path[0] = '\0';

@@ -11,6 +11,7 @@
 #include "ftpd#rln.h"               /* reply line, cut to the buffer   */
 #include "ftpd#aut.h"               /* identity window for the scratch */
 #include "ftpd#mvs.h"               /* ftpd_mvs_scratch()              */
+#include "ftpd#lck.h"               /* data set lock of an upload      */
 #include "ftpd#cmd.h"
 #include "ftpd#abd.h"               /* is the abandoned DD still held? */
 #include "ftpd#abc.h"               /* ABEND code text for the WTOs    */
@@ -91,6 +92,8 @@ ftpd_session_free(ftpd_session_t *sess)
         closesocket(sess->ctrl_sock);
 
     ftpd_ufs_free(sess);
+
+    ftpd_lck_release(sess);
 
     /* An identity reset that failed (FTPD077E) can leave ASXBSENV on this
     ** session's ACEE, and racf_logout() would then clear the field to zero,
@@ -809,6 +812,12 @@ ftpd_session_run(void *udata, CTHDWORK *work)
                         sess->cur_new_dsn[0] = '\0';
                     }
                 }
+
+                /* Last, with the DD released and a new data set gone: the
+                ** data set lock the command may have held (ftpd#lck.h).
+                ** Here and not in the handler, so that it is released even
+                ** when the handler ABENDs itself. */
+                ftpd_lck_release(sess);
 
                 /* A session that ABENDs every command is wedged (e.g.
                 ** corrupt state); stop recovering and close it cleanly.

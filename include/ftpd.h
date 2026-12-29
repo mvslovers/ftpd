@@ -169,6 +169,11 @@ struct ftpd_server {
     long            total_sessions; /* total sessions since start     */
     long            total_bytes_in; /* total bytes received           */
     long            total_bytes_out;/* total bytes sent               */
+    int             lck_qlock;      /* never read — its ADDRESS is the
+                                    ** ENQ resource serializing the
+                                    ** queue below                      */
+    ftpd_session_t  *lck_queue;     /* sessions waiting for a data set
+                                    ** lock, oldest first (ftpd#lck.c)  */
     unsigned        total_recover;  /* ABEND recoveries since start
                                     ** (STC-lifetime; observability for
                                     ** documented residual leaks)      */
