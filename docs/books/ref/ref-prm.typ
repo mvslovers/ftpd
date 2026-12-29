@@ -81,7 +81,8 @@ within 30 seconds loses the port.
       a warning. FTPD checks no upper limit. FTPD runs one worker thread for
       each session (@ref-stc-thr).],
     [#cmd("IDLETIMEOUT")], [300], [The seconds without a command after which FTPD
-      sends #cmd("421") and closes the session. A value of 0 or below, or a
+      sends #cmd("421") and closes the session. It does not limit a transfer\; a
+      silent upload has a fixed limit of 60 seconds (@ref-cmd-silent). A value of 0 or below, or a
       text that is not a number, gives the warning #cmd("IDLETIMEOUT must be > 0") and 300.],
     [#cmd("MAXRETPD")], [365], [The most days that a client may ask for with
       #cmd("SITE RETPD"), 0 to 9999 (@ref-site-retpd-limit). The value must be

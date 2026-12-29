@@ -118,9 +118,11 @@ If FTPD cannot hand the JCL over, the replies are
 opened gives #cmd("425 Cannot open data connection").
 
 #idx("426", "job submission")#idx("job", "purged")
-A #cmd("put") that is cut off, by a failed data connection or by a stop of FTPD,
-does not start the half job. The reply is #cmd("426 Transfer aborted, data connection lost:")
-or #cmd("426 Transfer aborted, FTPD is shutting down:"), followed by one of
+A #cmd("put") that is cut off, by a failed data connection, by a client that
+sends nothing for 60 seconds (FTPD 1.4.0, @ug-data-cut) or by a stop of FTPD,
+does not start the half job. The reply is #cmd("426 Transfer aborted, data connection lost:"),
+#cmd("426 Transfer aborted, no data for 60 seconds:") or
+#cmd("426 Transfer aborted, FTPD is shutting down:"), followed by one of
 these:
 
 - #cmd("the job being received was purged.") FTPD has sent #cmd("/*PURGE") to

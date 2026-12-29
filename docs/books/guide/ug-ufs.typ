@@ -218,6 +218,8 @@ The replies to a failed #cmd("put") depend on the cause:
     [#cmd("426 Transfer aborted, data connection lost: PATH is incomplete.")],
       [The data connection broke. At a stop of FTPD the text says
       #cmd("FTPD is shutting down") instead (@ug-ops-stop).],
+    [#cmd("426 Transfer aborted, no data for 60 seconds: PATH is incomplete.")],
+      [The client sent nothing for 60 seconds (@ug-data-cut).],
     [#cmd("553 Path name too long")], [The name is longer than UFS allows.],
   )
 ]
@@ -257,8 +259,8 @@ Before FTPD 1.4.0 all six got #cmd("451 UFS error"):
   )
 ]
 
-A retry of a #cmd("550") reply gets the same answer. #cmd("450") is the one
-that invites a retry. The codes with their numbers are in the
+A retry of a #cmd("550") reply gets the same answer. In this table,
+#cmd("450") is the one that invites a retry. The codes with their numbers are in the
 _FTPD Reference_, "The UFS Replies for UFSD Return Codes".
 
 == When a File Cannot Be Read <ug-ufs-read-errors>

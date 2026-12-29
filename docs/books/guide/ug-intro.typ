@@ -232,6 +232,12 @@ book explains the subject:
       upgrade. The jobs of 1.3.4 named no such limit. #cmd("APPLYCHK") and
       #cmd("APPLY") are now skipped as well when #cmd("RECV2") fails.],
       [@ug-install-job, @ug-install-upgrade],
+    [One upload at a time writes a data set. A second #cmd("put") or
+      #cmd("append"), and a #cmd("delete") or #cmd("rename") of a member, waits
+      and gets #cmd("450") after 10 seconds. Before, such uploads wrote over
+      each other and were answered #cmd("250").], [@ug-data-busy],
+    [An upload that sends nothing for 60 seconds is given up with
+      #cmd("426"). Before, FTPD waited without a limit.], [@ug-data-cut],
   )
 ]
 

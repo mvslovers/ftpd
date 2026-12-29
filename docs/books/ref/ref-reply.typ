@@ -57,10 +57,11 @@ texts that this book quotes are the ones of FTPD 1.4.0.
       for #cmd("IDLETIMEOUT") seconds: #cmd("421 Idle timeout, closing connection"),
       or the worker pool refused the new session: #cmd("421 Service not available, closing control connection").],
     [#cmd("425")], [FTPD cannot open the data connection (@ref-reply-425).],
-    [#cmd("426")], [A transfer was cut off: the data connection failed, or FTPD
-      is shutting down. See @ref-reply-426.],
-    [#cmd("450")], [UFS only: the file is locked by another open file, and a
-      retry may work (#cmd("450 File is locked"), @ref-reply-ufs).],
+    [#cmd("426")], [A transfer was cut off: the data connection failed, an
+      upload sent nothing for 60 seconds, or FTPD is shutting down. See
+      @ref-reply-426.],
+    [#cmd("450")], [The data set or the file is in use, and a retry may work
+      (@ref-reply-450).],
     [#cmd("451")], [Local error. FTPD could not do the work, and a retry may
       work. See @ref-reply-451.],
     [#cmd("452")], [UFS only: no space on the device for a command other than
@@ -92,8 +93,28 @@ texts that this book quotes are the ones of FTPD 1.4.0.
   )
 ]
 
-FTPD sends #cmd("450") for one case only: #cmd("450 File is locked") in UFS
-(@ref-reply-ufs). A login failure is always #cmd("530").
+A login failure is always #cmd("530").
+
+== The 450 Reply <ref-reply-450>
+
+#idx("450")#idx("lock", "data set")#idx("upload", "concurrent")
+#cmd("450") says that the command did nothing and that the same command may work
+later.
+
+#tab(caption: [Texts of the 450 reply])[
+  #table(columns: (2.8in, 1fr),
+    [Text], [Command and cause],
+    [#cmd("NAME is being changed by another request, try again later; nothing was changed.")],
+      [MVS view: #cmd("STOR") or #cmd("APPE"), or #cmd("DELE") or #cmd("RNTO")
+      of a member. Another request had the data set for 10 seconds
+      (@ref-cmd-lock). FTPD 1.4.0.],
+    [#cmd("FTPD is stopping, nothing was changed in NAME.")],
+      [The same commands, when FTPD is stopped before they get the data set.
+      FTPD 1.4.0.],
+    [#cmd("File is locked")],
+      [UFS view: another open file holds a lock on the file (@ref-reply-ufs).],
+  )
+]
 
 == The 425 Reply <ref-reply-425>
 
@@ -136,12 +157,15 @@ FTPD 1.3.3 answers it when the range is used up.
 == The 426 Reply <ref-reply-426>
 
 #idx("426")#idx("transfer", "cut off")#idx("shutdown", "during a transfer")
-#cmd("426") says that a transfer did not go to its end. There are two reasons,
+#cmd("426") says that a transfer did not go to its end. There are three reasons,
 and each text names one of them. #cmd("data connection lost") means that the
 data connection failed with an error. A send also fails when the client takes no
-data for ten seconds. #cmd("FTPD is shutting down") means that FTPD was stopped
-during the transfer, and then FTPD closes the session. The table shows the texts
-with the first reason.
+data for ten seconds. #cmd("no data for 60 seconds") means that the client of an
+upload sent nothing for that long (FTPD 1.4.0, @ref-cmd-silent). #cmd("FTPD is
+shutting down") means that FTPD was stopped during the transfer, and then FTPD
+closes the session. The table shows the texts with the first reason. An upload
+that went silent has the same texts with #cmd("no data for 60 seconds") in place
+of #cmd("data connection lost").
 
 #tab(caption: [Texts of the 426 reply])[
   #table(columns: (2.6in, 1fr),
@@ -189,6 +213,13 @@ causes are:
     [#cmd("Requested action aborted: local error in processing.")],
       [The command ended with an ABEND that is not about space or about a full directory. FTPD caught it
       (message #cmd("FTPD070E")); the session goes on.],
+    [#cmd("Cannot lock NAME, nothing was changed.")],
+      [#cmd("STOR"), #cmd("APPE"), or #cmd("DELE") or #cmd("RNTO") of a member:
+      FTPD could not take the data set (@ref-cmd-lock). #cmd("STDOUT") has the
+      reason. FTPD 1.4.0.],
+    [#cmd("Cannot tell which data set NAME is, nothing was changed.")],
+      [The same commands: the name is cataloged, but FTPD could not find out
+      which data set it stands for. FTPD 1.4.0.],
     [#cmd("Insufficient storage to list NAME.")],
       [The started task ran out of storage while it built a list of data sets.],
     [#cmd("Cannot read the catalog for LEVEL.")],
@@ -258,8 +289,8 @@ number is the return code. It is the value that the log shows after
 ]
 
 The codes 76 to 96 come with UFSD 2.0. Before FTPD 1.4.0 they were answered
-with #cmd("451 UFS error"). #cmd("450") is the only reply in the table that a
-retry can help with. #cmd("452") is a lack of space that can pass,
+with #cmd("451 UFS error"). Of the replies in this table, #cmd("450") is the only
+one that a retry can help with. #cmd("452") is a lack of space that can pass,
 and #cmd("552") is a lack of inodes or of space that does not. Where a
 transfer has a text of its own for the failure, that text is the reply
 (see "When a File Cannot Be Written" and "When a File Cannot Be Read" in the

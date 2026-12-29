@@ -370,7 +370,8 @@ The rules for names are in the _FTPD User's Guide_, "Working with Data Sets".
       JES: the output
       of a job (@ref-cmd-jes).],
     [#cmd("STOR")], [MVS: #cmd("125 Storing data set NAME"), the data, and
-      #cmd("250 Transfer completed successfully."). Creates the data set or
+      #cmd("250 Transfer completed successfully."). One upload at a time writes
+      a data set (@ref-cmd-lock). Creates the data set or
       replaces it. The user needs UPDATE for a data set that exists, or for a
       member of a partitioned data set that exists, and ALTER to create a data
       set (FTPD 1.4.0). Without the access the reply is
@@ -400,7 +401,8 @@ The rules for names are in the _FTPD User's Guide_, "Working with Data Sets".
       #cmd("550") can follow the #cmd("125") or #cmd("150")
       (@ref-reply-425).],
     [#cmd("APPE")], [MVS: appends to a sequential data set
-      (#cmd("125 Appending to data set NAME")). Creates a data set or a member
+      (#cmd("125 Appending to data set NAME")). It waits like #cmd("STOR")
+      (@ref-cmd-lock). Creates a data set or a member
       that does not exist. The access is that of #cmd("STOR"): UPDATE, and ALTER
       to create a data set, otherwise #cmd("550 Access denied to NAME"). A
       member that exists, or a partitioned data set
@@ -425,6 +427,65 @@ failures that end a transfer are in @ref-reply.
 #cmd("APPE") like #cmd("STOR") and replaces the data set. See the _FTPD User's
 Guide_, "Working with Data Sets", for the rules.]
 
+=== A Silent Upload <ref-cmd-silent>
+
+#idx("426", "silent upload")#idx("upload", "silent")
+Since FTPD 1.4.0, an upload (#cmd("STOR"),
+#cmd("APPE"), a job submission) that receives no byte for 60 seconds ends with
+#cmd("426 Transfer aborted, no data for 60 seconds: ...") (@ref-reply-426).
+The same applies to data sets, UFS files and JES. A new sequential data set is
+not kept. An existing data set, member or file is left incomplete. A job is
+purged. Every byte starts the 60 seconds again. The value is fixed and does not
+depend on #cmd("IDLETIMEOUT"). #cmd("STDOUT") has the line
+#cmd("[ERROR] ftpd_data_recv: no data for 60 seconds"). Up to FTPD 1.3.4 there
+was no limit.
+
+== One Writer for a Data Set <ref-cmd-lock>
+
+#idx("lock", "data set")#idx("ENQ")#idx("MVSLDSW")#idx("450", "data set in use")
+#idx("upload", "concurrent")#idx("alias", "upload")
+Since FTPD 1.4.0, these commands of the MVS view run one at a time for each data
+set: #cmd("STOR"), #cmd("APPE"), and #cmd("DELE") and #cmd("RNTO") of a member.
+A command that finds the data set taken waits for up to 10 seconds. Then it is
+answered #cmd("450"), and nothing is changed (@ref-reply-450).
+
+- The data set is taken from the start of the command until the command has
+  ended, also while FTPD waits for the data connection (in passive mode up to 30
+  seconds).
+- All members of a partitioned data set share one lock. A catalog alias and the
+  real name are the same data set.
+- #cmd("RETR"), the lists and commands for other data sets do not wait.
+- #cmd("DELE"), #cmd("RMD") and #cmd("RNTO") of a whole data set take no lock.
+  While an upload has the data set open, they are refused with #cmd("550").
+  Before that, while the upload waits for its data connection, they succeed, and
+  so does #cmd("MKD") of the name of a new data set that is being uploaded. The
+  upload then ends with #cmd("550 Cannot open dataset NAME for writing") (or
+  #cmd("for appending")) or #cmd("550 Cannot allocate dataset NAME").
+
+*Other programs.* FTPD keeps no other program away from the data set, neither a
+TSO editor nor a batch job. A program that is to take turns with FTPD uses the
+same ENQ:
+
+#tab(caption: [The ENQ of a data set that FTPD writes])[
+  #table(columns: (1.2in, 1fr),
+    [Part], [Value],
+    [QNAME], [#cmd("MVSLDSW") followed by one blank, 8 characters],
+    [RNAME], [The data set name (not an alias, no member) in upper case, padded
+      with blanks to 44 characters],
+    [Kind], [Exclusive, #cmd("SCOPE=SYSTEM")],
+  )
+]
+
+FTPD asks for the ENQ with #cmd("RET=USE") only, every 100 milliseconds, and
+never queues for it.
+
+#idx("deq_lock")
+*Messages in the log.* A request that is refused after 10 seconds has an
+#cmd("[INFO ]") line in #cmd("STDOUT") with the data set name. A release of the
+ENQ that fails is logged as
+#cmd("[ERROR] deq_lock: DEQ for NAME rc=n, writers of it may be refused until FTPD is restarted").
+This line is not expected in normal operation. When it appears, restart FTPD.
+
 == DELE, MKD, RMD, RNFR and RNTO <ref-cmd-file>
 
 #idx("DELE")#idx("MKD")#idx("RMD")#idx("RNFR")#idx("RNTO")
@@ -434,6 +495,8 @@ Guide_, "Working with Data Sets", for the rules.]
     [#cmd("DELE")], [MVS: deletes a data set or a member (#cmd("250 NAME deleted.")). A
       member of a partitioned data set whose retention period has not expired is
       not deleted: #cmd("550") with the date (@ref-site-retained) (FTPD 1.4.0).
+      The delete of a member waits for an upload into the data set
+      (@ref-cmd-lock).
       UFS:
       #cmd("250 File deleted"). JES: cancels the job and removes its output
       (@ref-cmd-jes).],
@@ -449,7 +512,8 @@ Guide_, "Working with Data Sets", for the rules.]
     [#cmd("RNTO")], [MVS: renames a data set or a member (#cmd("250 OLD renamed to NEW")). The command must
       follow #cmd("RNFR") at once. For a data set see @ref-cmd-rename. A member of
       a partitioned data set whose retention period has not expired is not
-      renamed: #cmd("550") with the date (@ref-site-retained) (FTPD 1.4.0).
+      renamed: #cmd("550") with the date (@ref-site-retained) (FTPD 1.4.0). The
+      rename of a member waits for an upload into the data set (@ref-cmd-lock).
       UFS: #cmd("502 Rename not supported for UFS").],
   )
 ]
@@ -462,6 +526,9 @@ In the MVS view the replies to a delete that fails are:
     [#cmd("550 DELE fails: NAME does not exist.")], [#cmd("DELE"), the name is
       not cataloged. #cmd("RMD") answers #cmd("550 \"NAME\" data set does not exist.").],
     [#cmd("550 NAME is on a volume that is not mounted.")], [@ref-cmd-volume.],
+    [#cmd("450 NAME is being changed by another request, ...")],
+      [#cmd("DELE") of a member while another request has the data set
+      (@ref-cmd-lock).],
     [#cmd("550 DELE fails: NAME could not be allocated, it may be in use.")],
       [#cmd("DELE"), FTPD cannot allocate the data set, as a rule because
       another job holds it.],

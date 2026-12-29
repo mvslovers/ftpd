@@ -151,8 +151,21 @@ last column is the section with the session.
   #table(columns: (1.8in, 1fr, 1.5in),
     [Reply], [Cause and remedy], [Section],
     [#cmd("426 Transfer aborted, ... was not kept.") or #cmd("... is incomplete.")],
-      [The upload did not arrive whole: the data connection failed, or FTPD was
-      stopped. Send the file again.], [@ug-data-cut],
+      [The upload did not arrive whole: the data connection failed, the client
+      sent nothing for 60 seconds, or FTPD was stopped. Send the file again.],
+      [@ug-data-cut],
+    [#cmd("450 NAME is being changed by another request ...")],
+      [Another upload is writing the data set, and it did not end within 10
+      seconds. Nothing was changed. Send the command again when the other upload
+      has ended.], [@ug-data-busy],
+    [#cmd("450 FTPD is stopping, nothing was changed in NAME.")],
+      [The command waited for the data set when FTPD was stopped. Send it again
+      after the restart.], [@ug-data-busy],
+    [#cmd("451 Cannot lock NAME ...") or
+      #cmd("451 Cannot tell which data set NAME is ...")],
+      [FTPD could not take the data set for this command. Nothing was changed.
+      Tell the administrator: the log of FTPD (#cmd("STDOUT")) shows the
+      reason.], [_FTPD Reference_, "One Writer for a Data Set"],
     [#cmd("425 Cannot open data connection")],
       [FTPD could not open the data connection, and nothing was written. In
       passive mode the client has to reach the port that FTPD named, in active
@@ -203,6 +216,10 @@ last column is the section with the session.
 #tab(caption: [Errors when renaming and deleting data sets])[
   #table(columns: (1.8in, 1fr, 1.5in),
     [Reply], [Cause and remedy], [Section],
+    [#cmd("450 NAME is being changed by another request ...")],
+      [#cmd("delete") or #cmd("rename") of a member while an upload writes the
+      partitioned data set. Send the command again when the upload has ended.],
+      [@ug-data-busy],
     [#cmd("550 ... could not be allocated ... in use.")],
       [#cmd("delete"), #cmd("rmdir") or #cmd("rename") of a data set that
       another job holds, as a rule. Try again when it is free.],
@@ -314,7 +331,8 @@ last column is the section with the session.
       says how many there are.], [@ug-jes-output],
     [#cmd("426 Transfer aborted, ... the job being received ...") or
       #cmd("... nothing of it was submitted.")],
-      [The #cmd("put") of a job was cut off. Unless the text says that the job
+      [The #cmd("put") of a job was cut off, also because the client sent nothing
+      for 60 seconds. Unless the text says that the job
       may run, the half job does not start. Look at the list of jobs, then send
       the file again.], [@ug-jes-submit],
     [#cmd("451 Unable to open JES checkpoint")],
