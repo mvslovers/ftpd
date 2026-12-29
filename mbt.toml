@@ -90,6 +90,12 @@ sources = ["test/tstuer.c", "src/ftpd#urc.c"]
 [test.TSTLIN]
 sources = ["test/tstlin.c", "src/ftpd#lin.c"]
 
+# ftpd_msk_command() and ftpd_msk_reply() -- what the protocol trace records
+# in place of a PASS line.  ftpd#msk.c is free of project and MVS headers, so
+# this is DUAL like TSTADR.
+[test.TSTMSK]
+sources = ["test/tstmsk.c", "src/ftpd#msk.c"]
+
 # ftpd_ufs_path_resolve() -- the UFS path resolver behind ftpd_ufs_resolve():
 # a path of 256 or more characters is refused, never shortened (#456).
 # ftpd#upr.c is free of ftpd.h and of MVS services, so this is DUAL like TSTADR.

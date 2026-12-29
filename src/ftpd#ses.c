@@ -7,6 +7,7 @@
 #include "ftpd.h"
 #include "ftpd#ses.h"
 #include "ftpd#lin.h"               /* command line assembly           */
+#include "ftpd#msk.h"               /* what the trace may record       */
 #include "ftpd#aut.h"               /* identity window for the scratch */
 #include "ftpd#mvs.h"               /* ftpd_mvs_scratch()              */
 #include "ftpd#cmd.h"
@@ -171,6 +172,7 @@ ftpd_session_reply(ftpd_session_t *sess, int code, const char *fmt, ...)
     int len;
     int i;
     int rc;
+    int masked;
 
     /* Format: "code message\r\n" */
     len = snprintf(buf, sizeof(buf) - 2, "%d ", code);
@@ -183,6 +185,9 @@ ftpd_session_reply(ftpd_session_t *sess, int code, const char *fmt, ...)
     buf[len++] = '\r';
     buf[len++] = '\n';
 
+    /* Decided while the text is still EBCDIC. */
+    masked = ftpd_msk_reply(buf + 4);
+
     /* EBCDIC -> ASCII */
     for (i = 0; i < len; i++)
         buf[i] = ebc2asc[(unsigned char)buf[i]];
@@ -191,8 +196,12 @@ ftpd_session_reply(ftpd_session_t *sess, int code, const char *fmt, ...)
 
     /* Trace what actually went out -- a reply that never reached the
     ** client must not appear in the trace as if it had. */
-    if (rc == 0)
-        ftpd_trace(">>> %d %.*s", code, len - 2, buf + 4);
+    if (rc == 0) {
+        if (masked)
+            ftpd_trace(">>> %d %s", code, FTPD_MSK_REPLY);
+        else
+            ftpd_trace(">>> %d %.*s", code, len - 2, buf + 4);
+    }
 
     return rc;
 }
@@ -298,7 +307,7 @@ ftpd_session_getline(ftpd_session_t *sess)
                             c, asc2ebc);
 
         if (rc == FTPD_LINE_DONE) {
-            ftpd_trace("<<< %s", sess->cmd);
+            ftpd_trace("<<< %s", ftpd_msk_command(sess->cmd));
             return sess->line.len;
         }
 

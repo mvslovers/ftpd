@@ -40,6 +40,8 @@ when it belongs to uid 0 with mode `0755`.
 
 ### Changed
 
+- **The protocol trace no longer records the argument of `PASS`.** In the output
+  of `TRACE DUMP` a `PASS` line reads `PASS ********`.
 - **SMP installs `FTPD.LINKLIB` through the DD name `FTPLINK`**, no longer
   through `LINKLIB`, the name that the SMP procedures give to `SYS1.LINKLIB`.
   The data set keeps its name, and the upgrade from 1.3.x with the shipped jobs
