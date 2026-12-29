@@ -185,6 +185,16 @@ causes are:
       (message #cmd("FTPD070E")); the session goes on.],
     [#cmd("Insufficient storage to list NAME.")],
       [The started task ran out of storage while it built a list of data sets.],
+    [#cmd("Cannot read the catalog for LEVEL.")],
+      [#cmd("LIST") or #cmd("NLST") of data sets: the catalog search failed, or,
+      for #cmd("LIST"), the catalog look-up of a data set. #cmd("STDOUT") has
+      the return code. The reply comes without #cmd("150"), or after it when a
+      part of the list has been sent. Before FTPD 1.4.0, a catalog that could
+      not be read was answered #cmd("550 No data sets found.").],
+    [#cmd("Transfer aborted: FTPD is shutting down.")],
+      [FTPD was stopped while it searched the catalog for a list of data sets,
+      and had sent nothing of it. After #cmd("150") the reply is #cmd("426")
+      (@ref-reply-426).],
     [#cmd("Read error on data set after N bytes: transfer is incomplete.")],
       [#cmd("RETR") of a data set could not read to the end.],
     [#cmd("Read error on the server after N bytes: transfer is incomplete.")],

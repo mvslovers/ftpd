@@ -157,8 +157,9 @@ book explains the subject:
     [A transfer, delete or rename of a data set whose volume is not mounted is
       answered at once with #cmd("550 NAME is on a volume that is not mounted."). Before, the
       system asked the operator to mount the volume, and the client got no reply
-      until the request was answered. Volumes have to be mounted beforehand.],
-      [@ug-data-volume],
+      until the request was answered. Volumes have to be mounted beforehand. The
+      volume of a user catalog is a different case.],
+      [@ug-data-volume, @ug-data-usercat],
     [A VSAM data set and a generation of a generation data group are not
       renamed. No data set is renamed to the name of a generation of an existing
       group, or to such a name without a group.], [@ug-data-rename],
@@ -176,6 +177,17 @@ book explains the subject:
       #cmd("426") as well. Before, an upload to a data set or a job got
       #cmd("250"), and a listing of data sets or UFS files got #cmd("226").],
       [@ug-data-cut, @ug-jes-submit],
+    [A list of data sets holds every data set of the level. Before, FTPD read at
+      most 1453 catalog entries of all types: a larger level was listed short
+      with #cmd("226"), and a data set behind that point was answered
+      #cmd("550 No data sets found."), also when it was named exactly. A large
+      level takes correspondingly longer.], [@ug-data-list-catalog],
+    [A list of data sets whose catalog cannot be read is answered
+      #cmd("451 Cannot read the catalog for LEVEL."). Before, the reply was
+      #cmd("550 No data sets found."). A list that #cmd("/P FTPD") stops before
+      anything is sent is answered
+      #cmd("451 Transfer aborted: FTPD is shutting down.").],
+      [@ug-data-list-catalog],
     [A #cmd("put") or #cmd("append") whose data connection cannot be opened
       (#cmd("425")) leaves the target as it was, and creates nothing. Before, a
       #cmd("put") had emptied an existing member, data set or UFS file, and a

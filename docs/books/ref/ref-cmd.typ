@@ -293,7 +293,15 @@ The rules for names are in the _FTPD User's Guide_, "Working with Data Sets".
       cataloged); #cmd("501 ** must be preceded and followed by a period or blank")
       before the catalog is read, when a #cmd("**") is not a qualifier of its
       own or three or more #cmd("*") stand in a row (@ref-reply-501);
-      #cmd("451 Insufficient storage to list NAME."). FTPD 1.3.1 and earlier
+      #cmd("451 Insufficient storage to list NAME.")\;
+      #cmd("451 Cannot read the catalog for LEVEL."), when the catalog search
+      fails or, for #cmd("LIST"), the look-up of a data set, also after
+      #cmd("150")\; #cmd("451 Transfer aborted: FTPD is shutting down."), when
+      FTPD is stopped before it has sent anything of the list
+      (@ref-reply-451). The list holds every data set of the level that fits.
+      FTPD 1.3.4 and earlier read at most 1453 catalog entries of a level, of
+      all types, and answered a larger level with a short list and
+      #cmd("226"). FTPD 1.3.1 and earlier
       answered a data set listing that showed nothing with #cmd("150"), an
       empty list and #cmd("226") when the level held data sets or was a data
       set itself, took #cmd("**") inside a name as a wider #cmd("*"), and had no
@@ -583,12 +591,14 @@ failed part way, the data set keeps its old name.
 == Volumes That Are Not Mounted <ref-cmd-volume>
 
 #idx("volume", "not mounted")#idx("550", "volume not mounted")
-FTPD does not ask the operator to mount a volume. A volume that a command needs
+FTPD does not ask the operator to mount the volume of a data set. A volume that
+a command needs
 has to be mounted and its device online, every volume of a data set on several
 volumes. The reply is #cmd("550 NAME is on a volume that is not mounted."),
 with the name of the data set, also for a member. FTPD 1.3.4 and earlier let the
 system ask for the mount (#cmd("IEF238D")) and sent no reply until the request
-was answered.
+was answered. The volume of a user catalog is a different case
+(@ref-cmd-usercat).
 
 #tab(caption: [Commands on a volume that is not mounted])[
   #table(columns: (2.5in, 1fr),
@@ -613,6 +623,48 @@ was answered.
 
 #cmd("SITE VOLUME") refuses a volume that is not mounted when it is given
 (@ref-site).
+
+=== A User Catalog on a Volume That Is Not Mounted <ref-cmd-usercat>
+
+#idx("user catalog", "volume not mounted")#idx("IEF238D", "user catalog")
+The high level qualifier of a name can be an alias of a user catalog on a volume
+that is not mounted. For most commands the system then asks the operator
+(#cmd("IEF238D FTPD - REPLY DEVICE NAME OR 'CANCEL'.")), and FTPD sends no reply
+until the request is answered. Other sessions can be held up while the request
+is open. #cmd("RETR") does not ask. The replies are those after the answer
+#cmd("CANCEL").
+
+#tab(caption: [Commands below the alias of a user catalog that is not mounted])[
+  #table(columns: (1.7in, 0.8in, 1fr),
+    [Command], [Requests], [Reply],
+    [#cmd("LIST"), #cmd("NLST") of data set names], [one],
+      [#cmd("451 Cannot read the catalog for LEVEL.")],
+    [#cmd("LIST"), #cmd("NLST") of #cmd("'DSN(pattern)'")], [one],
+      [#cmd("550 No data sets found.")],
+    [#cmd("CWD"), name of two or more qualifiers without a period at the end],
+      [one], [#cmd("250"), the name becomes a prefix],
+    [#cmd("CWD"), the alias alone or a name with a period at the end], [none],
+      [#cmd("250")],
+    [#cmd("RETR") of a data set], [none], [#cmd("550 Data set NAME not found")],
+    [#cmd("RETR") of a member], [none],
+      [#cmd("550 Request nonexistent member NAME(MEMBER) to be sent.")],
+    [#cmd("STOR"), #cmd("APPE") of a data set], [two],
+      [#cmd("125") after the first request, then
+      #cmd("550 Cannot allocate dataset NAME")],
+    [#cmd("STOR") of a member], [one],
+      [#cmd("550 NAME(MEMBER) requests a nonexistent partitioned data set. Use MKD command to create it.")],
+    [#cmd("DELE") of a data set or member], [one],
+      [#cmd("550 DELE fails: NAME does not exist.")],
+    [#cmd("RNFR") of a data set or member], [one],
+      [#cmd("550 RNFR fails: NAME does not exist.")],
+    [#cmd("RNTO"), only the new name below the alias], [two],
+      [#cmd("550 Rename fails: NEW cannot be cataloged.")],
+    [#cmd("MKD")], [one], [#cmd("550 Cannot create NAME")],
+    [#cmd("RMD")], [one], [#cmd("550 \"NAME\" data set does not exist.")],
+    [#cmd("SIZE"), #cmd("MDTM")], [none],
+      [#cmd("502"), as for every name of the MVS view],
+  )
+]
 
 == Member Names <ref-cmd-member>
 
