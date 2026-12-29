@@ -197,7 +197,7 @@ The replies to a failed #cmd("put") depend on the cause:
 
 #tab(caption: [Errors of STOR in the UFS view])[
   #table(columns: (1.6in, 1fr),
-    [Reply], [Cause],
+    table.header([Reply], [Cause]),
     [#cmd("552 No inodes available")],
       [The file system has no free inode and cannot create the file.
       #cmd("mkdir") gets the same reply. A retry gets the same answer. Before

@@ -322,7 +322,7 @@ answer comes as messages on the console.
 
 #tab(caption: [The console commands])[
   #table(columns: (1.2in, 1fr),
-    [Command], [Answer],
+    table.header([Command], [Answer]),
     [#cmd("STATS")], [#cmd("FTPD010I") to #cmd("FTPD014I"): the status, the
       number of active and of all sessions since the start, the bytes received
       and sent, and the state of the trace. The bytes are those of the

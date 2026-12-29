@@ -99,11 +99,13 @@ A login failure is always #cmd("530").
 
 #idx("450")#idx("lock", "data set")#idx("upload", "concurrent")
 #cmd("450") says that the command did nothing and that the same command may work
-later.
+later. #cmd("RNTO") needs one step more: FTPD forgets the old name with the
+#cmd("450"), so send #cmd("RNFR") again before you repeat #cmd("RNTO"). An
+#cmd("RNTO") without it is answered #cmd("503 RNFR not received.")
 
 #tab(caption: [Texts of the 450 reply])[
   #table(columns: (2.8in, 1fr),
-    [Text], [Command and cause],
+    table.header([Text], [Command and cause]),
     [#cmd("NAME is being changed by another request, try again later; nothing was changed.")],
       [MVS view: #cmd("STOR") or #cmd("APPE"), or #cmd("DELE") or #cmd("RNTO")
       of a member. Another request had the data set for 10 seconds

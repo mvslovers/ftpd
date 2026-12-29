@@ -212,7 +212,7 @@ Command Abends", and its messages are in @apx-messages.
 
 #tab(caption: [The return code of the step])[
   #table(columns: (0.6in, 1fr),
-    [Code], [Cause],
+    table.header([Code], [Cause]),
     [0], [FTPD ended after #cmd("/P FTPD") or #cmd("SHUTDOWN"). Also a stop that
       came before the listener was ready.],
     [4], [FTPD could not read the configuration (#cmd("FTPD009E")).
