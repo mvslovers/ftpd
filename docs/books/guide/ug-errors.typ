@@ -112,12 +112,13 @@ last column is the section with the session.
       [The partitioned data set has no such member. List it first.],
       [@ug-data-pds],
     [#cmd("550 No data sets found.")],
-      [No data set fits the name or the pattern, or nothing is cataloged below
+      [No data set fits the name or the pattern, or you may read none of those
+      that fit, or nothing is cataloged below
       the working directory, or the partitioned data set has no member that
       fits. The members of a partitioned data set on a volume that is not
       mounted get this reply too. There is no empty list behind it: FTPD answers
       before it opens the data connection.],
-      [@ug-data-list-none, @ug-data-volume],
+      [@ug-data-list-none, @ug-data-list-filter, @ug-data-volume],
     [#cmd("550 NAME is on a volume that is not mounted.")],
       [The data set is cataloged on a volume that is not mounted or whose device
       is offline. Ask the operator to mount the volume, then send the command

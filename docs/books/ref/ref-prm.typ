@@ -104,6 +104,16 @@ within 30 seconds loses the port.
       lists them in #cmd("FEAT") and writes the warnings #cmd("FTPD007W") at
       start. FTPD does not encrypt. Use it only with a TLS proxy in front of
       FTPD. A wrong value gives a warning and #cmd("NO").],
+    [#cmd("LISTFILTER")#idx("LISTFILTER")], [YES], [#cmd("YES") or #cmd("NO"), in
+      upper or in lower case only. With #cmd("YES"), #cmd("LIST") and
+      #cmd("NLST") of data sets show only the data sets that the user may read
+      (class #cmd("DATASET"), access READ); a name that no profile covers is
+      shown. With #cmd("NO") they show every cataloged name that fits. Member
+      lists, #cmd("RETR") and the UFS view do not depend on it. Any other value,
+      such as #cmd("No") or #cmd("OFF"), gives the warning
+      #cmd("LISTFILTER must be YES or NO, got VALUE, staying on") and
+      #cmd("YES"). The parameter is new in FTPD 1.4.0 (_FTPD User's Guide_,
+      "What a List of Data Sets Shows").],
     [#cmd("JESINTERFACELEVEL")], [none], [Ignored, like #cmd("AUTHUSER"): the
       warning in the log is
       #cmd("JESINTERFACELEVEL has no effect in this release and is ignored"),

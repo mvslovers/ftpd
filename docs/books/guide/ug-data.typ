@@ -203,11 +203,6 @@ as the working directory is a partitioned data set, the argument is a member
 filter, and a name like #cmd("'SYS2.PROCLIB'") answers
 #cmd("550 No data sets found."). Change to a prefix first (@ug-data-cwd).
 
-A listing shows names, not contents. FTPD does not check each entry of the list
-against RAKF (@ug-security-dsn), also not for the data sets of another
-high-level qualifier. #cmd("RETR") of a data set the user may not read is still
-refused.
-
 Some clients ask for an absolute name or pattern without a #cmd("CWD") before
 it. Clients like the Zowe FTP plugin do so when they list data sets
 (#cmd("zowe zftp ls ds")). FTPD 1.3.2 and later answer such a request as the
@@ -215,11 +210,35 @@ session shows. Earlier releases read only the working directory, and the list
 stayed empty unless the working directory was the high-level qualifier of the
 name.
 
+=== A List Shows What You May Read <ug-data-list-filter>
+
+#idx("LIST", "read access")#idx("NLST", "read access")#idx("LISTFILTER")
+A list of data sets names only the data sets that you may read. FTPD asks RAKF
+for READ access to each name that fits (@ug-security-dsn) and leaves out the
+ones that RAKF refuses. This is so since FTPD 1.4.0; earlier releases listed
+every cataloged name.
+
+Here the level #cmd("IBMUSER.PROJ.") holds four data sets, and a RAKF profile
+refuses two of them, #cmd("PRIVATE") and #cmd("SALARY"), to the group
+#cmd("USER"). A user of that group sees the other two:
+
+#screen(raw(read("../ex/ug-data/d-listfilter.txt"), block: true))
+
+In a list, a hidden data set is answered like one that does not exist, also when
+the client names it exactly. The #cmd("-") of the #cmd("get") sends the file to
+the screen\; the download is refused. An administrator whom the profiles permit sees all four
+names. So two users can get different lists of the same level. If a data set is
+missing from your list, ask the administrator for READ access.
+
+The administrator of FTPD can switch the filter off with #cmd("LISTFILTER=NO")
+(@ug-security-list). Member lists and the UFS view do not depend on it.
+
 === When a Listing Shows Nothing <ug-data-list-none>
 
 #idx("LIST", "nothing found")#idx("NLST", "nothing found")#idx("550")#idx("501")
 A listing of data sets that has nothing to show is answered with
-#cmd("550 No data sets found."). FTPD sends it before it opens the data
+#cmd("550 No data sets found."). This includes a list of which you may read no
+data set (@ug-data-list-filter). FTPD sends it before it opens the data
 connection, so there is no #cmd("150"), no empty list and no #cmd("226"). The
 same holds for #cmd("dir") and #cmd("ls"), and for a working directory that is
 cataloged but has no data set below it. FTPD 1.3.1 and earlier answered these
@@ -243,7 +262,8 @@ The replies mean:
 
 - *No data set fits, or a partitioned data set has no members that fit:*
   #cmd("550 No data sets found."). For a data set level the reply means that no
-  cataloged name fits the filter. It makes no difference whether the level
+  cataloged name fits the filter, or that you may read none of the data sets
+  that fit (@ug-data-list-filter). It makes no difference whether the level
   is cataloged and empty, as in the session above, or has other data sets, as
   for #cmd("'SYS2.NOSUCH'") in @ug-data-list-abs, or is not cataloged, as for
   #cmd("'NOSUCH.**'"). A name without a wildcard that is not a data set, and
@@ -264,7 +284,8 @@ The replies mean:
 === Large Levels and the Catalog <ug-data-list-catalog>
 
 #idx("LIST", "large level")#idx("NLST", "large level")#idx("catalog", "cannot be read")#idx("451", "catalog")
-A list of data sets holds every data set of the level that fits, however many
+A list of data sets holds every data set of the level that fits and that you may
+read (@ug-data-list-filter), however many
 entries the catalog has there. FTPD sends the names as it reads them from the
 catalog, so the storage it needs does not grow with the level. A large level
 takes correspondingly longer. #cmd("nlist") is less work than #cmd("dir"): for

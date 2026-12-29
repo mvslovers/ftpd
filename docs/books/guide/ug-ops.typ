@@ -328,7 +328,7 @@ answer comes as messages on the console.
     [#cmd("SESSIONS")], [#cmd("FTPD015I ACTIVE SESSIONS: 2 / 10"): the active
       sessions and #cmd("MAXSESSIONS").],
     [#cmd("CONFIG")], [The configuration that FTPD uses: the messages
-      #cmd("FTPD040I") to #cmd("FTPD046I"), #cmd("FTPD049I"),
+      #cmd("FTPD040I") to #cmd("FTPD046I"), #cmd("FTPD049I"), #cmd("FTPD063I"),
       #cmd("FTPD057I"), #cmd("FTPD058I") and #cmd("FTPD061I").],
     [#cmd("VERSION")], [Two lines #cmd("FTPD016I"): the version and commit of
       FTPD, and the version of the C library. #cmd("FTPD006W") follows if the
