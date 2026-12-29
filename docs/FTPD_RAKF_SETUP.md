@@ -380,6 +380,8 @@ operation, under the **client's** identity:
 | `DELE` | ALTER |
 | `MKD`, `RMD` | ALTER |
 | `RNFR` / `RNTO` | ALTER |
+| `LIST`, `NLST` of the members of a PDS | READ |
+| `LIST`, `NLST` of data sets | READ, for each name; a refused name is left out (below) |
 
 A common arrangement gives each user full control of their own HLQ and read
 access to the system libraries. Create the profile with the commands (do not
@@ -401,6 +403,48 @@ then has these lines:
 DATASET IBMUSER.*                                           NONE
 DATASET IBMUSER.*                                   IBMUSER ALTER
 ```
+
+### What a list of data sets shows
+
+Since FTPD 1.4.0, `LIST` and `NLST` of data sets (`dir`, `ls` and `nlist` of a
+command-line client) show only the data sets that the user may read. A name can
+be information too. A user who may read none of the data sets of a list is
+answered `550 No data sets found.`, as for an empty level. FTPD writes no
+message for a name that it leaves out. Earlier releases listed every cataloged
+name.
+
+**This applies after an upgrade without any change to the configuration.** Give
+`READ` to the users who need to see a name, or switch the filter off with this
+line in `FTPDPRM`, followed by a restart of FTPD:
+
+```
+LISTFILTER=NO
+```
+
+| Value | A list of data sets shows |
+|-------|---------------------------|
+| `YES` (default) | only the data sets the user may read |
+| `NO` | every cataloged name that fits, as FTPD 1.3.4 and earlier did |
+
+Write the value in upper or in lower case only. Any other value keeps `YES` and
+puts the warning `LISTFILTER must be YES or NO, got VALUE, staying on` into the
+log. `/F FTPD,CONFIG` shows the value in the message `FTPD063I`.
+
+What the filter shows and what it does not do:
+
+- A name that no profile covers is shown. Where `DATASET *` gives `READ` to
+  everyone, as on MVS/CE, a list hides only what a more specific profile
+  refuses.
+- One name can be shown that `RETR` still refuses: that of a RACF-indicated data
+  set that no profile covers (below).
+- It hides names in lists, not in every reply. A user who already knows a name
+  can still find out whether it is a partitioned data set, also without `READ`:
+  `CWD` answers that it is one, and `LIST 'NAME(*)'` answers
+  `550 Access denied to NAME` for it. This was so before. Attributes, member
+  names and contents stay protected.
+- It is a filter of FTPD only. `LISTCAT` in TSO still shows every name of a
+  level.
+- Member lists and the UFS view do not depend on it.
 
 ### How FTPD reads the answer
 

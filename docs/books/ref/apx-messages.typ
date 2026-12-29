@@ -148,6 +148,9 @@ sees are the reply codes in @ref-reply.
       starts as it would without the lines. Remove them from the file. The
       message is new in FTPD 1.3.0. It is not written when there is no such
       line.],
+    [#cmd("FTPD063I   LISTFILTER=v")], [Part of #cmd("CONFIG"). #cmd("YES"):
+      a list of data sets shows only what the user may read. #cmd("NO"): it
+      shows every cataloged name (@ref-prm). The message is new in FTPD 1.4.0.],
   )
 ]
 

@@ -274,12 +274,50 @@ Then reload the profiles with #cmd("S RAKFPROF"), or with #cmd("S RAKF") when
 you have changed the table of users too. A new group of a user counts from the
 next login.
 
-#note[*A list of data sets shows names, not contents.* A catalog list
-(#cmd("LIST") without a partitioned data set as working directory) returns
-every name that fits the name or pattern, also names of data sets that the user
-may not read. The profile protects the contents: #cmd("RETR") of such a data
-set is refused with #cmd("550"). This is how the catalog works on MVS, and the
-same is true for #cmd("LISTCAT") in TSO.]
+=== What a List of Data Sets Shows <ug-security-list>
+
+#idx("LIST", "read access")#idx("NLST", "read access")#idx("LISTFILTER")
+#idx("data set", "names in a list")#idx("FTPD063I")
+Since FTPD 1.4.0, #cmd("LIST") and #cmd("NLST") of data sets
+(#cmd("dir"), #cmd("ls") and #cmd("nlist")) show only the data sets that the
+user may read, class #cmd("DATASET"), access READ. A data set name can be
+information too, so a refused name is left out. A user who may read none of the
+data sets of a list gets #cmd("550 No data sets found."), as for an empty
+level. FTPD writes no message for a name that it leaves out.
+@ug-data-list-filter shows a session.
+
+- A name that no profile covers is shown. Where the profile #cmd("*") of the
+  class #cmd("DATASET") gives READ to everyone, as on MVS/CE, a list hides only
+  what a more specific profile refuses.
+- One name can be shown that #cmd("get") still refuses: that of a data set
+  with the RACF indicator that no profile covers (see above).
+- Member lists need READ access to the partitioned data set, as before. The UFS
+  view does not change.
+
+#note[*After an upgrade, lists can be shorter.* The filter is on without any
+change to the configuration. A user or a script that relied on seeing a name
+without READ access needs that access, or the filter has to be off.]
+
+*To show every cataloged name again*, as FTPD 1.3.4 and earlier did, add this
+line to #cmd("FTPDPRM") and restart FTPD:
+
+#screen(```
+LISTFILTER=NO
+```)
+
+#cmd("/F FTPD,CONFIG") shows the value that FTPD uses, in the message
+#cmd("FTPD063I") (the _FTPD Reference_, "Sessions", describes the parameter).
+With #cmd("LISTFILTER=NO") the list needs no READ access to a data set\;
+#cmd("get") of a data set that the user may not read is still refused with
+#cmd("550").
+
+#note[*The filter hides names in lists, not in every reply.* A user who already
+knows a name can still find out whether it is a partitioned data set, also
+without READ access: #cmd("cd") answers that it is one, and
+#cmd("LIST 'NAME(*)'") answers #cmd("550 Access denied to NAME") for it. This
+was so before. Attributes, member names and contents stay protected. The filter
+is also a filter of FTPD only: #cmd("LISTCAT") in TSO still shows every name of
+a level.]
 
 == Giving the Started Task Its Identity <ug-security-stc>
 

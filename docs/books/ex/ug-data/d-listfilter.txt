@@ -1,0 +1,21 @@
+ftp> cd 'IBMUSER.PROJ.'
+250 "IBMUSER.PROJ." is the working directory name prefix.
+ftp> nlist *
+229 Entering Extended Passive Mode (|||22000|)
+150 Opening data connection for file list
+NOTES
+SOURCE
+226 List completed successfully.
+ftp> dir *
+229 Entering Extended Passive Mode (|||22000|)
+150 Opening data connection for file list
+Volume Unit    Referred Ext Used Recfm Lrecl BlkSz Dsorg Dsname
+WORK01 3350 2026/12/29  1    1  FB       80  3120  PS   NOTES
+WORK01 3350 2026/12/29  1    1  FB       80  3120  PO   SOURCE
+226 List completed successfully.
+ftp> nlist 'IBMUSER.PROJ.SALARY'
+229 Entering Extended Passive Mode (|||22000|)
+550 No data sets found.
+ftp> get SALARY -
+229 Entering Extended Passive Mode (|||22000|)
+550 Access denied to IBMUSER.PROJ.SALARY

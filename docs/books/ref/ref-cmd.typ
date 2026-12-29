@@ -287,7 +287,8 @@ The rules for names are in the _FTPD User's Guide_, "Working with Data Sets".
       a wildcard. A name whose first qualifier is a wildcard is read at the
       working directory. Reply: #cmd("226 List completed successfully.")\;
       #cmd("550 No data sets found."), without #cmd("150") and without a data
-      connection, when no data set is shown: no name fits the filter, a name
+      connection, when no data set is shown: no name fits the filter, the user
+      may read none of the data sets that fit, a name
       without a wildcard is not a data set and has none below it, or nothing is
       cataloged below the working directory (also when the level itself is
       cataloged); #cmd("501 ** must be preceded and followed by a period or blank")
@@ -298,7 +299,11 @@ The rules for names are in the _FTPD User's Guide_, "Working with Data Sets".
       fails or, for #cmd("LIST"), the look-up of a data set, also after
       #cmd("150")\; #cmd("451 Transfer aborted: FTPD is shutting down."), when
       FTPD is stopped before it has sent anything of the list
-      (@ref-reply-451). The list holds every data set of the level that fits.
+      (@ref-reply-451). The list holds every data set of the level that fits and
+      that the user may read (class #cmd("DATASET"), access READ; a name that no
+      profile covers counts as readable). With #cmd("LISTFILTER=NO")
+      (@ref-prm) it holds every data set that fits, as it did before FTPD
+      1.4.0.
       FTPD 1.3.4 and earlier read at most 1453 catalog entries of a level, of
       all types, and answered a larger level with a short list and
       #cmd("226"). FTPD 1.3.1 and earlier

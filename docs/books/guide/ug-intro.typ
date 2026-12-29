@@ -114,6 +114,11 @@ book explains the subject:
 #tab(caption: [Changes in FTPD 1.4.0])[
   #table(columns: (2.3in, 1fr),
     [Change], [Where],
+    [#cmd("LIST") and #cmd("NLST") of data sets show only the data sets that the
+      user may read. Before, they showed every cataloged name. *After an upgrade
+      this applies without any change to the configuration.*
+      #cmd("LISTFILTER=NO") in #cmd("FTPDPRM") shows every name again.],
+      [@ug-data-list-filter, @ug-security-list],
     [SMP installs #cmd("FTPD.LINKLIB") through the DD name #cmd("FTPLINK"), no
       longer through #cmd("LINKLIB"). The data set keeps its name, and the
       upgrade with the shipped jobs needs no extra step. An SMP job of your own
@@ -184,7 +189,7 @@ book explains the subject:
       got the card only up to that byte, and a card with #cmd("X'00'") in
       column 1 was answered
       #cmd("451 Failed to submit JCL to internal reader").], [@ug-jes-submit],
-    [A list of data sets holds every data set of the level. Before, FTPD read at
+    [A list of data sets is no longer cut short. Before, FTPD read at
       most 1453 catalog entries of all types: a larger level was listed short
       with #cmd("226"), and a data set behind that point was answered
       #cmd("550 No data sets found."), also when it was named exactly. A large

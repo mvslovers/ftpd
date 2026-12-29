@@ -83,6 +83,8 @@ with the replacement.
       #cmd("SITE RETPD") takes. The message is new in FTPD 1.3.0.],
     [#cmd("FTPD044I")], [#cmd("BANNER").],
     [#cmd("FTPD049I")], [#cmd("SSLPROXY") as #cmd("YES") or #cmd("NO").],
+    [#cmd("FTPD063I")], [#cmd("LISTFILTER") as #cmd("YES") or #cmd("NO"). The
+      message is new in FTPD 1.4.0.],
     [#cmd("FTPD045I")], [#cmd("DEFRECFM"), #cmd("DEFLRECL") and
       #cmd("DEFBLKSIZE").],
     [#cmd("FTPD046I")], [#cmd("DEFUNIT") and #cmd("DEFVOLUME"). An empty value
