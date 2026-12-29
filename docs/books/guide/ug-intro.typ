@@ -205,6 +205,11 @@ book explains the subject:
     [The protocol trace no longer records the argument of #cmd("PASS"). In the
       output of #cmd("TRACE DUMP") a #cmd("PASS") line reads
       #cmd("PASS ********").], [@ug-ops-con],
+    [A reply line on the control connection holds at most 509 characters, the
+      reply code included. A longer line is cut there and ends with CR LF like
+      any other. In a reply of several lines the limit holds for each line.
+      Reply codes and wording are unchanged.],
+      [_FTPD Reference_, "Reply Codes"],
   )
 ]
 
