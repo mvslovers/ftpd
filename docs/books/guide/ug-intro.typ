@@ -195,6 +195,13 @@ book explains the subject:
       does not create, and for a UFS file that cannot be opened, now follows
       the #cmd("125") or #cmd("150").],
       [@ug-data-cut, @ug-data-stor, @ug-ufs-perm],
+    [A #cmd("put") or #cmd("append") in #cmd("TYPE E") that can store nothing is
+      answered #cmd("550 Dataset has zero record length") or
+      #cmd("550 Memory allocation failed"). Before, it was answered
+      #cmd("250"). An existing sequential data set is still empty after such a
+      #cmd("put"). In #cmd("TYPE E") and in binary, a data set that the command
+      created is deleted again. Before, it stayed behind, empty.],
+      [@ug-data-stor],
     [The protocol trace no longer records the argument of #cmd("PASS"). In the
       output of #cmd("TRACE DUMP") a #cmd("PASS") line reads
       #cmd("PASS ********").], [@ug-ops-con],
