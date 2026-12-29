@@ -19,6 +19,25 @@ line. Otherwise even the owner of the mount gets
 `550 Permission denied`. The same holds for a shared directory such as `/tmp`
 when it belongs to uid 0 with mode `0755`.
 
+### Fixed
+
+- **`P FTPD` during a transfer no longer ends in an ABEND.** Up to 1.3.4 a
+  running STOR or RETR did not look at the shutdown: FTPD ended with system
+  ABEND S0C1 or SA03, the client got no reply, and a cut upload could stay on
+  the system without a message. Now the transfer is ended, the client is
+  answered `426`, and the session is closed. A data set that the STOR created
+  is deleted; a data set that existed before, or a UNIX file, is kept and
+  named in the reply as incomplete. A job that was being received through
+  `SITE FILETYPE=JES` is purged, not submitted. One case remains: while FTPD
+  waits up to 30 seconds for the client to open the passive data connection,
+  `P FTPD` can still end in an ABEND.
+- **An upload whose data connection fails is no longer answered `250`.** FTPD
+  took the error for the end of the file. It now answers `426`, with the same
+  clean-up as above.
+- **A directory listing that was cut off is answered `426`,** not `226`.
+- A session that does not end at a shutdown is now named (`FTPD096E`, user and
+  data set), followed by `FTPD097E`; FTPD then does not write `FTPD099I`.
+
 ### Changed
 
 - **SMP installs `FTPD.LINKLIB` through the DD name `FTPLINK`**, no longer

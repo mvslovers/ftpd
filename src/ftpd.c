@@ -46,7 +46,8 @@ static void accept_loop(ftpd_server_t *server, int sock);
 static void wait_for_listener(ftpd_server_t *server);
 static int  socket_thread_gone(const ftpd_server_t *server);
 static int  initialize(ftpd_server_t *server);
-static void terminate(ftpd_server_t *server);
+static int  terminate(ftpd_server_t *server);
+static void report_stuck(CTHDMGR *mgr);
 
 /* ====================================================================
 ** main() -- Server entry point
@@ -287,13 +288,14 @@ main(int argc, char **argv)
         __asm__("STIMER WAIT,BINTVL==F'100'" : : : "0", "1", "14", "15");
     }
 
-    terminate(&server);
+    if (terminate(&server) != 0)
+        return 8;   /* FTPD097E said why, this is no complete shutdown */
 
     ftpd_log_wto("FTPD099I FTPD SHUTDOWN COMPLETE");
 
-    /* 0 after a normal /P, 8 when the listener never came up.  The step
-    ** code is the only part of a start an automation product can read
-    ** without parsing the console. */
+    /* 0 after a normal /P, 8 when the listener never came up or a session
+    ** did not end.  The step code is the only part of a start an automation
+    ** product can read without parsing the console. */
     return rc;
 }
 
@@ -825,8 +827,42 @@ socket_thread(void *arg1, void *arg2)
     return 0;
 }
 
+/* --------------------------------------------------------------------
+** cthread_manager_term() gave up: name the sessions that are still running
+** (#464).  Their workers are left alone by libc370, and so is the storage
+** they work with.
+** ----------------------------------------------------------------- */
+static void
+report_stuck(CTHDMGR *mgr)
+{
+    unsigned n;
+    unsigned count;
+
+    count = arraycount(&mgr->worker);
+    for (n = 1; n <= count; n++) {
+        CTHDWORK *work = arrayget(&mgr->worker, n);
+        const ftpd_session_t *sess;
+
+        if (!work || !work->task || !work->queue ||
+            (work->task->termecb & ECB_POSTED_BIT))
+            continue;
+
+        sess = (const ftpd_session_t *)work->queue->data;
+        if (!sess || strcmp(sess->eye, FTPD_SES_EYE) != 0)
+            continue;
+
+        ftpd_log_wto("FTPD096E SESSION DID NOT END, USER=%s DATA SET=%s",
+                     sess->user[0] ? sess->user : "(NONE)",
+                     sess->xfer_name[0] ? sess->xfer_name : "(NONE)");
+    }
+
+    ftpd_log_wto("FTPD097E SHUTDOWN INCOMPLETE, A WORKER DID NOT END");
+}
+
 /* ====================================================================
 ** Shutdown -- terminate threads, close listener, cleanup
+**
+** Returns 0, or -1 when the worker pool could not be taken down.
 **
 ** Shutdown sequence (modelled after HTTPD terminate):
 **   1. Set QUIESCE flag (FTPD_ACTIVE already cleared by cmd_shutdown)
@@ -842,7 +878,7 @@ socket_thread(void *arg1, void *arg2)
 ** thread checks FTPD_ACTIVE on every select() timeout (1 s) and
 ** closes its own socket on exit.
 ** ================================================================= */
-static void
+static int
 terminate(ftpd_server_t *server)
 {
     server->flags &= ~FTPD_ACTIVE;
@@ -876,10 +912,17 @@ terminate(ftpd_server_t *server)
     }
 
     if (server->mgr) {
-        cthread_manager_term(&server->mgr);
+        if (cthread_manager_term(&server->mgr) != 0) {
+            /* A worker still runs and may write a trace record: the
+            ** buffer stays.  The step can still abend as it ends
+            ** (mvslovers/libc370#881). */
+            report_stuck(server->mgr);
+            return -1;
+        }
         server->mgr = NULL;
     }
 
     /* Free trace buffer */
     ftpd_trace_free();
+    return 0;
 }

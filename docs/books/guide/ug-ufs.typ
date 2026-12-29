@@ -209,8 +209,9 @@ The replies to a failed #cmd("put") depend on the cause:
       [The write failed and UFSD gave no reason, or the request never reached
       UFSD. Since FTPD 1.3.1 the second case is this reply; it is never a
       success.],
-    [#cmd("426 Connection closed; transfer aborted after n bytes. The file on the server is incomplete.")],
-      [The data connection broke.],
+    [#cmd("426 Transfer aborted, data connection lost: PATH is incomplete.")],
+      [The data connection broke. At a stop of FTPD the text says
+      #cmd("FTPD is shutting down") instead (@ug-ops-stop).],
     [#cmd("553 Path name too long")], [The name is longer than UFS allows.],
   )
 ]
@@ -269,9 +270,11 @@ says how many bytes FTPD had sent:
       [FTPD could not read the file to the end. The read failed in UFSD, or
       the request never reached UFSD. The client holds the first #cmd("n")
       bytes of the file.],
-    [#cmd("426 Connection closed; transfer aborted after n bytes.")],
+    [#cmd("426 Transfer aborted: data connection lost after n bytes.")],
       [A send on the data connection failed, so the client did not receive the
-      rest. When the read failed as well, this reply is the one FTPD sends.],
+      rest. When the read failed as well, this reply is the one FTPD sends. At
+      a stop of FTPD the text says #cmd("FTPD is shutting down") instead
+      (@ug-ops-stop).],
   )
 ]
 
@@ -286,7 +289,8 @@ line at the level ERROR for the failure to the log, and none to the console:
 - #cmd("[ERROR] RETR: read failed on PATH after N bytes sent (rc=RC)") goes
   with #cmd("451"). #cmd("RC") is the return code that UFSD gave for the
   failing request, or #cmd("-1") when the request never reached UFSD.
-- #cmd("[ERROR] RETR: data connection failed on PATH after N bytes") goes with
+- #cmd("[ERROR] RETR: data connection lost on PATH after N bytes"), or
+  #cmd("FTPD is shutting down") in place of the first words, goes with
   #cmd("426").
 
 #cmd("PATH") is the path that FTPD resolved from the name that the client

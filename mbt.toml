@@ -327,6 +327,26 @@ host = false
 sources = ["test/tstufr.c", "src/ftpd#log.c", "src/ftpd#xlt.c",
            "src/ftpd#urc.c", "src/ftpd#upr.c"]
 
+# A STOR cut off by a shutdown or a lost data connection is answered 426 and
+# leaves no data set it created (#464).  MVS-only: the test includes
+# ftpd#mvs.c with a scripted data connection and writes real data sets under
+# the qualifier in parm, which must not exist yet.
+[test.TSTCUT]
+host = false
+parm = "IBMUSER.FTPD.TCUT"
+sources = ["test/tstcut.c", "src/ftpd#log.c",
+           "src/ftpd#dsn.c", "src/ftpd#lmp.c", "src/ftpd#lvl.c",
+           "src/ftpd#lse.c", "src/ftpd#rec.c", "src/ftpd#ret.c", "src/ftpd#xlt.c"]
+
+# ftpd_data_recv()/ftpd_data_send() -- a data connection with a slow or silent
+# client does not keep a shutdown waiting (#464).  MVS-only: real loopback
+# sockets; every ftpd#*.c comes along, ftpd.c (main) does not.  parm is the
+# first of four loopback listen ports.
+[test.TSTDAT]
+host = false
+parm = "21773"
+sources = ["test/tstdat.c", "src/ftpd#*.c"]
+
 # ── Dependencies ─────────────────────────────────────────
 # Only ufsd is a declared dependency: libufs.h / libufs.a are ufsd-specific.
 # The C runtime -- sockets, threads, JES2, RACF, dynalloc -- is libc370, the

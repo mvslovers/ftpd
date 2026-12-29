@@ -185,8 +185,10 @@ ftpd_jes_submit(ftpd_session_t *sess)
     jes_stream_t js;        /* about 1.3K: the JOB statement is held in it */
     int linepos;
     int rc;
+    int n;
     long total;
     char c;
+    const char *what;           /* what became of a job cut off      */
 
     /* z/OS: "125 Sending Job to JES internal reader FIXrecfm 80" */
     ftpd_session_reply(sess, FTP_125,
@@ -219,7 +221,7 @@ ftpd_jes_submit(ftpd_session_t *sess)
     total = 0;
 
     /* Read byte-by-byte, split at ASCII LF (0x0A) */
-    while (ftpd_data_recv(sess, &c, 1) == 1) {
+    while ((n = ftpd_data_recv(sess, &c, 1)) == 1) {
         total++;
 
         if (c == ASCII_LF) {
@@ -242,6 +244,10 @@ ftpd_jes_submit(ftpd_session_t *sess)
                 line[linepos++] = c;
         }
     }
+
+    /* The JCL did not arrive whole: closing the reader now would run the
+    ** front of the job (#464). */
+    if (n < 0) goto cut_off;
 
     /* Handle final line without trailing LF */
     if (linepos > 0) {
@@ -297,6 +303,37 @@ ftpd_jes_submit(ftpd_session_t *sess)
 
     sess->xfer_count++;
 
+    return 0;
+
+cut_off:
+    /* A PURGE control card on the internal reader -- slash, asterisk, PURGE
+    ** in column 1: JES2 purges the job it is reading.  A job of the same
+    ** stream whose successor's JOB statement JES2 has already read is in
+    ** the queue and stays there. */
+    ftpd_data_close(sess);
+    jobid[0] = '\0';
+    what = "nothing of it was submitted";
+    if (js.cardcount > 0) {
+        unsigned char jobid_raw[8];
+
+        memset(card, ' ', 80);
+        memcpy(card, "/*PURGE", 7);
+        card[80] = '\0';
+        rc = submit_card(intrdr, card, js.cardcount + 1);
+        what = rc < 0 ? "the job being received could not be purged and "
+                        "may run"
+                      : "the job being received was purged";
+        if (jesircl2(intrdr, jobid_raw) == 0) {
+            memcpy(jobid, jobid_raw, 8);
+            jobid[8] = '\0';
+        }
+    } else {
+        jesircls(intrdr);
+    }
+    ftpd_log(LOG_ERROR, "JES: %s after %ld bytes, %s %s",
+             ftpd_data_why(sess), total, what, jobid);
+    ftpd_session_reply(sess, FTP_426, "Transfer aborted, %s: %s.",
+                       ftpd_data_why(sess), what);
     return 0;
 
 fail:
@@ -791,9 +828,9 @@ list_job_files(ftpd_session_t *sess, const char *jobid_arg)
     jesjobfr(&joblist);
     jesclose(&jes);
 
-    if (aborted) {
-        ftpd_session_reply(sess, FTP_426,
-                           "Data connection closed, transfer aborted.");
+    if (aborted || sess->data_failed) {
+        ftpd_session_reply(sess, FTP_426, "Transfer aborted: %s.",
+                           ftpd_data_why(sess));
         return 0;
     }
 
@@ -931,9 +968,9 @@ ftpd_jes_list(ftpd_session_t *sess, const char *arg)
     if (joblist) jesjobfr(&joblist);
     jesclose(&jes);
 
-    if (aborted) {
-        ftpd_session_reply(sess, FTP_426,
-                           "Data connection closed, transfer aborted.");
+    if (aborted || sess->data_failed) {
+        ftpd_session_reply(sess, FTP_426, "Transfer aborted: %s.",
+                           ftpd_data_why(sess));
         return 0;
     }
 
@@ -1242,9 +1279,9 @@ ftpd_jes_retrieve(ftpd_session_t *sess, const char *arg)
     ftpd_data_close(sess);
     jesjobfr(&joblist);
 
-    if (aborted) {
-        ftpd_session_reply(sess, FTP_426,
-                           "Data connection closed, transfer aborted.");
+    if (aborted || sess->data_failed) {
+        ftpd_session_reply(sess, FTP_426, "Transfer aborted: %s.",
+                           ftpd_data_why(sess));
         return 0;
     }
 

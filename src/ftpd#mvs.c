@@ -2259,7 +2259,7 @@ ftpd_mvs_list(ftpd_session_t *sess, const char *arg, int nlst)
             }
         }
 
-        for (i = 0; pds[i]; i++)
+        for (i = 0; pds[i] && !sess->data_failed; i++)
             send_pds_entry(sess, pds[i], nlst, recfm);
         __freepd(&pds);
     } else {
@@ -2374,7 +2374,7 @@ ftpd_mvs_list(ftpd_session_t *sess, const char *arg, int nlst)
                 "Lrecl BlkSz Dsorg Dsname\r\n");
         }
 
-        for (i = 0; dsl[i]; i++) {
+        for (i = 0; dsl[i] && !sess->data_failed; i++) {
             if (!ftpd_lvl_keep(has_filter ? prefix : NULL, has_wildcard,
                                dsl[i]->dsn))
                 continue;
@@ -2384,7 +2384,11 @@ ftpd_mvs_list(ftpd_session_t *sess, const char *arg, int nlst)
     }
 
     ftpd_data_close(sess);
-    ftpd_session_reply(sess, FTP_226, "List completed successfully.");
+    if (sess->data_failed)
+        ftpd_session_reply(sess, FTP_426, "Transfer aborted: %s.",
+                           ftpd_data_why(sess));
+    else
+        ftpd_session_reply(sess, FTP_226, "List completed successfully.");
 
     return 0;
 }
@@ -2580,6 +2584,7 @@ ftpd_mvs_retr(ftpd_session_t *sess, const char *arg)
         snprintf(fname, sizeof(fname), "'%s(%s)'", dsn, member);
     else
         snprintf(fname, sizeof(fname), "'%s'", dsn);
+    snprintf(sess->xfer_name, sizeof(sess->xfer_name), "%s", fname);
 
     ftpd_log(LOG_INFO, "RETR: arg='%s' dsn='%s' member='%s' fname='%s'",
              arg, dsn, member, fname);
@@ -2818,8 +2823,8 @@ ftpd_mvs_retr(ftpd_session_t *sess, const char *arg)
     ** number to report. */
     if (aborted) {
         ftpd_session_reply(sess, FTP_426,
-                           "Transfer aborted: data connection lost "
-                           "after %ld bytes.", total);
+                           "Transfer aborted: %s after %ld bytes.",
+                           ftpd_data_why(sess), total);
         return 0;
     }
 
@@ -3247,6 +3252,8 @@ mvs_store(ftpd_session_t *sess, const char *arg, int append)
     int is_fixed;
     int io_err = 0;             /* uncorrectable write error on the data set */
     int io_errno = 0;           /* errno as of that error, before fclose()   */
+    int cut_off = 0;            /* the data connection ended with an error
+                                ** or FTPD is stopping: not the whole file  */
     int maxdata = 0;            /* TYPE A: data bytes one record holds       */
     long over = 0;              /* TYPE A: bytes of this line past maxdata   */
     long cut = 0;               /* TYPE A: lines cut to fit a record         */
@@ -3412,6 +3419,7 @@ mvs_store(ftpd_session_t *sess, const char *arg, int append)
         snprintf(fname, sizeof(fname), "'%s(%s)'", dsn, member);
     else
         snprintf(fname, sizeof(fname), "'%s'", dsn);
+    snprintf(sess->xfer_name, sizeof(sess->xfer_name), "%s", fname);
 
     /* "ab" only where there is something to extend: an existing sequential
     ** data set.  A new data set and a new member are written from the start,
@@ -3553,6 +3561,7 @@ mvs_store(ftpd_session_t *sess, const char *arg, int append)
             size_t space = eff_lrecl - record_pos;
             int n = ftpd_data_recv(sess,
                         record_buffer + record_pos, (int)space);
+            if (n < 0) cut_off = 1;
             if (n <= 0) break;
 
             total += n;
@@ -3569,7 +3578,7 @@ mvs_store(ftpd_session_t *sess, const char *arg, int append)
         }
 
         /* Final partial record: pad with 0x00 (skip for RECFM=U) */
-        if (!io_err && record_pos > 0) {
+        if (!io_err && !cut_off && record_pos > 0) {
             if (!is_undefined) {
                 memset(record_buffer + record_pos, 0x00,
                        eff_lrecl - record_pos);
@@ -3658,9 +3667,11 @@ mvs_store(ftpd_session_t *sess, const char *arg, int append)
             if (io_err)
                 break;
         }
+        if (nread < 0)
+            cut_off = 1;
 
         /* The last line may end without a line end, and be too long too */
-        if (!io_err && over > 0) {
+        if (!io_err && !cut_off && over > 0) {
             if (!sess->truncate) {
                 too_long = 1;
                 io_err = 1;
@@ -3670,7 +3681,7 @@ mvs_store(ftpd_session_t *sess, const char *arg, int append)
         }
 
         /* Flush any remaining partial record */
-        if (!io_err && recpos > 0) {
+        if (!io_err && !cut_off && recpos > 0) {
             ftpd_xlat_mvs_a2e((unsigned char *)recbuf, recpos);
             if (is_fixed && fp->lrecl > 0) {
                 while (recpos < fp->lrecl)
@@ -3701,6 +3712,7 @@ mvs_store(ftpd_session_t *sess, const char *arg, int append)
                 size_t space = eff_lrecl - record_pos;
                 int n = ftpd_data_recv(sess,
                             record_buffer + record_pos, (int)space);
+                if (n < 0) cut_off = 1;
                 if (n <= 0) break;
                 total += n;
                 record_pos += n;
@@ -3713,7 +3725,7 @@ mvs_store(ftpd_session_t *sess, const char *arg, int append)
                     record_pos = 0;
                 }
             }
-            if (!io_err && record_pos > 0) {
+            if (!io_err && !cut_off && record_pos > 0) {
                 if (!is_undefined) {
                     memset(record_buffer + record_pos, 0x00,
                            eff_lrecl - record_pos);
@@ -3728,7 +3740,8 @@ mvs_store(ftpd_session_t *sess, const char *arg, int append)
 
     ftpd_log(LOG_INFO, "%s: %s %s", verb,
              too_long ? "record too long for" :
-             io_err ? "write error on" : "closing", fname);
+             io_err ? "write error on" :
+             cut_off ? "incomplete transfer to" : "closing", fname);
 
     /* Stop promising a scratch here.  Past this point an ABEND in the final
     ** flush or CLOSE leaves fopen's DD allocated until recovery has run
@@ -3838,6 +3851,23 @@ mvs_store(ftpd_session_t *sess, const char *arg, int append)
             ftpd_session_reply(sess, FTP_451,
                                "Write error on data set after %ld bytes "
                                "received: the data set is incomplete.", total);
+        return 0;
+    }
+
+    /* The client did not get to send all of it (#464).  Same clean-up as for
+    ** a write error: what this STOR created goes, what was there before is
+    ** named as incomplete. */
+    if (cut_off) {
+        const char *left = "is incomplete";
+
+        if (allocated_new && ftpd_mvs_scratch(sess, dsn) == 0)
+            left = "was not kept";
+
+        ftpd_log(LOG_ERROR, "%s: %s after %ld bytes received, %s %s", verb,
+                 ftpd_data_why(sess), total, fname, left);
+        ftpd_session_reply(sess, FTP_426,
+                           "Transfer aborted, %s: %s %s.",
+                           ftpd_data_why(sess), fname, left);
         return 0;
     }
 

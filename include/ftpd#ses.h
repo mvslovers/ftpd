@@ -72,6 +72,16 @@ struct ftpd_session {
     long            rest_offset;    /* REST restart offset           */
     char            rnfr_path[46];  /* RNFR pending rename source    */
 
+    int             data_failed;    /* ftpd_data_send() or _recv()
+                                    ** gave up on the data connection;
+                                    ** ftpd_data_open() clears it       */
+    int             *data_errno;    /* &errno of the transferring task,
+                                    ** set by ftpd_data_open()          */
+    char            xfer_name[64];  /* data set or file of the transfer
+                                    ** in flight, "" otherwise: what
+                                    ** FTPD096E names when a session does
+                                    ** not end at a shutdown            */
+
     /* Command buffer */
     char            cmd[FTPD_MAX_CMD_LEN]; /* current command line   */
     ftpd_line_t     line;           /* command line being assembled   */

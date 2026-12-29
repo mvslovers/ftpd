@@ -71,11 +71,12 @@ IBMUSER  ADMIN   *SYS1     Y
 | Columns | Field |
 |:-------:|-------|
 | 1 – 8 | userid |
+| 9 | blank on RAKF 2.0.0. RAKF 2.1.0 and later keep the record type here (`1` or `2`); use the commands there. RAKF 1.2.x reads the default group flag here, see the second box below |
 | 10 – 17 | group |
-| 18 | `*` if the userid has more than one group entry |
+| 18 | `*` marks the **default group** of the user, on RAKF 2.0.0 and later. A line for an additional group has a blank here. If several lines of a user have it, the last of them in sorted order names the default group; if none has it, the first line does |
 | 19 – 26 | password |
 | 28 | Operations authority, `Y` or `N` |
-| 30 | Special authority, `Y` or `N` — RAKF 2.0.0 only, see the box below |
+| 30 | Special authority, `Y` or `N` — RAKF 2.0.0 only, see the first box below |
 | 31 – 50 | comment |
 
 > **RAKF 2.0.0:** column 30 is the SPECIAL authority. A user needs it to run
@@ -86,6 +87,13 @@ IBMUSER  ADMIN   *SYS1     Y
 > administrator's entries and reload (`S RAKF`). The commands cannot do this
 > for you, because they need the flag themselves. The password column 19 – 26
 > is not used; the password is kept as a hash in `SYS1.SECURE.SHADOW`.
+
+> **RAKF 1.2.x:** the default group flag is in **column 9**. RAKF 1.2.x does
+> not read column 18: a `*` there, as in the sample table of RAKF 1.2.x, has no
+> effect. Without a `*` in column 9 the default group is the group of the first
+> line of the user in sorted order. Only the last line of a user can have the
+> `*`: the line whose group sorts last among the groups of the user
+> (section 4).
 
 ### PROFILES
 
@@ -406,6 +414,96 @@ RC 0. Every other answer, RC 4 included, is `550 Access denied to <dsn>`, and
 nothing is allocated. RAKF answers RC 0 for a name under the user's own userid
 even when no profile covers it, so users can still create those. To let them
 create data sets elsewhere, define a profile that gives them ALTER.
+
+**In the master catalog, ALTER is not enough.** When the first qualifier of the
+new name has no alias, MVS catalogs the data set in the master catalog, and the
+user also needs UPDATE on that catalog, for a name under their own userid too.
+Without it, `STOR` and `APPE` answer `550 Cannot allocate dataset <dsn>`, `MKD`
+answers `550 Cannot create <dsn>`, no data set is created, and the console shows
+`RAKF000A` with the name of the master catalog.
+
+**Give the first qualifier an alias.** This is the normal way. With an alias that
+leads to a user catalog, MVS catalogs the new data sets of that qualifier in the
+user catalog, and the user needs no UPDATE on the master catalog. An
+administrator defines the alias once, with a job like this one, here for the
+qualifier `PROJ`. Put your job card in front, and the name of a user catalog of
+your system in the place of `your.user.catalog`:
+
+```
+//ALIAS    EXEC PGM=IDCAMS
+//SYSPRINT DD SYSOUT=*
+//SYSIN    DD *
+  DEFINE ALIAS (NAME(PROJ) RELATE(your.user.catalog))
+/*
+```
+
+For names under a userid, the userid is the name of the alias. The IDCAMS
+command `LISTCAT USERCATALOG` lists the user catalogs, and
+`LISTCAT ENTRIES(PROJ) ALL` shows whether the alias exists. The job writes into
+the master catalog, so run it under a user who may do that. Define the alias
+before the first data set of the qualifier is created: the command does not move
+entries that are already in the master catalog.
+
+**UPDATE on the master catalog, as an exception.** Use it only where an alias
+does not solve the case.
+
+> **Warning: normal users should not have UPDATE on the master catalog.** The
+> access holds for the whole master catalog, not only for the names that the
+> user works with. Give it to single users or to a small group of its own, never
+> to a group such as `USER`.
+
+RAKF gives access to groups. So connect the few users concerned to a group of
+their own in `USERS` (section 1), here `CATUPD`, and permit that group. The user
+keeps the line they have and gets a second line for `CATUPD` **without `*`**.
+
+- **RAKF 2.0.0 and later:** `CONNECT userid GROUP(CATUPD)` writes the second
+  line. The line the user has keeps its `*` in column 18, so the default group
+  stays as it is. On RAKF 2.0.0, first check that a line of the user has a `*`
+  there. If none has, also run `ALTUSER userid DFLTGRP(group)` with the group
+  that is to stay the default, before you reload; otherwise `CATUPD` can become
+  the default group.
+- **RAKF 1.2.x:** column 18 does not count. Write the second line by hand, with
+  the same password and Operations flag as the line the user has: RAKF takes
+  both from the first line of the user, and the `CATUPD` line can come first.
+  Keep the lines sorted by userid, then by group. Column 9 depends on where the
+  group that is to stay the default sorts among all groups of the user, `CATUPD`
+  included:
+  - **first** (for example `ADMIN`): leave column 9 blank in all lines of the
+    user.
+  - **last** (for example `USER`): put a `*` in **column 9** of that line, and
+    only there.
+  - **in between:** RAKF 1.2.x cannot keep it as the default group. Use another
+    group name instead of `CATUPD`, one that makes the default group sort first
+    or last.
+
+  A `*` in a line whose group does not sort last can make the reload end with
+  `U0200`. RAKF then keeps the old table. Correct the member before the next
+  IPL: RAKF 1.2.x that starts without a valid table of users allows every login.
+
+On TK5 Update 6 the profile is there already:
+
+```
+PERMIT 'SYS1.MCAT.*' ID(CATUPD) ACCESS(UPDATE)
+S RAKFPROF
+```
+
+On MVS/CE, define the profile first:
+
+```
+ADDSD SYS1.VSAM.MASTER.CAT UACC(READ)
+PERMIT SYS1.VSAM.MASTER.CAT ID(ADMIN) ACCESS(ALTER)
+PERMIT SYS1.VSAM.MASTER.CAT ID(CATUPD) ACCESS(UPDATE)
+S RAKFPROF
+```
+
+The line for `ADMIN` is needed because the new profile hides the lines of
+`DATASET *` for this catalog. Without it, the group `ADMIN` loses the ALTER
+access that it has there through `DATASET *`. Look at the lines of `DATASET *`
+on your system: every other group that must keep its access to the master
+catalog needs a line in the new profile too.
+
+If you have changed `USERS` as well, reload with `S RAKF`. A new group of a user
+counts from the next login.
 
 Note what RC 4 means in practice for existing data sets. FTPD does not stop a
 logged-in user from reading or changing a data set that no profile covers and
@@ -948,7 +1046,7 @@ after `S RAKFPROF`.
 | `ADDUSER`, `PERMIT` and the other RAKF commands refuse to run | The user lacks the SPECIAL authority (column 30 of `USERS`, RAKF 2.0.0) — section 1 |
 | `530 Login incorrect` for a valid user | Wrong password, or the user is not in `USERS`. A user added without `S RAKF` does not exist yet |
 | `530 Not authorized for FTP access` | `FTPAUTH` denies this user — check the group in columns 53–60 |
-| `550 Access denied to <dsn>` | A `DATASET` profile refuses the access under the **client's** identity, not FTPD's. For a new data set also: no profile gives that user ALTER (section 4) |
+| `550 Access denied to <dsn>` | A `DATASET` profile refuses the access under the **client's** identity, not FTPD's. For a new data set also: no profile gives that user ALTER. For an existing data set also: it is RACF indicated, the command has to open it, no profile covers it, and its first qualifier is not the userid (section 4) |
 | Everyone can reach everything | No `DATASET` profiles — section 4. Creating a new data set outside the own userid is refused all the same |
 | `S RAKFPROF` ends with `ABEND S000 U0400` | A profile line with an id has no line without an id for the same entity — section 7. The old tables stay in effect |
 | `S RAKFPROF` ends with `ABEND S000 U0300` or `U0500` | A second line for the same resource and group (`RAKFPROF3  I/P RECORDS OUT OF ORDER`), or a line without a permission (`RAKFPROF6  ENTITY RECORD WITH NO ACCESS AUTHORITY`). The `RAKFPROF8` line before the message is the record that stopped the load. Section 7, "Writing `PROFILES` by hand" |

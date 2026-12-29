@@ -218,7 +218,8 @@ Command Abends", and its messages are in @apx-messages.
       #cmd("FTPD091E INITIALIZATION FAILED RC=4") follows.],
     [8], [The communication area is not available (#cmd("FTPD090E")), another
       FTPD holds the port (#cmd("FTPD002E")), FTPD could not create the pool of
-      worker threads, or FTPD is not listening (#cmd("FTPD056E")).],
+      worker threads, or FTPD is not listening (#cmd("FTPD056E")). At a stop: a
+      worker thread did not end (#cmd("FTPD097E"), @ref-con-stop).],
   )
 ]
 

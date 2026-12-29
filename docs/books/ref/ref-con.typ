@@ -103,8 +103,23 @@ A start that reads such a line writes #cmd("FTPD062W") (@apx-messages).
 + FTPD closes the listener and waits for the socket thread to end, at most ten
   seconds. It writes #cmd("FTPD095I WAITING FOR SOCKET THREAD TO TERMINATE (n)")
   for each second after the first that it waits, and #cmd("FTPD095W SOCKET THREAD DID NOT TERMINATE") if the wait ran out.
-+ FTPD ends the worker threads and frees the trace buffer.
-+ FTPD writes #cmd("FTPD099I") and the step ends. The return code is 0.
++ FTPD ends the worker threads. A transfer that is running is ended and
+  answered with #cmd("426") (@ref-reply-426), and a session whose command ends
+  during the stop is closed.
++ FTPD frees the trace buffer, writes #cmd("FTPD099I") and the step ends. The
+  return code is 0.
+
+#idx("shutdown", "incomplete")
+If a worker thread does not end, the last step is different. FTPD writes
+#cmd("FTPD096E") for each session that still runs, and then #cmd("FTPD097E")
+(@apx-messages-end). It does not write #cmd("FTPD099I"), and the return code is
+8. A worker is still running then, so the system can end the step with an abend
+instead.
+
+#note[*A defect* (ftpd\#511): a session that waits for the client to open the
+passive data connection does not see the stop. It waits up to 30 seconds. FTPD
+ends after about 20 seconds with #cmd("FTPD096E"), #cmd("FTPD097E") and the
+system abend SA03.]
 
 A stop during the bind retry ends the wait after at most one second. The retry
 is explained in the _FTPD User's Guide_, in "When the Port Is Busy".

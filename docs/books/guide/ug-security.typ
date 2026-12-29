@@ -128,10 +128,29 @@ A refusal is answered with the name of the data set:
 550 Access denied to IBMUSER.PAYROLL.DATA
 ```
 
-When no profile covers a data set that exists, RAKF says so, and FTPD allows the access.
-This is the answer that data set OPEN, IDCAMS and the catalog accept as well. A
-system without #cmd("DATASET") profiles lets every user do everything with
-every data set that exists, and FTPD only shows that.
+#idx("RACF indicator")#idx("data set", "without a profile")#idx("S913")
+*A data set that exists and that no profile covers* is open or closed to FTP
+according to its _RACF indicator_, a flag in its entry in the VTOC. The data
+sets of a standard system have the indicator.
+
+- *With the indicator* FTPD does not open the data set. #cmd("get"),
+  #cmd("put"), #cmd("append"), a list of the members, and delete and rename of a
+  member answer #cmd("550 Access denied to NAME"). Nothing is changed, and the
+  session goes on. The one exception is the user whose user ID is the first
+  qualifier of the name: RAKF permits that user without a profile. Everyone else
+  is refused, administrators included.
+- *Without the indicator* FTPD allows the access.
+
+This is so since FTPD 1.4.0. Before, a data set with the indicator and no
+profile ended #cmd("get"), #cmd("put"), #cmd("append"), a list of the members
+and the rename of a member in the abend S913 and the reply #cmd("451").
+
+Delete and rename of a whole data set do not open it. FTPD lets them pass when
+no profile covers the name, and MVS then applies its own check.
+
+To let others reach a data set, define a profile for it. MVS/CE and TK5 ship the
+profile #cmd("*") in the class #cmd("DATASET"). It covers every name, so while
+it is there, no data set is without a profile.
 
 #idx("data set", "creating")#idx("ALTER")#idx("550", "access denied")
 *Creating a data set needs ALTER.* This holds for #cmd("put") and
@@ -147,12 +166,113 @@ only when RAKF says yes:
 A name that no profile covers is refused like a name whose profile refuses
 ALTER. The reply is #cmd("550 Access denied to NAME"), no data set is created,
 and the session goes on. The log has a line with the access that was refused,
-the data set and the user ID. When FTPD refuses ALTER for a new data set, the
-line also has the return code of RAKF: 4 when no profile covers the name, 8
-when a profile refuses it. To let users create data sets outside their own
+the data set and the user ID. When FTPD refuses ALTER for a new data set, or
+does not open a data set because of its RACF indicator, the line also has the
+return code of RAKF: 4 when no profile covers the name, 8 when a profile
+refuses it. To let users create data sets outside their own
 qualifier, define a profile that gives them ALTER
 (`docs/FTPD_RAKF_SETUP.md`). A new member of a partitioned data set that exists
 needs UPDATE only.
+
+#idx("master catalog")#idx("SYS1.MCAT.*")#idx("SYS1.VSAM.MASTER.CAT")
+#idx("550", "cannot allocate data set")#idx("550", "cannot create")#idx("RAKF000A")
+*In the master catalog, ALTER is not enough.* When the first qualifier of the
+new name has no alias, MVS catalogs the data set in the master catalog, and the
+user also needs UPDATE on that catalog. This holds for a name under the own user
+ID too. Without the access, #cmd("put") and #cmd("append") answer
+#cmd("550 Cannot allocate dataset NAME"), #cmd("mkdir") answers
+#cmd("550 Cannot create NAME"), no data set is created, and the console shows
+#cmd("RAKF000A") with the name of the master catalog.
+
+#idx("alias", "for a first qualifier")#idx("user catalog")#idx("DEFINE ALIAS")
+*Give the first qualifier an alias.* This is the normal way. With an alias that
+leads to a user catalog, MVS catalogs the new data sets of that qualifier in
+the user catalog, and the user needs no UPDATE on the master catalog. An
+administrator defines the alias once, with a job like this one, here for the
+qualifier #cmd("PROJ"). Put your job card in front, and the name of a user
+catalog of your system in the place of #cmd("your.user.catalog"):
+
+#screen(```
+//ALIAS    EXEC PGM=IDCAMS
+//SYSPRINT DD SYSOUT=*
+//SYSIN    DD *
+  DEFINE ALIAS (NAME(PROJ) RELATE(your.user.catalog))
+/*
+```)
+
+For names under a user ID, the user ID is the name of the alias. The IDCAMS
+command #cmd("LISTCAT USERCATALOG") lists the user catalogs, and
+#cmd("LISTCAT ENTRIES(PROJ) ALL") shows whether the alias exists. The job
+writes into the master catalog, so run it under a user who may do that. Define
+the alias before the first data set of the qualifier is created: the command
+does not move entries that are already in the master catalog.
+
+#idx("master catalog", "UPDATE as an exception")
+*UPDATE on the master catalog, as an exception.* Use it only where an alias does
+not solve the case.
+
+#note[*Normal users should not have UPDATE on the master catalog.* The access
+holds for the whole master catalog, not only for the names that the user works
+with. Give it to single users or to a small group of its own, never to a group
+such as #cmd("USER").]
+
+RAKF gives access to groups. So connect the few users concerned to a group of
+their own in the RAKF table of users, here #cmd("CATUPD"), and permit that
+group. The user keeps the line they have and gets a second line for
+#cmd("CATUPD") without #cmd("*"). The #cmd("*") marks the default group of the
+user.
+
+#idx("default group")#idx("U0200")On RAKF 2.0.0 and later the #cmd("*") is in
+column 18, and #cmd("CONNECT userid GROUP(CATUPD)") writes the second line. The
+line the user has keeps its #cmd("*"), so the default group stays as it is. On
+RAKF 2.0.0, first check that a line of the user has a #cmd("*") in column 18. If
+none has, also run #cmd("ALTUSER userid DFLTGRP(group)") with the group that is
+to stay the default, before you reload. Otherwise #cmd("CATUPD") can become the
+default group.
+
+On RAKF 1.2.x column 18 does not count. Write the second line by hand, with the
+same password and Operations flag as the line the user has: RAKF takes both from
+the first line of the user, and the #cmd("CATUPD") line can come first. Keep the
+lines sorted by userid, then by group. Column 9 depends on where the group that
+is to stay the default sorts among all groups of the user, #cmd("CATUPD")
+included:
+
+- *First* (for example #cmd("ADMIN")): leave column 9 blank in all lines of the
+  user.
+- *Last* (for example #cmd("USER")): put a #cmd("*") in column 9 of that line,
+  and only there.
+- *In between:* RAKF 1.2.x cannot keep it as the default group. Use another
+  group name instead of #cmd("CATUPD"), one that makes the default group sort
+  first or last.
+
+A #cmd("*") in a line whose group does not sort last can make the reload end
+with #cmd("U0200"). RAKF then keeps the old table. Correct the member before
+the next IPL: RAKF 1.2.x that starts without a valid table of users allows
+every login.
+
+On TK5 Update 6 the profile #cmd("SYS1.MCAT.*") is there already:
+
+#screen(```
+PERMIT 'SYS1.MCAT.*' ID(CATUPD) ACCESS(UPDATE)
+```)
+
+On MVS/CE, define the profile first:
+
+#screen(```
+ADDSD SYS1.VSAM.MASTER.CAT UACC(READ)
+PERMIT SYS1.VSAM.MASTER.CAT ID(ADMIN) ACCESS(ALTER)
+PERMIT SYS1.VSAM.MASTER.CAT ID(CATUPD) ACCESS(UPDATE)
+```)
+
+The line for #cmd("ADMIN") is needed because the new profile hides the lines of
+#cmd("DATASET *") for this catalog. Without it, the group #cmd("ADMIN") loses
+the ALTER access that it has there through #cmd("DATASET *"). Look at the lines
+of #cmd("DATASET *") on your system: every other group that must keep its access
+to the master catalog needs a line in the new profile too.
+
+Then reload the profiles with #cmd("S RAKFPROF"), or with #cmd("S RAKF") when
+you have changed the table of users too. A new group of a user counts from the
+next login.
 
 #note[*A list of data sets shows names, not contents.* A catalog list
 (#cmd("LIST") without a partitioned data set as working directory) returns

@@ -156,6 +156,11 @@ data set is not there, is not partitioned, or has no member that fits. Before
 FTPD 1.3.1 the list of such a name was empty. The _FTPD Reference_, "LIST and
 NLST", has the rules.
 
+A list that is cut off, by a failed data connection or by a stop of FTPD, ends
+with #cmd("426 Transfer aborted: data connection lost.") or
+#cmd("426 Transfer aborted: FTPD is shutting down.") and not with #cmd("226").
+What the client shows is a part of the list.
+
 === Absolute Names and Patterns <ug-data-list-abs>
 
 #idx("LIST", "absolute name")#idx("NLST", "absolute name")#idx("catalog level")
@@ -315,7 +320,8 @@ The error replies are:
   #cmd("550 Request nonexistent member NAME(MEMBER) to be sent.") for a
   member (the last lines of the session above).
 - *The data connection breaks during the transfer:*
-  #cmd("426 Transfer aborted: data connection lost after N bytes.")
+  #cmd("426 Transfer aborted: data connection lost after N bytes.") At a stop of
+  FTPD the reply is #cmd("426 Transfer aborted: FTPD is shutting down after N bytes.")
 - *The data set cannot be read to the end:* #cmd("451 Read error on data set after N bytes: transfer is incomplete.") The client holds a part of the data
   set.
 
@@ -329,7 +335,9 @@ member that exists is replaced, unless its retention period has not expired
 (@ug-data-retained). FTPD asks RAKF for the access first: UPDATE for a data set
 that exists, and ALTER for one that it has to create (@ug-security-dsn). Without
 the access the reply is #cmd("550 Access denied to NAME"), and nothing is created or
-changed. Otherwise FTPD sends
+changed. The same reply comes for a data set that no profile covers and that
+FTPD must not open, and a new name in the master catalog needs more than ALTER
+(both in @ug-security-dsn). Otherwise FTPD sends
 #cmd("125 Storing data set NAME"), reads the data and ends with
 #cmd("250 Transfer completed successfully.") when every record has reached the
 data set. A data set that exists on a volume that is not mounted is refused
@@ -490,6 +498,44 @@ rule about the new data set applies.
 Raise the space for the session with #cmd("site primary"),
 #cmd("site secondary") and #cmd("site cylinders") (@ug-site), or ask the
 administrator to raise #cmd("DEFPRIMARY") for everyone.
+
+=== When an Upload Is Cut Off <ug-data-cut>
+
+#idx("426", "upload")#idx("transfer", "cut off")#idx("upload", "incomplete")
+A #cmd("put") that does not arrive whole is answered with #cmd("426"). That
+happens when the data connection fails with an error, and when FTPD is stopped
+while the data is coming (@ug-ops-stop). The reply gives the reason,
+#cmd("data connection lost") or #cmd("FTPD is shutting down"), and says what
+became of the target:
+
+- #cmd("426 Transfer aborted, data connection lost: 'NAME' was not kept.") This
+  #cmd("put") had created the data set. FTPD has deleted it and writes
+  #cmd("FTPD074I").
+- #cmd("426 Transfer aborted, data connection lost: 'NAME' is incomplete.") The
+  data set existed before and stays. After a #cmd("put") its old content is
+  gone and it holds the records that had arrived. After an #cmd("append") it
+  holds the old records and those that had arrived.
+- #cmd("426 Transfer aborted, data connection lost: 'NAME(MEMBER)' is incomplete.")
+  The member stays with what had arrived, also when it is a new one. The other
+  members are unchanged.
+
+Send the file again. The reply for a file in UFS is in @ug-ufs-errors, the one
+for a job in @ug-jes-submit.
+
+FTPD cannot see every cut. The end of the data connection is the end of the
+file, so a client that closes the connection in the normal way in the middle of
+its file is answered #cmd("250"). When a client was interrupted, check what it
+left.
+
+Up to FTPD 1.3.4 a #cmd("put") of a data set whose data connection failed was
+answered #cmd("250"), because FTPD took the error for the end of the file.
+
+#note[*A defect* (ftpd\#516): FTPD opens the target before the data connection is
+there. When the connection cannot be opened, the reply is
+#cmd("425 Cannot open data connection"), and a data set or member that existed
+is empty afterwards. A data set that the #cmd("put") had to create stays,
+empty. After a #cmd("425") on a #cmd("put"), check the target and send the file
+again from your copy.]
 
 == Partitioned Data Sets and Members <ug-data-pds>
 
