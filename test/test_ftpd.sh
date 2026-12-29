@@ -54,7 +54,7 @@
 #   25. RNFR/RNTO and DELE of data sets and members on mounted volumes: the
 #       new name holds the data, the old one is gone, a name that is taken
 #       is refused and both data sets stay (#494)
-#   26. STOR and APPE whose data connection cannot be opened (425): what was
+#   27. STOR and APPE whose data connection cannot be opened (425): what was
 #       there keeps its content, what the command would have created is not
 #       there; a refused open answers 550 (#516)
 #
@@ -4467,7 +4467,7 @@ ren_case "RNTO the PDS"            "250"       "rename '$DSN_LIB' '$DSN_NEW'"
 ren_case "RMD the PDS"             "250"       "rmdir '$DSN_NEW'"
 
 # ============================================================
-# Test 26: STOR and APPE without a data connection (#516)
+# Test 27: STOR and APPE without a data connection (#516)
 #
 # A STOR that is answered 425 has to leave the server as it was.  The data
 # connection fails in three ways: PORT names a port nobody listens on, PASV
@@ -4475,7 +4475,7 @@ ren_case "RMD the PDS"             "250"       "rmdir '$DSN_NEW'"
 # PASV at all.  The command is sent with "quote", so that the client opens no
 # data connection of its own for it.
 # ============================================================
-section "Test 26: STOR and APPE without a data connection (425)"
+section "Test 27: STOR and APPE without a data connection (425)"
 
 DSN_DCS="${HLQ}.TEST.DCSEQ"
 DSN_DCP="${HLQ}.TEST.DCPDS"
@@ -4571,7 +4571,7 @@ if [ "$(ftp_replies "$FTP_OUT" | grep -cE '^(226|250) Transfer')" -eq 3 ] &&
    ftp_replies "$FTP_OUT" | grep -q '^257 .*'"$DC_UFS"; then
     pass "set up a data set, a member and a UFS file"
 else
-    fail "set up of the Test 26 targets"
+    fail "set up of the Test 27 targets"
     ftp_replies "$FTP_OUT" | sed 's/^/    /'
 fi
 
@@ -4650,9 +4650,9 @@ cd /
 delete $DC_UFS/old.txt
 rmdir $DC_UFS" "$FTP_OUT"
 if [ "$(ftp_replies "$FTP_OUT" | grep -c '^250 ')" -ge 5 ]; then
-    pass "Test 26 targets removed"
+    pass "Test 27 targets removed"
 else
-    fail "cleanup of Test 26"
+    fail "cleanup of Test 27"
     ftp_replies "$FTP_OUT" | sed 's/^/    /'
 fi
 
