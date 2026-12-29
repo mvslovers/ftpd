@@ -99,6 +99,13 @@ when it belongs to uid 0 with mode `0755`.
 - **A data set renamed to another high level qualifier is found under its new
   name.** Before, the new name could be entered in the catalog of the old one,
   where nothing looked for it.
+- **`DELE` and `RNTO` of a member in a partitioned data set with an unexpired
+  expiration date are answered `550` at once**, with the reply that `STOR`
+  gives for such a data set
+  (`550 <dsn> is retained until <date> and is not opened for writing before then.`).
+  The data set is not changed. Before, the system asked the operator
+  (`IEC507D`) and the client got no reply until the request was answered.
+  Deleting or renaming the whole data set works as before.
 - **Creating a data set without ALTER is refused with
   `550 Access denied to <dsn>`.** This applies to `STOR` and `APPE` to a new
   name and to `MKD`, both when a profile refuses ALTER and when no profile covers
