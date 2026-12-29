@@ -814,10 +814,10 @@ in.
 
 #note[*The identity of the started task has to stay least-privilege.* Give it
 no broad #cmd("ID(FTPD) ACCESS(ALTER)") profiles for data sets. The access of
-a user is checked against the identity of that user, and the recovery after an
-abend can for a moment put a concurrent session on the identity of the started
-task. With a low identity the switch can only lose authority; with a broad one
-it would be fail-open (@ug-security-stc).]
+a user is checked against the identity of that user. While no such operation
+is running, the address space rests on the identity of the started task, and
+what is done then is checked against it. With a low identity such a check fails
+closed; with a broad one it would be fail-open (@ug-security-stc).]
 
 *Upgrading from 1.2.0 or earlier.* Those releases logged on as #cmd("FTPD") in
 the group #cmd("USER") at the start, whatever RAKF assigned. FTPD 1.3.3 does

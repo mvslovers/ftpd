@@ -178,8 +178,11 @@ sees are the reply codes in @ref-reply.
       hand.],
     [#cmd("FTPD074I SCRATCHED dsn AFTER A FAILED TRANSFER")], [FTPD deleted the
       incomplete data set.],
-    [#cmd("FTPD075E ABEND WHILE SCRATCHING dsn -- IDENTITY RESTORED, DATA SET LEFT")], [The delete itself ended in an ABEND. The identity of the started
-      task is back. The data set stays. Delete it by hand.],
+    [#cmd("FTPD075E ABEND WHILE SCRATCHING dsn -- IDENTITY RESTORED, DATA SET LEFT")], [The delete itself ended in an ABEND. The data set stays.
+      Delete it by hand. If the ABEND happened while FTPD worked under the
+      identity of the user, FTPD has put the identity of the started task back. Otherwise there
+      was nothing to put back. The message is the same in both cases. Before
+      FTPD 1.4.0 FTPD put the identity back after every such ABEND.],
     [#cmd("FTPD076W ABANDON AFTER verb RETURNED n -- CLOSE ABENDED, DD STILL HELD")], [The close of the file ended in an ABEND, and the task I/O table of
       the started task still holds a DD of the name of the file (n is greater
       than 0). The data set stays allocated to the started task, and a delete
@@ -195,20 +198,27 @@ sees are the reply codes in @ref-reply.
       is. Since FTPD 1.3.0.],
     [#cmd("FTPD076W ABANDON AFTER verb RETURNED n -- SEE __fabandon() IN CLIBIO.H")], [The cleanup of the file returned an error code that the
       header #cmd("clibio.h") of the C library describes (n is less than 0).],
-    [#cmd("FTPD077E IDENTITY RESET ABENDED Sxxx -- ASXBSENV MAY STILL HOLD A USER ACEE")], [While FTPD recovered from the ABEND of a command, the reset of the
-      identity of the started task ended in a system ABEND itself. Sxxx is
-      its code. The field #cmd("ASXBSENV") of the address space may still hold
+    [#cmd("FTPD077E IDENTITY RESET ABENDED Sxxx -- ASXBSENV MAY STILL HOLD A USER ACEE")], [The reset of the identity
+      of the started task ended in a system ABEND. This happens while FTPD recovers from the ABEND of a command, or, since
+      FTPD 1.4.0, at the end of a session. Sxxx is the code of the ABEND.
+      The field #cmd("ASXBSENV") of the address space may still hold
       the ACEE of the user of that session, and until it is written again the
-      other sessions authorize as that user. The recovery goes on: the lock
+      other sessions authorize as that user.
+      _In a recovery,_ FTPD goes on: the lock
       that protects the identity is released, #cmd("FTPD070E") is written, and
       the client is answered. FTPD writes #cmd("FTPD077E") before
       #cmd("FTPD070E"), and only on a task that is APF authorized. An FTPD
-      that is not authorized (see #cmd("FTPD003W")) does not write it. Stop
-      FTPD, start it again and report the ABEND code. Since FTPD 1.3.0.],
+      that is not authorized (see #cmd("FTPD003W")) does not write it.
+      _At the end of a session_ FTPD resets the identity only when the field
+      still holds the ACEE of that session, as after a reset that failed in a
+      recovery. When this reset fails too, FTPD does not delete the ACEE of
+      the session, and no #cmd("FTPD070E") follows. In both cases, stop FTPD,
+      start it again and report the ABEND code. Since FTPD 1.3.0.],
     [#cmd("FTPD077E IDENTITY RESET ABENDED Unnnn -- ASXBSENV MAY STILL HOLD A USER ACEE")], [The same for a user ABEND. Unnnn is its code.],
     [#cmd("FTPD077E IDENTITY RESET NOT RUN, ESTAE FAILED -- ASXBSENV MAY STILL HOLD A USER ACEE")], [FTPD could not set up the recovery for the reset, so the reset did
-      not run. The field #cmd("ASXBSENV") may hold the ACEE of a user, as
-      above, and the recovery goes on in the same way. There is no ABEND code.
+      not run. The field #cmd("ASXBSENV") may hold the ACEE of a user, and
+      FTPD goes on as described above, in a recovery and at the end of a
+      session. There is no ABEND code.
       Stop FTPD and start it again.],
   )
 ]

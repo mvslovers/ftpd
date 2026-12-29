@@ -78,7 +78,8 @@ writes it:
 
 A session works under the identity of its own user for the time of a command
 that needs it. FTPD puts the identity of the started task back after each such
-operation and after each ABEND that it recovers from. The meaning for the
+operation, and after an ABEND inside one. Before FTPD 1.4.0 it did so after
+every ABEND that it recovered from. The meaning for the
 security of the host is in the _FTPD User's Guide_, in "Setting Up Security".
 
 == The Check of the Security System <ref-stc-check>

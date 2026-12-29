@@ -217,6 +217,11 @@ book explains the subject:
       any other. In a reply of several lines the limit holds for each line.
       Reply codes and wording are unchanged.],
       [_FTPD Reference_, "Reply Codes"],
+    [After an abend FTPD puts the identity of the started task back only when
+      the session worked under the identity of its user at that moment. Before,
+      it did so after every abend, and the request of another session could
+      then fail with the abend S913. #cmd("FTPD077E") can now also come when a
+      session ends\; its text is unchanged.], [@ug-ops-abend],
   )
 ]
 

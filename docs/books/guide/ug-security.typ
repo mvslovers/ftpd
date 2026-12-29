@@ -287,7 +287,9 @@ same is true for #cmd("LISTCAT") in TSO.]
 The started task is not a user, and it has an identity of its own: the one that
 RAKF gives it when the system starts it. FTPD uses this identity for what the
 started task itself does. It puts it back after every operation that runs
-under a user's identity and after every ABEND that it recovers from.
+under a user's identity, and after an ABEND inside such an operation. An ABEND
+outside one has switched nothing, so FTPD leaves the identity as it is. This is
+so since FTPD 1.4.0; earlier releases put it back after every ABEND.
 
 Since FTPD 1.3.0 FTPD takes the identity as RAKF gave it. It reports the
 identity at startup:
@@ -319,13 +321,14 @@ What the message shows depends on the RAKF release:
   start FTPD like this in production.
 
 #note[*The identity of the started task has to stay least-privilege.* Sessions
-run in parallel and share one security field of the address space. When a
-session ends in an ABEND, or when two operations meet, a concurrent session
-can for a moment run under the identity of the started task. With a low
-identity such a session can only lose authority. With #cmd("STC/STCGROUP")
-it could gain authority for the moment. So do not give the started task
-access to data sets, and map it to a low identity if your RAKF can. Read the
-message at every start.]
+run in parallel and share one security field of the address space. The
+operations that run under a user's identity take turns. While none of them is
+running, the address space rests on the identity of the started task, and what
+is done then is checked against it, not against a user. That is safe only while
+this identity has little authority. With #cmd("STC/STCGROUP"), which has
+Operations authority, such a check can permit what it should refuse. So do not
+give the started task access to data sets, and map it to a low identity if your
+RAKF can. Read the message at every start.]
 
 == Checking the Jobs That Users Submit <ug-security-jes>
 
