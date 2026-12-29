@@ -418,25 +418,28 @@ ftpd_ufs_stor(ftpd_session_t *sess, const char *arg)
         return 0;
     }
 
+    snprintf(sess->xfer_name, sizeof(sess->xfer_name), "%s", path);
+
+    /* The data connection first, the file after it: "w" empties an existing
+    ** file and creates a missing one, and a STOR that ends in 425 has to
+    ** leave both as they were (#516).  The 150 goes ahead of the connection,
+    ** a client in passive mode may connect only once it has it. */
+    ftpd_session_reply(sess, FTP_150,
+                       "Opening data connection for %s", path);
+    if (ftpd_data_open(sess) != 0) {
+        ftpd_session_reply(sess, FTP_425, "Cannot open data connection");
+        return 0;
+    }
+
     fp = ufs_fopen(ufs, path, "w");
     if (!fp) {
+        ftpd_data_close(sess);
         ftpd_ufs_error(sess, ufs_last_rc(ufs));
         return 0;
     }
 
     /* Track for ABEND recovery (releases the cross-AS UFSD file). */
     sess->cur_ufs_file = fp;
-    snprintf(sess->xfer_name, sizeof(sess->xfer_name), "%s", path);
-
-    // Open data connection
-    ftpd_session_reply(sess, FTP_150,
-                       "Opening data connection for %s", path);
-    if (ftpd_data_open(sess) != 0) {
-        ftpd_session_reply(sess, FTP_425, "Cannot open data connection");
-        sess->cur_ufs_file = NULL;
-        ufs_fclose(&fp);
-        return 0;
-    }
 
     // Receive and write
     while ((n = ftpd_data_recv(sess, buf, sizeof(buf))) > 0) {

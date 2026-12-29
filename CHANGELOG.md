@@ -21,6 +21,16 @@ when it belongs to uid 0 with mode `0755`.
 
 ### Fixed
 
+- **A `STOR` or `APPE` that is answered `425` leaves the server as it was.**
+  Up to 1.3.4 FTPD opened the target before the data connection was there. When
+  the connection could not be opened, which a client behind NAT or a firewall is
+  enough for, an existing member, data set or UNIX file was empty afterwards,
+  and a new one stayed behind, empty. Now nothing is created or opened for
+  writing until the connection stands. One reply changes with this: when a new
+  data set cannot be allocated, or a UNIX file cannot be opened, the `550`
+  follows the `125` or `150`. A refusal because of missing authority, a
+  retention period or a volume that is not mounted is still answered with the
+  `550` alone.
 - **`P FTPD` during a transfer no longer ends in an ABEND.** Up to 1.3.4 a
   running STOR or RETR did not look at the shutdown: FTPD ended with system
   ABEND S0C1 or SA03, the client got no reply, and a cut upload could stay on
