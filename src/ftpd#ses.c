@@ -629,6 +629,9 @@ ftpd_session_recover(ftpd_session_t *sess, unsigned abcode, const char *verb)
     ** allocation and the open, or during a directory read. */
     ftpd_mvs_free_dd(sess);
 
+    /* 9. The work area of a data set listing, 64 KB. */
+    ftpd_mvs_free_cat(sess);
+
     return 0;
 }
 

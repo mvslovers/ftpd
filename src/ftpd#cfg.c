@@ -62,6 +62,7 @@ ftpdcfg_defaults(ftpd_config_t *cfg)
 
     /* Security */
     cfg->sslproxy = 0;              /* off: PBSZ/PROT stay unimplemented */
+    cfg->listfilter = 1;            /* on: a name is information, too */
 
     /* Default allocation parameters.
     ** TRK(10,5) is what every session used to get hardcoded (#100); keeping
@@ -314,6 +315,20 @@ parse_keyvalue(ftpd_config_t *cfg, const char *key, const char *value)
             ftpd_log(LOG_WARN, "%s: SSLPROXY must be YES or NO, "
                      "got %s, staying off", __func__, value);
             cfg->sslproxy = 0;
+        }
+    }
+    else if (strcmp(key, "LISTFILTER") == 0) {
+        /* NO makes LIST and NLST show every cataloged name of a level
+        ** again, whatever the user may read.  Anything but NO keeps the
+        ** filter on. */
+        if (strcmp(value, "YES") == 0 || strcmp(value, "yes") == 0) {
+            cfg->listfilter = 1;
+        } else if (strcmp(value, "NO") == 0 || strcmp(value, "no") == 0) {
+            cfg->listfilter = 0;
+        } else {
+            ftpd_log(LOG_WARN, "%s: LISTFILTER must be YES or NO, "
+                     "got %s, staying on", __func__, value);
+            cfg->listfilter = 1;
         }
     }
     else if (strcmp(key, "JESINTERFACELEVEL") == 0) {
@@ -608,6 +623,8 @@ ftpdcfg_dump(const ftpd_config_t *cfg)
     ftpd_log_wto("FTPD044I   BANNER=%s", cfg->banner);
     ftpd_log_wto("FTPD049I   SSLPROXY=%s",
                  cfg->sslproxy ? "YES" : "NO");
+    ftpd_log_wto("FTPD063I   LISTFILTER=%s",
+                 cfg->listfilter ? "YES" : "NO");
     ftpd_log_wto("FTPD045I   DEFRECFM=%s DEFLRECL=%d DEFBLKSIZE=%d",
                  cfg->defaults.recfm, cfg->defaults.lrecl,
                  cfg->defaults.blksize);

@@ -383,6 +383,28 @@ sources = ["test/tstbig.c", "src/ftpd#log.c",
            "src/ftpd#dsn.c", "src/ftpd#lmp.c", "src/ftpd#lvl.c",
            "src/ftpd#lse.c", "src/ftpd#rec.c", "src/ftpd#ret.c", "src/ftpd#xlt.c"]
 
+# LISTFILTER (#333): LIST and NLST show only the data sets RAKF lets the user
+# read.  MVS-only: the test includes ftpd#mvs.c with racf_auth() replaced, and
+# ftpd#ses.c for the recovery after an ABEND in the catalog search; it
+# catalogs names under the qualifier in parm, which must have nothing below it.
+# Keep parm short, see TSTPRM.
+[test.TSTLFL]
+host = false
+parm = "IBMUSER.FTPD.TLFL"
+sources = ["test/tstlfl.c", "src/ftpd#log.c",
+           "src/ftpd#abc.c", "src/ftpd#abd.c", "src/ftpd#cat.c",
+           "src/ftpd#dsl.c", "src/ftpd#dsn.c", "src/ftpd#jwn.c",
+           "src/ftpd#lin.c", "src/ftpd#lmp.c", "src/ftpd#lvl.c",
+           "src/ftpd#lse.c", "src/ftpd#msk.c", "src/ftpd#rec.c",
+           "src/ftpd#ret.c", "src/ftpd#rln.c", "src/ftpd#xlt.c"]
+
+# LISTFILTER in DD:FTPDPRM: on unless it says NO (#333).  MVS-only: the test
+# includes ftpd#cfg.c and hands its parser one line at a time.
+[test.TSTLFC]
+host = false
+sources = ["test/tstlfc.c", "src/ftpd#log.c", "src/ftpd#adr.c",
+           "src/ftpd#ret.c"]
+
 # ── Dependencies ─────────────────────────────────────────
 # Only ufsd is a declared dependency: libufs.h / libufs.a are ufsd-specific.
 # The C runtime -- sockets, threads, JES2, RACF, dynalloc -- is libc370, the

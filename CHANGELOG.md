@@ -83,6 +83,17 @@ when it belongs to uid 0 with mode `0755`.
 
 ### Changed
 
+- **`LIST` and `NLST` show only the data sets the user may read.** Up to 1.3.4
+  they showed every cataloged name of a level. Now FTPD asks the security system
+  for `READ` in class `DATASET` for each name and leaves out the ones that are
+  refused. A name that no profile covers is shown. A user who may read none of
+  the data sets of a list is answered `550 No data sets found.`, as for an empty
+  level. To show every name again, put `LISTFILTER=NO` into `FTPDPRM`; without
+  the setting the filter is on, also after an upgrade. `F FTPD,CONFIG` shows the
+  setting in the new message `FTPD063I`. One name can be shown that `RETR` still
+  refuses: that of a data set which is marked as protected by the security
+  system while no profile covers it. Member lists and the UFS view are as
+  before.
 - **The protocol trace no longer records the argument of `PASS`.** In the output
   of `TRACE DUMP` a `PASS` line reads `PASS ********`.
 - **SMP installs `FTPD.LINKLIB` through the DD name `FTPLINK`**, no longer
