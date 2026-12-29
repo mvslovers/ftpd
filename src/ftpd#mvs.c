@@ -1049,6 +1049,7 @@ rename_dataset(ftpd_session_t *sess, const char *src, const char *dsn,
                char vol[7])
 {
     struct catlist *cl = NULL;
+    const JFCB *jfcb;
     LOCWORK lw;
     DSCB dscb;
     enum ren_rc result = REN_OK;
@@ -1060,6 +1061,19 @@ rename_dataset(ftpd_session_t *sess, const char *src, const char *dsn,
     rc = alloc_existing(src, S99_OLD, 0, 0, sess->cur_dd);
     if (rc != 0)
         return rc == S99_NOVOL ? REN_NOVOL : REN_NOALLOC;
+
+    /* The count of __locate() stops at CATVOL_MAX, for a longer list as
+    ** well (#509): only the JFCB of the DD tells that there are more. */
+    jfcb = dd_jfcb(sess->cur_dd);
+    if (!jfcb) {
+        ftpd_log(LOG_ERROR, "%s: no JFCB for %s", __func__, src);
+        result = REN_NOALLOC;
+        goto done;
+    }
+    if ((unsigned char)jfcb->jfcbnvol > CATVOL_MAX) {
+        result = REN_TOOMANY;
+        goto done;
+    }
 
     memset(&lw, 0, sizeof(lw));
     if (__locate(src, &lw) != 0) {
