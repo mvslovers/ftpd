@@ -45,8 +45,6 @@
 static void
 build_card(ftpd_session_t *sess, const char *line, int linelen, char *card)
 {
-    int i;
-
     if (linelen > 80) linelen = 80;
     /* Pad with ASCII space (0x20), NOT C literal ' ' which is EBCDIC 0x40.
     ** The entire card will be converted a2e, so padding must be ASCII. */
@@ -59,7 +57,7 @@ build_card(ftpd_session_t *sess, const char *line, int linelen, char *card)
     if (sess->type == XFER_TYPE_A)
         ftpd_xlat_mvs_a2e((unsigned char *)card, 80);
 
-    for (i = 0; i < 80; i++) {
+    for (int i = 0; i < 80; i++) {
         if (card[i] == '\0')
             card[i] = ' ';
     }
