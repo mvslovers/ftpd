@@ -31,6 +31,13 @@ when it belongs to uid 0 with mode `0755`.
   answers `451 Cannot read the catalog for <level>.` where it answered `550`,
   and a list that fails part way ends with `451`, not `226`. A large level
   takes correspondingly longer.
+- **A `STOR` or `APPE` in `TYPE E` that stores nothing is no longer answered
+  `250`.** Up to 1.3.4 this happened when the data set had no usable record
+  length (a spanned data set with an `LRECL` of 8 or less) or when FTPD had no
+  storage for the record buffer: nothing was written, after a `STOR` an existing
+  data set was empty, and the client was told that the transfer had worked. Now
+  `TYPE E` answers `550`, as `TYPE I` does. In both types a data set that the
+  command created is deleted again.
 - **A `STOR` or `APPE` that is answered `425` leaves the server as it was.**
   Up to 1.3.4 FTPD opened the target before the data connection was there. When
   the connection could not be opened, which a client behind NAT or a firewall is
