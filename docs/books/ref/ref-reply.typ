@@ -9,6 +9,8 @@ good (5). A reply of several lines has a hyphen after the code in all lines but
 the last, as in #cmd("250-It is known to JES as JOB00042") followed by
 #cmd("250 Transfer completed successfully."). A client must read to the last
 line.
+A reply line holds at most 509 characters, the three digits of the code
+included\; FTPD cuts a longer line there and ends it with CR LF like any other.
 
 The text of a reply is meant for people. A client should act on the code. The
 texts that this book quotes are the ones of FTPD 1.4.0.
