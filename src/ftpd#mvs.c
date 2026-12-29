@@ -3,7 +3,7 @@
 **
 ** Catalog-based dataset access using libc370:
 ** - CWD: navigate dataset prefixes (quoted=absolute, unquoted=relative)
-** - LIST/NLST: __listds() for datasets, __listpd() for PDS members
+** - LIST/NLST: catalog search for data sets, __listpd() for PDS members
 ** - SIZE: __locate() + __dscbdv() for DSCB attributes
 ** - RETR/STOR/DELE/MKD/RMD/RNFR/RNTO/APPE: dataset I/O
 */
@@ -11,7 +11,9 @@
 #include "ftpd#rec.h"
 #include "ftpd#ses.h"
 #include "ftpd#aut.h"
+#include "ftpd#cat.h"
 #include "ftpd#dat.h"
+#include "ftpd#dsl.h"
 #include "ftpd#dsn.h"
 #include "ftpd#lmp.h"
 #include "ftpd#lse.h"
@@ -195,8 +197,10 @@ free_ddname(const char *ddname)
 #define S99_OLD     0x01        /* DALSTATS values                       */
 #define S99_SHR     0x08
 #define S99_RLSE    1
+#define S99_EXTEND  2           /* alloc_for_open(): OPEN EXTEND        */
 #define S99_NOVOL   -2          /* alloc_existing(): volume not mounted  */
 #define S99_DENIED  -3          /* alloc_for_open(): OPEN would be refused */
+#define S99_RETAINED -4         /* alloc_for_open(): OPEN would ask IEC507D */
 #define S99_ERR_NOVOL 0x0218    /* S99ERROR: not mounted, mount refused */
 
 static int
@@ -264,30 +268,87 @@ ftpd_mvs_free_dd(ftpd_session_t *sess)
 }
 
 /* --------------------------------------------------------------------
-** Helper: the data set on DD 'ddname' as OPEN will see it.
-**
-** The JFCB of the DD holds the data set name and the volume that OPEN
-** works with -- for a catalog alias the name of the data set behind it.
-** 'dsn' gets the name, 'dscb' the format 1 DSCB of that data set.
-**
-** Returns 0, or -1 when there is no such DD or its DSCB cannot be read.
+** Helper: the SWA block at the three-byte address 'at', NULL for zero.
+** Such an address points 16 bytes in front of the block.
 ** ----------------------------------------------------------------- */
-static int
-dd_dscb(const char *ddname, char dsn[45], DSCB *dscb)
+static const unsigned char *
+swa_block(const void *at)
+{
+    const unsigned char *a = at;
+    unsigned long addr = ((unsigned long)a[0] << 16
+                          | (unsigned long)a[1] << 8
+                          | (unsigned long)a[2]);
+
+    return addr ? (const unsigned char *)(addr + 16) : NULL;
+}
+
+/* --------------------------------------------------------------------
+** Helper: the JFCB of DD 'ddname', NULL when there is no such DD.
+** ----------------------------------------------------------------- */
+static const JFCB *
+dd_jfcb(const char *ddname)
 {
     DSAB *dsab = get_dsab(0, ddname);
     TIOTDD *dd;
-    const JFCB *jfcb;
-    char vol[7];
-    int n;
 
     if (!dsab || !(dd = dsab->dsabtiot))
-        return -1;
+        return NULL;
 
-    /* TIOEJFCB points 16 bytes in front of the JFCB, in the SWA */
-    jfcb = (const JFCB *)(((unsigned char)dd->TIOEJFCB[0] << 16
-                           | (unsigned char)dd->TIOEJFCB[1] << 8
-                           | (unsigned char)dd->TIOEJFCB[2]) + 16);
+    return (const JFCB *)swa_block(dd->TIOEJFCB);
+}
+
+/* --------------------------------------------------------------------
+** Helper: volume serial 'i' of a JFCB, from 0 and below jfcbnvol.
+**
+** Five serials are in the JFCB itself, the others in its extension blocks,
+** 15 to a block from offset 4.  jfcbexad addresses the first block, each
+** block begins with the address of the next one (IEFJFCBX).
+**
+** Returns 0, or -1 when the chain of blocks ends before volume 'i'.
+** ----------------------------------------------------------------- */
+#define JFCB_VOLS       5
+#define JFCBX_VOLS      15
+#define JFCBX_VOL_AT    4
+
+static int
+jfcb_volume(const JFCB *jfcb, int i, char vol[7])
+{
+    const unsigned char *ext;
+    const void *serial;
+
+    if (i < JFCB_VOLS) {
+        serial = jfcb->jfcbvols + i * 6;
+    } else {
+        ext = swa_block(jfcb->jfcbexad);
+        for (i -= JFCB_VOLS; ext && i >= JFCBX_VOLS; i -= JFCBX_VOLS)
+            ext = swa_block(ext);
+        if (!ext)
+            return -1;
+        serial = ext + JFCBX_VOL_AT + i * 6;
+    }
+
+    memcpy(vol, serial, 6);
+    vol[6] = '\0';
+
+    return 0;
+}
+
+/* --------------------------------------------------------------------
+** Helper: the data set name and volume on DD 'ddname'.
+**
+** The JFCB of the DD holds the data set name and the volume that OPEN
+** works with -- for a catalog alias the name of the data set behind it.
+**
+** Returns 0, or -1 when there is no such DD.
+** ----------------------------------------------------------------- */
+static int
+dd_name(const char *ddname, char dsn[45], char vol[7])
+{
+    const JFCB *jfcb = dd_jfcb(ddname);
+    int n;
+
+    if (!jfcb)
+        return -1;
 
     memcpy(dsn, jfcb->jfcbdsnm, 44);
     for (n = 44; n > 0 && dsn[n - 1] == ' '; n--)
@@ -295,6 +356,25 @@ dd_dscb(const char *ddname, char dsn[45], DSCB *dscb)
     dsn[n] = '\0';
     memcpy(vol, jfcb->jfcbvols, 6);
     vol[6] = '\0';
+
+    return 0;
+}
+
+/* --------------------------------------------------------------------
+** Helper: the data set on DD 'ddname' as OPEN will see it.
+**
+** 'dsn' gets the name on the DD, 'dscb' the format 1 DSCB of that data set
+** on the volume of the DD.
+**
+** Returns 0, or -1 when there is no such DD or its DSCB cannot be read.
+** ----------------------------------------------------------------- */
+static int
+dd_dscb(const char *ddname, char dsn[45], DSCB *dscb)
+{
+    char vol[7];
+
+    if (dd_name(ddname, dsn, vol) != 0)
+        return -1;
 
     memset(dscb, 0, sizeof(*dscb));
 
@@ -343,22 +423,147 @@ open_refused(ftpd_session_t *sess, const char *ddname, int attr)
 }
 
 /* --------------------------------------------------------------------
+** The volume list __locate() leaves in its work area: a halfword count,
+** then per volume the device type (4), the volume serial (6) and the data
+** set sequence number (2).  CATALOG takes the list in the same form.
+** ----------------------------------------------------------------- */
+#define CATVOL_ENTRY    12
+#define CATVOL_MAX      20      /* what one work area holds */
+
+static int
+catvol_count(const LOCWORK *lw)
+{
+    const unsigned char *w = (const unsigned char *)lw;
+
+    return (w[0] << 8) | w[1];
+}
+
+/* Volume serial of entry i.  For an entry cataloged as "******", the
+** system residence volume, LOCATE has put the real serial here. */
+static void
+catvol_serial(const LOCWORK *lw, int i, char vol[7])
+{
+    const unsigned char *w = (const unsigned char *)lw;
+
+    memcpy(vol, w + 2 + i * CATVOL_ENTRY + 4, 6);
+    vol[6] = '\0';
+}
+
+/* --------------------------------------------------------------------
+** Helper: the expiration date of 'dsn' on volume 'vol'.
+**
+** Returns 1 and the date when the data set is retained there, 0 when it is
+** not, -1 when there is no DSCB to read.
+** ----------------------------------------------------------------- */
+static int
+volume_retained(const char *dsn, const char *vol, ftpd_ret_date_t *until)
+{
+    DSCB dscb;
+    time_t now;
+    struct tm tm;
+
+    memset(&dscb, 0, sizeof(dscb));
+    if (__dscbdv(dsn, vol, &dscb) != 0)
+        return -1;
+
+    now = time(NULL);
+    if (localtime_r(&now, &tm) == NULL)
+        return 0;
+
+    return ftpd_ret_unexpired((const unsigned char *)dscb.dscb1.expdt,
+                              tm.tm_year + 1900, tm.tm_yday + 1, until);
+}
+
+/* --------------------------------------------------------------------
+** Helper: the expiration date on the volume that OPEN EXTEND works on.
+**
+** For a data set on several volumes that is the last volume of the DD which
+** holds the data set, not the first one.  The volumes are those of the DD's
+** JFCB, the list OPEN works with.
+** ----------------------------------------------------------------- */
+static int
+extend_retained(const char *ddname, const char *dsn, ftpd_ret_date_t *until)
+{
+    const JFCB *jfcb = dd_jfcb(ddname);
+    char vol[7];
+    int rc;
+    int i;
+
+    if (!jfcb)
+        return 0;
+
+    i = (unsigned char)jfcb->jfcbnvol;
+    while (--i > 0) {           /* the first volume is the caller's */
+        if (jfcb_volume(jfcb, i, vol) != 0)
+            continue;
+        rc = volume_retained(dsn, vol, until);
+        if (rc >= 0)
+            return rc;
+    }
+
+    return 0;
+}
+
+/* --------------------------------------------------------------------
+** Helper: is the data set on 'ddname' under a retention period?
+**
+** OPEN for output of a data set whose expiration date has not passed does not
+** write: it raises IEC507D and the thread waits for an operator reply that
+** nobody sends (#198).  Asking the DSCB first lets the command answer 550
+** instead.  The DSCB of the base data set decides, for a PDS member as well:
+** a PDS that MKD created under SITE RETPD refuses its first member too.
+**
+** The volume of the DD is asked; for an OPEN EXTEND ('extend') the volume it
+** appends on as well.
+**
+** Returns 1 and the date when retained.  0 when it is not -- and when the
+** DSCB cannot be read: OPEN then finds no expiration date either and
+** answers for itself.
+** ----------------------------------------------------------------- */
+static int
+dd_retained(const char *ddname, int extend, ftpd_ret_date_t *until)
+{
+    char dsn[45];
+    char vol[7];
+
+    if (dd_name(ddname, dsn, vol) != 0)
+        return 0;
+
+    if (volume_retained(dsn, vol, until) == 1)
+        return 1;
+
+    return extend && extend_retained(ddname, dsn, until);
+}
+
+/* --------------------------------------------------------------------
 ** Helper: alloc_existing() for a data set that is going to be opened.
 **
-** The DD goes into sess->cur_dd.  Returns what alloc_existing() returns, or
-** S99_DENIED when the OPEN would be refused; the DD is then released.  The
-** caller sends the reply.
+** 'until' is not NULL for an OPEN that writes: a data set under a retention
+** period is then refused as well.  Both questions are put to the DD, so they
+** are about the data set and the volume that OPEN is going to work on; opts
+** S99_EXTEND tells that the OPEN appends.
+**
+** The DD goes into sess->cur_dd.  Returns what alloc_existing() returns,
+** S99_DENIED when the OPEN would be refused, or S99_RETAINED, with the date
+** in *until, when it would ask the operator; in both cases the DD is
+** released.  The caller sends the reply.
 ** ----------------------------------------------------------------- */
 static int
 alloc_for_open(ftpd_session_t *sess, const char *dsn, char status, int opts,
-               int retpd, int attr)
+               int retpd, int attr, ftpd_ret_date_t *until)
 {
     int rc = alloc_existing(dsn, status, opts, retpd, sess->cur_dd);
 
-    if (rc == 0 && open_refused(sess, sess->cur_dd, attr)) {
+    if (rc != 0)
+        return rc;
+
+    if (open_refused(sess, sess->cur_dd, attr))
+        rc = S99_DENIED;
+    else if (until && dd_retained(sess->cur_dd, opts & S99_EXTEND, until))
+        rc = S99_RETAINED;
+
+    if (rc != 0)
         ftpd_mvs_free_dd(sess);
-        return S99_DENIED;
-    }
 
     return rc;
 }
@@ -419,53 +624,87 @@ refused_reply(ftpd_session_t *sess, int rc, const char *dsn)
 }
 
 /* --------------------------------------------------------------------
-** Helper: may a member of 'dsn' be renamed?  __renmemv() allocates and
-** opens the PDS itself, so the question is put on a DD of our own ahead of
-** it.  Returns what alloc_for_open() returns.
-**
-** For a volume that is not mounted this only chooses the reply.  It is not
-** what keeps a mount request away: an operation has to name its volume or
-** work on a DD that was allocated with S99NOMNT, a check ahead of it is not
-** enough.
+** Helper: the one reply for a data set under a retention period, for the
+** command 'verb'.
 ** ----------------------------------------------------------------- */
-static int
-member_rename_check(ftpd_session_t *sess, const char *dsn)
+static void
+retained_reply(ftpd_session_t *sess, const char *verb, const char *dsn,
+               const ftpd_ret_date_t *until)
 {
-    int rc;
+    const char *what = strcmp(verb, "APPE") == 0 ? "appending" : "writing";
 
-    ftpd_acee_enter(sess);
-    rc = alloc_for_open(sess, dsn, S99_SHR, 0, 0, RACF_ATTR_UPDATE);
-    ftpd_mvs_free_dd(sess);
-    ftpd_acee_leave(sess);
+    /* 99000, 27000: the date as the DSCB has it, there is no calendar day */
+    if (!until->permanent && until->month == 0) {
+        ftpd_log(LOG_INFO, "%s: %s has the expiration date %02d%03d, refused",
+                 verb, dsn, until->year % 100, until->yday);
+        ftpd_session_reply(sess, FTP_550,
+            "%s has the expiration date %02d%03d and is not opened for %s.",
+            dsn, until->year % 100, until->yday, what);
+        return;
+    }
 
-    return rc;
+    ftpd_log(LOG_INFO, "%s: %s retained until %04d.%03d, refused",
+             verb, dsn, until->year, until->yday);
+    if (until->permanent)
+        ftpd_session_reply(sess, FTP_550,
+            "%s has a permanent retention period and is not opened for %s.",
+            dsn, what);
+    else
+        ftpd_session_reply(sess, FTP_550,
+            "%s is retained until %04d-%02d-%02d (%04d.%03d) and is not "
+            "opened for %s before then.", dsn, until->year, until->month,
+            until->day, until->year, until->yday, what);
 }
 
 /* --------------------------------------------------------------------
-** The volume list __locate() leaves in its work area: a halfword count,
-** then per volume the device type (4), the volume serial (6) and the data
-** set sequence number (2).  CATALOG takes the list in the same form.
+** Helper: the reply for a STOR or APPE that does not get its existing data
+** set open.  'rc' is what alloc_for_open() returned, 0 when it was fopen()
+** that failed.
 ** ----------------------------------------------------------------- */
-#define CATVOL_ENTRY    12
-#define CATVOL_MAX      20      /* what one work area holds */
-
-static int
-catvol_count(const LOCWORK *lw)
+static void
+open_failed_reply(ftpd_session_t *sess, int rc, const char *verb,
+                  const char *dsn, const ftpd_ret_date_t *until)
 {
-    const unsigned char *w = (const unsigned char *)lw;
-
-    return (w[0] << 8) | w[1];
+    if (rc == S99_RETAINED)
+        retained_reply(sess, verb, dsn, until);
+    else if (!refused_reply(sess, rc, dsn))
+        ftpd_session_reply(sess, FTP_550,
+            "Cannot open dataset %s for %s", dsn,
+            strcmp(verb, "APPE") == 0 ? "appending" : "writing");
 }
 
-/* Volume serial of entry i.  For an entry cataloged as "******", the
-** system residence volume, LOCATE has put the real serial here. */
-static void
-catvol_serial(const LOCWORK *lw, int i, char vol[7])
+/* --------------------------------------------------------------------
+** Helper: rename member 'from' of 'dsn' to 'to'.
+**
+** __renmemv() allocates and opens the PDS itself.  Whether the user may
+** open it, and whether the system would open it for writing without asking
+** the operator, is therefore asked on a DD of our own.  That DD is held
+** until __renmemv() has returned, and __renmemv() is given its name and
+** volume: what was checked is what gets opened.  The volume also keeps a
+** mount request away, __renmemv() then allocates with S99NOMNT.
+**
+** Returns what alloc_for_open() returns; when that is 0, *rc holds the
+** result of __renmemv().
+** ----------------------------------------------------------------- */
+static int
+member_rename(ftpd_session_t *sess, const char *dsn, const char *from,
+              const char *to, int *rc, ftpd_ret_date_t *until)
 {
-    const unsigned char *w = (const unsigned char *)lw;
+    char name[45];
+    char vol[7];
+    int arc;
 
-    memcpy(vol, w + 2 + i * CATVOL_ENTRY + 4, 6);
-    vol[6] = '\0';
+    ftpd_acee_enter(sess);
+    arc = alloc_for_open(sess, dsn, S99_SHR, 0, 0, RACF_ATTR_UPDATE, until);
+    if (arc == 0) {
+        *rc = -1;
+        if (dd_name(sess->cur_dd, name, vol) == 0)
+            *rc = __renmemv(name, vol, from, to);
+        ftpd_mvs_free_dd(sess);
+    }
+    ftpd_acee_leave(sess);
+
+    return arc;
 }
 
 /* --------------------------------------------------------------------
@@ -682,6 +921,10 @@ member_base(const char *dsn, char out[45])
 ** too: IDCAMS by name asks for the data set exclusively, and a DELE stays
 ** refused while another job uses it.
 **
+** A member of a PDS under a retention period is not deleted: that needs an
+** OPEN for output, see alloc_for_open().  Deleting a whole data set opens
+** nothing and is not asked about.
+**
 ** A member named through a catalog alias is deleted under the real name,
 ** see member_base().  DELETE of an alias as a whole keeps the alias name:
 ** it removes the alias and leaves the data set.
@@ -692,7 +935,7 @@ member_base(const char *dsn, char out[45])
 ** ----------------------------------------------------------------- */
 static int
 delete_on_dd(ftpd_session_t *sess, const char *dsn, const char *member,
-             int *cc)
+             int *cc, ftpd_ret_date_t *until)
 {
     char cmd[128];
     char base[45];
@@ -704,7 +947,8 @@ delete_on_dd(ftpd_session_t *sess, const char *dsn, const char *member,
         ** data set */
         member_base(dsn, base);
         dsn = base;
-        rc = alloc_for_open(sess, dsn, S99_OLD, 0, 0, RACF_ATTR_UPDATE);
+        rc = alloc_for_open(sess, dsn, S99_OLD, 0, 0, RACF_ATTR_UPDATE,
+                            until);
     } else {
         rc = alloc_existing(dsn, S99_OLD, 0, 0, sess->cur_dd);
     }
@@ -824,6 +1068,7 @@ rename_dataset(ftpd_session_t *sess, const char *src, const char *dsn,
                char vol[7])
 {
     struct catlist *cl = NULL;
+    const JFCB *jfcb;
     LOCWORK lw;
     DSCB dscb;
     enum ren_rc result = REN_OK;
@@ -835,6 +1080,19 @@ rename_dataset(ftpd_session_t *sess, const char *src, const char *dsn,
     rc = alloc_existing(src, S99_OLD, 0, 0, sess->cur_dd);
     if (rc != 0)
         return rc == S99_NOVOL ? REN_NOVOL : REN_NOALLOC;
+
+    /* The count of __locate() stops at CATVOL_MAX, for a longer list as
+    ** well (#509): only the JFCB of the DD tells that there are more. */
+    jfcb = dd_jfcb(sess->cur_dd);
+    if (!jfcb) {
+        ftpd_log(LOG_ERROR, "%s: no JFCB for %s", __func__, src);
+        result = REN_NOALLOC;
+        goto done;
+    }
+    if ((unsigned char)jfcb->jfcbnvol > CATVOL_MAX) {
+        result = REN_TOOMANY;
+        goto done;
+    }
 
     memset(&lw, 0, sizeof(lw));
     if (__locate(src, &lw) != 0) {
@@ -1794,13 +2052,81 @@ send_pds_entry(ftpd_session_t *sess, PDSLIST *pd, int nlst,
     }
 }
 
-/* Name at index i of a __listds() result, NULL at its end. */
-static const char *
-ds_name_at(void *ctx, int i)
-{
-    DSLIST **dsl = ctx;
+/* One data set listing, handed to the callbacks of the catalog walk. */
+struct dslist_run {
+    ftpd_session_t  *sess;
+    const char      *filter;        /* NULL: the whole level            */
+    int             has_wildcard;
+    int             nlst;
+    int             opened;         /* 150 sent, data connection open   */
+    int             no_data;        /* 425 sent                         */
+    int             locate_rc;      /* LOCATE failed, 0 for none        */
+};
 
-    return dsl[i] ? dsl[i]->dsn : NULL;
+/* After a shutdown or a lost data connection nothing more is read. */
+static int
+dslist_stop(void *ctx)
+{
+    struct dslist_run *run = ctx;
+
+    if (run->sess->server->flags & FTPD_QUIESCE)
+        return 1;
+    /* data_failed is that of the last transfer until this one is open */
+    return run->opened && run->sess->data_failed;
+}
+
+/* One catalog entry of the level.  The data connection is opened with the
+** first data set that is shown, so that a listing that shows none can still
+** be answered 550 (#344). */
+static int
+dslist_entry(void *ctx, int type, const char *name)
+{
+    struct dslist_run *run = ctx;
+    ftpd_session_t *sess = run->sess;
+    DSLIST ds;
+    int rc;
+
+    if (type != FTPD_CAT_NONVSAM)
+        return 0;
+    if (!ftpd_lvl_keep(run->filter, run->has_wildcard, name))
+        return 0;
+
+    if (run->nlst) {
+        memset(&ds, 0, sizeof(ds));
+        strncpy(ds.dsn, name, sizeof(ds.dsn) - 1);
+    } else {
+        rc = ftpd_dsl_fill(name, &ds);
+        if (rc == 8)
+            return 0;               /* uncataloged since the search */
+        if (rc != 0) {
+            run->locate_rc = rc;
+            ftpd_log(LOG_ERROR, "LIST: LOCATE %s failed, rc=%d", name, rc);
+            return 1;
+        }
+    }
+
+    if (!run->opened) {
+        ftpd_session_reply(sess, FTP_150,
+                           "Opening data connection for file list");
+        if (ftpd_data_open(sess) != 0) {
+            run->no_data = 1;
+            ftpd_session_reply(sess, FTP_425,
+                               "Cannot open data connection");
+            return 1;
+        }
+        run->opened = 1;
+
+        /* List header (z/OS format) */
+        if (!run->nlst) {
+            ftpd_data_printf(sess,
+                "Volume Unit    Referred Ext Used Recfm "
+                "Lrecl BlkSz Dsorg Dsname\r\n");
+        }
+    }
+
+    send_ds_entry(sess, &ds, run->nlst, sess->mvs_cwd);
+
+    return sess->data_failed;
 }
 
 /* --------------------------------------------------------------------
@@ -1934,7 +2260,8 @@ ftpd_mvs_list(ftpd_session_t *sess, const char *arg, int nlst)
         pds = NULL;
         list_errno = 0;
         ftpd_acee_enter(sess);
-        arc = alloc_for_open(sess, prefix, S99_SHR, 0, 0, RACF_ATTR_READ);
+        arc = alloc_for_open(sess, prefix, S99_SHR, 0, 0, RACF_ATTR_READ,
+                             NULL);
         if (arc == 0) {
             char ddfile[16];
 
@@ -1970,7 +2297,10 @@ ftpd_mvs_list(ftpd_session_t *sess, const char *arg, int nlst)
         ** find a single exact dataset), fall back to DSCB lookup.
         */
         recfm[0] = '\0';
-        /* No identity window -- see the other __listds() below for why.
+        /* No identity window.  __listds() is not the plain catalog read it
+        ** looks like: it LINKs IDCAMS into this task, which sees whatever
+        ** ASXBSENV holds, but LISTC performs no per-entry data set
+        ** authorization, so a window would change nothing (#123).
         **
         ** NULL here also means "ran out of storage" (errno ENOMEM, #118),
         ** and that must not fall through to the DSCB lookup and a normal
@@ -2038,13 +2368,11 @@ ftpd_mvs_list(ftpd_session_t *sess, const char *arg, int nlst)
         __freepd(&pds);
     } else {
         /* --- Dataset listing --- */
-        DSLIST **dsl;
+        struct dslist_run run;
+        ftpd_cat_t cat;
         char level[FTPD_MAX_DSN_LEN + 2];
         int has_filter;
-        int has_wildcard;
-        int shown;
-        int i;
-        int list_errno;
+        int wrc;
 
         /* Determine if we need to filter results.
         ** "ls *" was normalized to no-arg above (prefix == cwd).
@@ -2054,8 +2382,6 @@ ftpd_mvs_list(ftpd_session_t *sess, const char *arg, int nlst)
         **   - without wildcards: prefix match on resolved name
         */
         has_filter = (arg && arg[0] && strcmp(arg, "*") != 0);
-        has_wildcard = (has_filter &&
-                        (strchr(arg, '*') || strchr(arg, '%')));
 
         /* The catalog level to read is the one that holds what the filter
         ** can match, which is not the working directory when the name is
@@ -2067,94 +2393,79 @@ ftpd_mvs_list(ftpd_session_t *sess, const char *arg, int nlst)
         if (has_filter)
             ftpd_lvl_of(prefix, level, sizeof(level));
 
-        /* No identity window here, and that is measured rather than assumed
-        ** -- the "confirm on TK5" this comment used to carry was confirmed
-        ** on 2026-09-07 (#123).
-        **
-        ** __listds() is not the plain catalog read it looks like.  libc370
-        ** routes it __listds() -> __listc() -> idcams(" LISTC LEVEL(...)"),
-        ** and idcams() LINKs IDCAMS into this very task, so IDCAMS does see
-        ** whatever ASXBSENV holds.  A window would therefore reach it.
-        **
-        ** It would have nothing to act on.  LISTC LEVEL performs no
-        ** per-entry data set authorization: on a stand where the started
-        ** task is an ordinary unprivileged userid, a session listed
-        ** SYS1.SECURE. (profile NONE for every group but RAKFADM) and got
-        ** both members back, under the STC identity and under the session's
-        ** alike -- while RETR of the same member was refused 550.
-        **
-        ** That is not a leak, it is how MVS works: a catalog LEVEL listing
-        ** returns names, and RACF DATASET profiles gate access rather than
-        ** catalog enumeration.  LISTC ENTRIES from TSO answers the same for
-        ** a data set you cannot read, and ISPF 3.4 shows it too.  The
-        ** boundary that matters sits one level in and is already enforced --
-        ** the member listing via __listpd() above, and the content via
-        ** RETR, both check and both run under the session ACEE.
-        **
-        ** So the original conclusion stands; only its reasoning was a guess.
-        ** Do not "fix" this by adding a window: it costs an address-space
-        ** wide ENQ per LIST and changes nothing.  #123's RAKF refusal named
-        ** for the started task does not come from here -- ruled out, along
-        ** with __locate(), by the same run. */
-        errno = 0;
-        dsl = __listds(level, "NONVSAM VOLUME", NULL);
-        list_errno = errno;
+        memset(&run, 0, sizeof(run));
+        run.sess = sess;
+        run.filter = has_filter ? prefix : NULL;
+        run.has_wildcard = (has_filter &&
+                            (strchr(arg, '*') || strchr(arg, '%')));
+        run.nlst = nlst;
 
-        /* NULL with ENOMEM is a storage shortage, not an empty level
-        ** (#118): answer it before the __locate() second opinion below
-        ** turns it into an empty listing and 226.  errno is cleared above
-        ** so a stale ENOMEM cannot misreport an empty level. */
-        if (ftpd_list_nomem(dsl, list_errno)) {
-            ftpd_log(LOG_ERROR, "LIST: out of storage listing %s",
-                     level);
+        /* The names come from the generic locate that LISTC LEVEL itself
+        ** issues, not from __listds(): IDCAMS stops at 1453 catalog entries
+        ** of any type and says nothing (#514).  ftpd_cat_walk() asks again
+        ** under longer prefixes until it has them all, and the entries are
+        ** sent as they arrive, so the storage used does not grow with the
+        ** level.
+        **
+        ** No identity window: the search performs no per-entry data set
+        ** authorization.  RACF DATASET profiles gate access, not catalog
+        ** enumeration -- ISPF 3.4 shows the name of a data set you cannot
+        ** read, too.  Measured with LISTC (#123) and with the search itself
+        ** (#514).  The boundary that matters sits one level in and is
+        ** enforced there: the member listing via __listpd() above, and the
+        ** content via RETR, both check and both run under the session ACEE.
+        ** A window would cost an address-space wide ENQ per LIST. */
+        memset(&cat, 0, sizeof(cat));
+        cat.ask = ftpd_dsl_ask;
+        cat.stop = dslist_stop;
+        cat.entry = dslist_entry;
+        cat.ctx = &run;
+        cat.area = malloc(FTPD_CAT_AREALEN);
+        if (!cat.area) {
+            ftpd_log(LOG_ERROR, "LIST: out of storage listing %s", level);
             ftpd_session_reply(sess, FTP_451,
-                               "Insufficient storage to list %s.",
-                               level);
+                               "Insufficient storage to list %s.", level);
             return 0;
         }
 
-        /* An empty level, and a level that holds nothing the filter lets
-        ** through, both come to the same answer.  It is given before the
-        ** data connection exists: a client that got 150 and then 226 for an
-        ** empty list was left waiting for a line (#344).  This also
-        ** replaces the __locate() second opinion that used to tell a level
-        ** that is cataloged and empty (an empty listing, 226) from one that
-        ** is not (550): neither shows a data set, and 550 is what z/OS FTP
-        ** says for both. */
-        shown = 0;
-        if (dsl && ftpd_lvl_first(has_filter ? prefix : NULL, has_wildcard,
-                                  ds_name_at, dsl) >= 0)
-            shown = 1;
-        if (shown == 0) {
-            if (dsl) __freeds(&dsl);
-            ftpd_session_reply(sess, FTP_550, "No data sets found.");
+        wrc = ftpd_cat_walk(&cat, level);
+        free(cat.area);
+        if (wrc == FTPD_CAT_FAIL)
+            ftpd_log(LOG_ERROR, "LIST: catalog search under %s failed, "
+                     "rc=%d reason=%08X", level, cat.rc, cat.reason);
+
+        if (run.no_data)
+            return 0;               /* 425 already sent */
+
+        if (!run.opened) {
+            /* Nothing was sent.  An empty level, and a level that holds
+            ** nothing the filter lets through, both come to the same answer,
+            ** given before the data connection exists: a client that got 150
+            ** and then 226 for an empty list was left waiting for a line
+            ** (#344). */
+            if (wrc == FTPD_CAT_FAIL || run.locate_rc != 0)
+                ftpd_session_reply(sess, FTP_451,
+                                   "Cannot read the catalog for %s.", level);
+            else if (wrc == FTPD_CAT_STOP)
+                ftpd_session_reply(sess, FTP_451,
+                                   "Transfer aborted: FTPD is shutting "
+                                   "down.");
+            else
+                ftpd_session_reply(sess, FTP_550, "No data sets found.");
             return 0;
         }
 
-        /* Open data connection */
-        ftpd_session_reply(sess, FTP_150,
-                           "Opening data connection for file list");
-        if (ftpd_data_open(sess) != 0) {
-            __freeds(&dsl);
-            ftpd_session_reply(sess, FTP_425,
-                               "Cannot open data connection");
+        /* A listing that is not complete is never answered 226.  A lost
+        ** data connection and a shutdown are answered 426 below. */
+        if ((wrc == FTPD_CAT_FAIL || run.locate_rc != 0) &&
+            !sess->data_failed) {
+            ftpd_data_close(sess);
+            ftpd_session_reply(sess, FTP_451,
+                               "Cannot read the catalog for %s.", level);
             return 0;
         }
-
-        /* List header (z/OS format) */
-        if (!nlst) {
-            ftpd_data_printf(sess,
-                "Volume Unit    Referred Ext Used Recfm "
-                "Lrecl BlkSz Dsorg Dsname\r\n");
-        }
-
-        for (i = 0; dsl[i] && !sess->data_failed; i++) {
-            if (!ftpd_lvl_keep(has_filter ? prefix : NULL, has_wildcard,
-                               dsl[i]->dsn))
-                continue;
-            send_ds_entry(sess, dsl[i], nlst, sess->mvs_cwd);
-        }
-        __freeds(&dsl);
+        if (wrc == FTPD_CAT_STOP)
+            sess->data_failed = 1;  /* stopped between two lines */
     }
 
     ftpd_data_close(sess);
@@ -2284,7 +2595,7 @@ member_exists(ftpd_session_t *sess, const char *dsn, const char *member)
         mf.want[i] = member[i];
 
     ftpd_acee_enter(sess);
-    rc = alloc_for_open(sess, dsn, S99_SHR, 0, 0, RACF_ATTR_READ);
+    rc = alloc_for_open(sess, dsn, S99_SHR, 0, 0, RACF_ATTR_READ, NULL);
     if (rc == 0) {
         char ddfile[16];
 
@@ -2379,7 +2690,7 @@ ftpd_mvs_retr(ftpd_session_t *sess, const char *arg)
     **
     ** The DD is allocated once, here, and opened by its name. */
     ftpd_acee_enter(sess);
-    rc = alloc_for_open(sess, dsn, S99_SHR, 0, 0, RACF_ATTR_READ);
+    rc = alloc_for_open(sess, dsn, S99_SHR, 0, 0, RACF_ATTR_READ, NULL);
     ftpd_acee_leave(sess);
     if (refused_reply(sess, rc, dsn))
         return 0;
@@ -2980,7 +3291,7 @@ ftpd_mvs_scratch(ftpd_session_t *sess, const char *dsn)
     if (!dsn || !dsn[0])
         return -1;
 
-    rc = delete_on_dd(sess, dsn, "", &cc);
+    rc = delete_on_dd(sess, dsn, "", &cc, NULL);
     if (rc != 0) {
         ftpd_log_wto("FTPD073W COULD NOT SCRATCH %s, NOT ALLOCATED", dsn);
         return rc;
@@ -2993,37 +3304,6 @@ ftpd_mvs_scratch(ftpd_session_t *sess, const char *dsn)
         ftpd_log_wto("FTPD074I SCRATCHED %s AFTER A FAILED TRANSFER", dsn);
 
     return rc;
-}
-
-/* --------------------------------------------------------------------
-** Is this data set still under a retention period?
-**
-** OPEN for output of a data set whose expiration date has not passed does not
-** write: it raises IEC507D and the thread waits for an operator reply that
-** nobody sends (#198).  Asking the DSCB first lets STOR and APPE answer 550
-** instead.  The DSCB of the base data set decides, for a PDS member as well:
-** a PDS that MKD created under SITE RETPD refuses its first member too.
-**
-** Returns 1 and the date when retained.  0 when it is not -- and when the
-** DSCB cannot be read, in which case the OPEN does what it always did.
-** ----------------------------------------------------------------- */
-static int
-retention_active(const char *dsn, LOCWORK *lw, ftpd_ret_date_t *until)
-{
-    DSCB dscb;
-    time_t now;
-    struct tm tm;
-
-    memset(&dscb, 0, sizeof(dscb));
-    if (__dscbdv(dsn, lw->volser, &dscb) != 0)
-        return 0;
-
-    now = time(NULL);
-    if (localtime_r(&now, &tm) == NULL)
-        return 0;
-
-    return ftpd_ret_unexpired((const unsigned char *)dscb.dscb1.expdt,
-                              tm.tm_year + 1900, tm.tm_yday + 1, until);
 }
 
 /* --------------------------------------------------------------------
@@ -3064,6 +3344,7 @@ mvs_store(ftpd_session_t *sess, const char *arg, int append)
     long cut = 0;               /* TYPE A: lines cut to fit a record         */
     int too_long = 0;           /* TYPE A: a line did not fit, no TRUNCATE   */
     const char *mode;
+    ftpd_ret_date_t until;
 
     if (!arg || !arg[0]) {
         ftpd_session_reply(sess, FTP_501, "Missing dataset name");
@@ -3122,36 +3403,55 @@ mvs_store(ftpd_session_t *sess, const char *arg, int append)
         return 0;
     }
 
-    /* A data set under a retention period is not opened for output without
-    ** the operator's say-so (IEC507D), and the session thread would wait for
-    ** it.  Refuse here, before the OPEN, for STOR and APPE alike (#198). */
-    if (ds_exists) {
-        ftpd_ret_date_t until;
+    /* The UPDATE check above covers writing; a new name needs more. */
+    if (!ds_exists && check_create_access(sess, dsn) != 0)
+        return 0;
 
-        if (retention_active(dsn, &lw, &until)) {
-            if (until.open_ended)
-                ftpd_log(LOG_INFO, "%s: %s has the expiration date 99000, "
-                         "refused", verb, dsn);
-            else
-                ftpd_log(LOG_INFO, "%s: %s retained until %04d.%03d, refused",
-                         verb, dsn, until.year, until.yday);
-            if (until.open_ended)
-                ftpd_session_reply(sess, FTP_550,
-                    "%s has the expiration date 99000 and is not opened "
-                    "for %s.", dsn, append ? "appending" : "writing");
-            else if (until.permanent)
-                ftpd_session_reply(sess, FTP_550,
-                    "%s has a permanent retention period and is not opened "
-                    "for %s.", dsn, append ? "appending" : "writing");
-            else
-                ftpd_session_reply(sess, FTP_550,
-                    "%s is retained until %04d-%02d-%02d (%04d.%03d) and is "
-                    "not opened for %s before then.", dsn, until.year,
-                    until.month, until.day, until.year, until.yday,
-                    append ? "appending" : "writing");
+    if (member[0])
+        snprintf(fname, sizeof(fname), "'%s(%s)'", dsn, member);
+    else
+        snprintf(fname, sizeof(fname), "'%s'", dsn);
+    snprintf(sess->xfer_name, sizeof(sess->xfer_name), "%s", fname);
+
+    /* "ab" only where there is something to extend: an existing sequential
+    ** data set.  A new data set and a new member are written from the start,
+    ** and the PDS member case was refused above. */
+    mode = (append && ds_exists && !member[0]) ? "ab" : "wb";
+
+    /* The order of what follows: nothing is created or opened for output
+    ** before the data connection stands.  An OPEN for output empties what
+    ** is there, so a STOR that ends in 425 must not have got that far (#516).
+    ** The 125 goes ahead of the connection, a client in passive mode may
+    ** connect only once it has it.
+    **
+    ** What would refuse an existing data set is asked ahead of the 125 as
+    ** well, so a refusal stays a 550 of its own.  The DD is released again:
+    ** it is not held while FTPD waits for the client, and the question is
+    ** put once more at the OPEN. */
+    if (ds_exists) {
+        ftpd_acee_enter(sess);
+        rc = alloc_for_open(sess, dsn, member[0] ? S99_SHR : S99_OLD,
+                            mode[0] == 'a' ? S99_EXTEND : 0, 0,
+                            RACF_ATTR_UPDATE, &until);
+        ftpd_mvs_free_dd(sess);
+        ftpd_acee_leave(sess);
+        if (rc != 0) {
+            open_failed_reply(sess, rc, verb, dsn, &until);
             return 0;
         }
     }
+
+    ftpd_session_reply(sess, FTP_125, "%s data set %s",
+                       append ? "Appending to" : "Storing",
+                       member[0] ? arg : dsn);
+
+    if (ftpd_data_open(sess) != 0) {
+        ftpd_session_reply(sess, FTP_425,
+                           "Cannot open data connection");
+        return 0;
+    }
+
+    /* From here on a failure closes the data connection before the reply. */
 
     /* Step 1: If dataset doesn't exist, create it via __dsalcf():
     ** SVC 99 allocation, then __dsfree() to release the DD.  Step 2
@@ -3169,10 +3469,6 @@ mvs_store(ftpd_session_t *sess, const char *arg, int append)
         char spc[16];
         char ddname[9];
         int  n;
-
-        /* The UPDATE check above covers writing; a new name needs more. */
-        if (check_create_access(sess, dsn) != 0)
-            return 0;
 
         n = snprintf(opts, sizeof(opts),
             "DSN=%s;DISP=(NEW,CATLG,DELETE);DSORG=PS;RECFM=%s;"
@@ -3220,6 +3516,7 @@ mvs_store(ftpd_session_t *sess, const char *arg, int append)
 
         if (rc != 0) {
             ftpd_log(LOG_ERROR, "%s: __dsalcf failed rc=%d", verb, rc);
+            ftpd_data_close(sess);
             ftpd_session_reply(sess, FTP_550,
                 "Cannot allocate dataset %s", dsn);
             return 0;
@@ -3242,56 +3539,49 @@ mvs_store(ftpd_session_t *sess, const char *arg, int append)
     ** decision, and silently shrinking it to whatever this transfer happened
     ** to contain is not FTPD's call to make.
     **
-    ** SITE RETPD goes on the same DD, see alloc_existing(). */
+    ** SITE RETPD goes on the same DD, see alloc_existing().
+    **
+    ** A data set under a retention period is refused here, before the OPEN,
+    ** for STOR and APPE alike (#198).  One created above has no expiration
+    ** date yet, OPEN writes it.  So a retained data set is never one of this
+    ** command's, and is not scratched.
+    **
+    ** The DD is allocated, asked and opened in one identity window. */
+    fp = NULL;
     ftpd_acee_enter(sess);
     rc = alloc_for_open(sess, dsn, member[0] ? S99_SHR : S99_OLD,
-                        allocated_new ? S99_RLSE : 0,
+                        (allocated_new ? S99_RLSE : 0)
+                            | (mode[0] == 'a' ? S99_EXTEND : 0),
                         allocated_new ? sess->alloc.retpd : 0,
-                        RACF_ATTR_UPDATE);
+                        RACF_ATTR_UPDATE, &until);
+    if (rc == 0) {
+        if (member[0])
+            snprintf(ddfile, sizeof(ddfile), "DD:%s(%s)", sess->cur_dd,
+                     member);
+        else
+            snprintf(ddfile, sizeof(ddfile), "DD:%s", sess->cur_dd);
+
+        ftpd_log(LOG_INFO, "%s: fopen('%s', '%s') for %s new=%d", verb,
+                 ddfile, mode, fname, allocated_new);
+
+        /* under the user's security environment, as the allocation is */
+        fp = fopen(ddfile, mode);
+    }
     ftpd_acee_leave(sess);
-    if (rc != 0) {
-        if (allocated_new) {
+
+    if (fp == NULL) {
+        ftpd_mvs_free_dd(sess);
+        ftpd_data_close(sess);
+        /* What this command created is not left behind, empty.  A data set
+        ** that is retained here is not that one, which has no expiration
+        ** date yet: somebody else's, it stays. */
+        if (allocated_new && rc != S99_RETAINED) {
             ftpd_mvs_scratch(sess, dsn);
             ftpd_session_reply(sess, FTP_550,
                 "Cannot allocate dataset %s", dsn);
-        } else if (rc == S99_NOVOL) {
-            novol_reply(sess, dsn);
-        } else if (rc == S99_DENIED) {
-            denied_reply(sess, dsn);
         } else {
-            ftpd_session_reply(sess, FTP_550,
-                "Cannot open dataset %s for %s", dsn,
-                append ? "appending" : "writing");
+            open_failed_reply(sess, rc, verb, dsn, &until);
         }
-        return 0;
-    }
-
-    if (member[0]) {
-        snprintf(fname, sizeof(fname), "'%s(%s)'", dsn, member);
-        snprintf(ddfile, sizeof(ddfile), "DD:%s(%s)", sess->cur_dd, member);
-    } else {
-        snprintf(fname, sizeof(fname), "'%s'", dsn);
-        snprintf(ddfile, sizeof(ddfile), "DD:%s", sess->cur_dd);
-    }
-    snprintf(sess->xfer_name, sizeof(sess->xfer_name), "%s", fname);
-
-    /* "ab" only where there is something to extend: an existing sequential
-    ** data set.  A new data set and a new member are written from the start,
-    ** and the PDS member case was refused above. */
-    mode = (append && ds_exists && !member[0]) ? "ab" : "wb";
-
-    ftpd_log(LOG_INFO, "%s: fopen('%s', '%s') for %s new=%d", verb, ddfile,
-             mode, fname, allocated_new);
-
-    /* Switch to user's security environment for fopen */
-    ftpd_acee_enter(sess);
-    fp = fopen(ddfile, mode);
-    ftpd_acee_leave(sess);
-    if (fp == NULL) {
-        ftpd_mvs_free_dd(sess);
-        ftpd_session_reply(sess, FTP_550,
-            "Cannot open dataset %s for %s", dsn,
-            append ? "appending" : "writing");
         return 0;
     }
 
@@ -3314,19 +3604,6 @@ mvs_store(ftpd_session_t *sess, const char *arg, int append)
         sess->cur_new_dsn[sizeof(sess->cur_new_dsn) - 1] = '\0';
     }
 
-    ftpd_session_reply(sess, FTP_125, "%s data set %s",
-                       append ? "Appending to" : "Storing",
-                       member[0] ? arg : dsn);
-
-    if (ftpd_data_open(sess) != 0) {
-        sess->cur_new_dsn[0] = '\0';
-        fclose(fp);
-        sess->cur_file = NULL;
-        ftpd_session_reply(sess, FTP_425,
-                           "Cannot open data connection");
-        return 0;
-    }
-
     total = 0;
     recpos = 0;
     is_fixed = (fp->recfm & _FILE_RECFM_TYPE) == _FILE_RECFM_F;
@@ -3336,43 +3613,42 @@ mvs_store(ftpd_session_t *sess, const char *arg, int append)
                   sess->type == XFER_TYPE_A ? 'A' : 'E',
              fp->lrecl, fp->blksize, fp->recfm);
 
-    if (sess->type == XFER_TYPE_I) {
+    if (sess->type != XFER_TYPE_A) {
         /* ---------------------------------------------------------------
+        ** TYPE I and TYPE E: the bytes go to the data set as they come.
         ** Binary mode: exact mvsMF dsapi.c pattern (lines 1013-1054).
         ** Accumulate into eff_lrecl-sized records, fwrite+fflush each.
         ** recv directly into record_buffer, limited to space remaining.
         ** --------------------------------------------------------------- */
         int is_undefined =
             (fp->recfm & _FILE_RECFM_TYPE) == _FILE_RECFM_U;
+        const char *kind = sess->type == XFER_TYPE_I ? "BIN" : "EBC";
         size_t eff_lrecl = stor_eff_lrecl(fp);
-        char *record_buffer;
+        char *record_buffer = NULL;
         size_t record_pos = 0;
         int recnum = 0;
 
-        if (eff_lrecl == 0) {
-            sess->cur_new_dsn[0] = '\0';
-            fclose(fp);
-            sess->cur_file = NULL;
-            ftpd_data_close(sess);
-            ftpd_session_reply(sess, FTP_550,
-                "Dataset has zero record length");
-            return 0;
-        }
+        if (eff_lrecl > 0)
+            record_buffer = calloc(1, eff_lrecl);
 
-        record_buffer = calloc(1, eff_lrecl);
+        /* Nothing can be stored, so no way on from here may end in a 250:
+        ** the client would delete its copy (#512). */
         if (!record_buffer) {
             sess->cur_new_dsn[0] = '\0';
             fclose(fp);
             sess->cur_file = NULL;
             ftpd_data_close(sess);
-            ftpd_session_reply(sess, FTP_550,
+            if (allocated_new)
+                ftpd_mvs_scratch(sess, dsn);
+            ftpd_session_reply(sess, FTP_550, eff_lrecl == 0 ?
+                "Dataset has zero record length" :
                 "Memory allocation failed");
             return 0;
         }
 
         ftpd_log(LOG_INFO,
-                 "%s BIN: start eff_lrecl=%lu recfm=0x%02X%s",
-                 verb, (unsigned long)eff_lrecl, fp->recfm,
+                 "%s %s: start eff_lrecl=%lu recfm=0x%02X%s",
+                 verb, kind, (unsigned long)eff_lrecl, fp->recfm,
                  is_undefined ? " (U)" : "");
 
         /* Recv directly into record_buffer, limited to space left */
@@ -3412,10 +3688,10 @@ mvs_store(ftpd_session_t *sess, const char *arg, int append)
         free(record_buffer);
 
         ftpd_log(LOG_INFO,
-                 "%s BIN: done total=%ld records=%d eff_lrecl=%lu",
-                 verb, total, recnum, (unsigned long)eff_lrecl);
+                 "%s %s: done total=%ld records=%d eff_lrecl=%lu",
+                 verb, kind, total, recnum, (unsigned long)eff_lrecl);
     }
-    else if (sess->type == XFER_TYPE_A) {
+    else {
         /* ---------------------------------------------------------------
         ** ASCII mode: buffer until CRLF, translate, write records.
         ** --------------------------------------------------------------- */
@@ -3508,52 +3784,6 @@ mvs_store(ftpd_session_t *sess, const char *arg, int append)
             }
             if (stor_put(recbuf, recpos, fp, &io_errno) != 0)
                 io_err = 1;
-        }
-    }
-    else {
-        /* ---------------------------------------------------------------
-        ** TYPE E: EBCDIC as-is, same record accumulation as binary.
-        ** --------------------------------------------------------------- */
-        int is_undefined =
-            (fp->recfm & _FILE_RECFM_TYPE) == _FILE_RECFM_U;
-        size_t eff_lrecl = stor_eff_lrecl(fp);
-        char *record_buffer;
-        size_t record_pos = 0;
-
-        if (eff_lrecl > 0) {
-            record_buffer = calloc(1, eff_lrecl);
-        } else {
-            record_buffer = NULL;
-        }
-
-        if (record_buffer) {
-            while (1) {
-                size_t space = eff_lrecl - record_pos;
-                int n = ftpd_data_recv(sess,
-                            record_buffer + record_pos, (int)space);
-                if (n < 0) cut_off = 1;
-                if (n <= 0) break;
-                total += n;
-                record_pos += n;
-
-                if (record_pos >= eff_lrecl) {
-                    if (stor_put(record_buffer, record_pos, fp, &io_errno) != 0) {
-                        io_err = 1;
-                        break;
-                    }
-                    record_pos = 0;
-                }
-            }
-            if (!io_err && !cut_off && record_pos > 0) {
-                if (!is_undefined) {
-                    memset(record_buffer + record_pos, 0x00,
-                           eff_lrecl - record_pos);
-                    record_pos = eff_lrecl;
-                }
-                if (stor_put(record_buffer, record_pos, fp, &io_errno) != 0)
-                    io_err = 1;
-            }
-            free(record_buffer);
         }
     }
 
@@ -3728,6 +3958,7 @@ ftpd_mvs_dele(ftpd_session_t *sess, const char *arg)
     char dsn[FTPD_MAX_DSN_LEN + 2];
     char member[FTPD_MAX_MBR_LEN + 1];
     LOCWORK lw;
+    ftpd_ret_date_t until;
     int rc;
     int cc = 0;
 
@@ -3757,7 +3988,11 @@ ftpd_mvs_dele(ftpd_session_t *sess, const char *arg)
         return 0;
     }
 
-    rc = delete_on_dd(sess, dsn, member, &cc);
+    rc = delete_on_dd(sess, dsn, member, &cc, &until);
+    if (rc == S99_RETAINED) {
+        retained_reply(sess, "DELE", dsn, &until);
+        return 0;
+    }
     if (refused_reply(sess, rc, dsn))
         return 0;
     if (rc != 0) {
@@ -3869,7 +4104,7 @@ ftpd_mvs_rmd(ftpd_session_t *sess, const char *arg)
         return 0;
     }
 
-    rc = delete_on_dd(sess, dsn, "", &cc);
+    rc = delete_on_dd(sess, dsn, "", &cc, NULL);
     if (rc == S99_NOVOL) {
         novol_reply(sess, dsn);
         return 0;
@@ -3965,10 +4200,11 @@ ftpd_mvs_rnto(ftpd_session_t *sess, const char *arg)
     char tmember[FTPD_MAX_MBR_LEN + 1];
     char src[FTPD_MAX_DSN_LEN + 2];
     char smember[FTPD_MAX_MBR_LEN + 1];
-    char base[45];
     LOCWORK lw;
     char vol[7] = "";
     enum ren_rc ren;
+    ftpd_ret_date_t until;
+    int arc;
     int rc;
 
     if (!sess->rnfr_path[0]) {
@@ -4027,26 +4263,28 @@ ftpd_mvs_rnto(ftpd_session_t *sess, const char *arg)
         /* __renmemv() allocates, opens, STOWs and closes the PDS, so it
         ** carries its own existence checks — rc 8 for a missing source and
         ** rc 4 for an occupied target are exactly the two answers __locate()
-        ** could never give here (#92).  It is given the volume, and so
-        ** allocates with S99NOMNT. */
-        if (refused_reply(sess, member_rename_check(sess, dsn), dsn)) {
+        ** could never give here (#92). */
+        arc = member_rename(sess, dsn, smember, tmember, &rc, &until);
+        if (arc == S99_RETAINED) {
+            retained_reply(sess, "RNTO", dsn, &until);
+            sess->rnfr_path[0] = '\0';
+            return 0;
+        }
+        if (refused_reply(sess, arc, dsn)) {
             sess->rnfr_path[0] = '\0';
             return 0;
         }
 
-        memset(&lw, 0, sizeof(lw));
-        if (__locate(dsn, &lw) != 0) {
-            ftpd_session_reply(sess, FTP_550,
-                "Rename fails: %s does not exist.", dsn);
-            sess->rnfr_path[0] = '\0';
-            return 0;
+        if (arc != 0) {
+            memset(&lw, 0, sizeof(lw));
+            if (__locate(dsn, &lw) != 0) {
+                ftpd_session_reply(sess, FTP_550,
+                    "Rename fails: %s does not exist.", dsn);
+                sess->rnfr_path[0] = '\0';
+                return 0;
+            }
+            rc = -1;    /* not allocated, nothing was renamed */
         }
-        catvol_serial(&lw, 0, vol);
-
-        ftpd_acee_enter(sess);
-        member_base(dsn, base);
-        rc = __renmemv(base, vol, smember, tmember);
-        ftpd_acee_leave(sess);
 
         switch (rc) {
         case 0:
@@ -4062,8 +4300,8 @@ ftpd_mvs_rnto(ftpd_session_t *sess, const char *arg)
                 "Rename fails: %s(%s) does not exist.", dsn, smember);
             break;
         default:
-            ftpd_log(LOG_ERROR, "%s: __renmemv(%s,%s,%s,%s) rc=%d",
-                     __func__, dsn, vol, smember, tmember, rc);
+            ftpd_log(LOG_ERROR, "%s: rename %s(%s) to %s(%s) rc=%d",
+                     __func__, dsn, smember, dsn, tmember, rc);
             ftpd_session_reply(sess, FTP_550,
                 "Rename of %s(%s) to %s(%s) failed.",
                 dsn, smember, dsn, tmember);

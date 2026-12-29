@@ -384,10 +384,22 @@ routine of the C library takes at most LRECL minus 8, so the first
 #cmd("451 Requested action aborted: local error in processing"), also for a
 file of 100 bytes, and the data set stayed empty. Since FTPD 1.3.4 the transfer
 is accepted. A spanned data set with a record length of 8 or less has no room
-for data, and the transfer is answered with #cmd("550 Dataset has zero record length").
+for data: nothing can be stored in it, as the next paragraph describes.
 
-If the data set reports no length at all (the record length is zero, or the
-block size is zero for format U), the limit is 32767 bytes, the size of the
+#idx("550", "zero record length")#idx("550", "Memory allocation failed")
+*Nothing can be stored.* A #cmd("STOR") or #cmd("APPE") in #cmd("TYPE I") or
+#cmd("TYPE E") stores nothing when the data set has no usable record length, or
+when FTPD has no storage for the record buffer. The reply is
+#cmd("550 Dataset has zero record length") or
+#cmd("550 Memory allocation failed"), after the #cmd("125"). A data set that the
+command created is deleted. A sequential data set that existed is not deleted,
+but after a #cmd("STOR") it is empty, because FTPD opens it for output first.
+In #cmd("TYPE E") these replies come since FTPD 1.4.0. FTPD 1.3.4 answered
+#cmd("250 Transfer completed successfully.") there in both cases, and in both
+types it left a data set that it had created behind, empty.
+
+In a text transfer, if the data set reports no length at all (the record length
+is zero, or the block size is zero for format U), the limit is 32767 bytes, the size of the
 buffer. A variable data set with a record length of 4 or less (8 or less if it is
 spanned) has no data bytes: every line that is not empty is too long. FTPD counts the bytes of the line as they come
 from the client, without the line end and without any CR. A line that has
@@ -500,8 +512,9 @@ The value stays for the session. #cmd("SITE RETPD=0") and #cmd("SITE RETPD")
 with no value both switch it off.
 
 If the system refuses the allocation with the retention period, the reply to
-#cmd("STOR") is #cmd("550 Cannot allocate dataset NAME") and FTPD removes the
-data set that it had created for the transfer.
+#cmd("STOR") is #cmd("550 Cannot allocate dataset NAME"), after the
+#cmd("125"), and FTPD removes the data set that it had created for the
+transfer.
 
 === The Limit of the Server <ref-site-retpd-limit>
 
@@ -541,62 +554,72 @@ FTPD reads #cmd("MAXRETPD") once, at start, like every other
 parameter. #cmd("/F FTPD,CONFIG") shows the value that FTPD uses
 (@ref-con-config).
 
-=== STOR and APPE over a Retained Data Set <ref-site-retained>
+=== Writing into a Retained Data Set <ref-site-retained>
 
-#idx("retention period", "STOR and APPE")#idx("IEC507D")#idx("550", "retained data set")
+#idx("retention period", "STOR and APPE")#idx("retention period", "DELE and RNTO of a member")#idx("IEC507D")#idx("550", "retained data set")
 A data set that was allocated with a retention period carries an expiration
-date in its label. Before #cmd("STOR") or #cmd("APPE") opens an existing data
-set of the MVS view for output, FTPD reads that date. When the date is later
-than today, FTPD does not open the data set. The reply is a #cmd("550"), and
-the session goes on with the next command:
+date in its label. Before FTPD opens an existing data set of the MVS view for
+output, it reads that date. This is the case for #cmd("STOR") and #cmd("APPE"),
+and for #cmd("DELE") and #cmd("RNTO") of a member (FTPD 1.4.0), which write into
+the partitioned data set. When the date is later than today, FTPD does not open
+the data set, and nothing in it changes. The reply is a #cmd("550"), and the
+session goes on with the next command:
 
 #tab(caption: [Replies for a retained data set])[
   #table(columns: (3.2in, 1fr),
     [Reply], [When],
     [#cmd("550 NAME is retained until YYYY-MM-DD (YYYY.DDD) and is not opened for writing before then.")],
-      [#cmd("STOR"). The date is given as year, month and day, and as year
-      and day of the year.],
+      [#cmd("STOR"), and #cmd("DELE") or #cmd("RNTO") of a member. The date is
+      given as year, month and day, and as year and day of the year.],
     [#cmd("550 NAME is retained until YYYY-MM-DD (YYYY.DDD) and is not opened for appending before then.")],
       [#cmd("APPE"), the same.],
     [#cmd("550 NAME has a permanent retention period and is not opened for writing.")],
-      [#cmd("STOR") over a data set with the expiration date 99365 or 99366,
-      which never expires. For #cmd("APPE") the last word is
-      #cmd("appending").],
-    [#cmd("550 NAME has the expiration date 99000 and is not opened for writing.")],
-      [#cmd("STOR") over a data set with the expiration date 99000, year 99
-      and day 0. For #cmd("APPE") the last word is #cmd("appending").],
+      [The expiration date is 99365 or 99366: the data set never expires. For
+      #cmd("APPE") the last word is #cmd("appending").],
+    [#cmd("550 NAME has the expiration date YYDDD and is not opened for writing.")],
+      [The day of the date is none that the year has, such as 99000 or 28000,
+      and the date lies ahead. _YY_ is the year, _DDD_ the day. For
+      #cmd("APPE") the last word is #cmd("appending").],
   )
 ]
 
-- *The date 99000.* The value is no calendar date, but the system treats the
-  data set as retained all the same: without the check, the open would ask the
-  operator with #cmd("IEC507D"). FTPD refuses it with its own reply and writes
-  #cmd("STOR: NAME has the expiration date 99000, refused") to the log
-  (#cmd("APPE:") for an append). Other values with day 0, such as 26000, count
-  as no expiration date.
+- *A day that no calendar has.* FTPD compares year and day as they stand, as
+  the system does. A date such as 99000 or 28000 is retained while it lies
+  ahead. FTPD writes
+  #cmd("STOR: NAME has the expiration date 28000, refused") to the log, with
+  #cmd("APPE:"), #cmd("DELE:") or #cmd("RNTO:") for the other commands. Day 000
+  of the current year or of an earlier one has passed. A date that is all zero
+  is no expiration date.
 
-- *The date.* A data set expires on its expiration date. On that day
-  #cmd("STOR") and #cmd("APPE") open it, and from the next day on they get
-  the #cmd("550"). FTPD compares with the date of the local clock of the
-  system.
+- *The date.* A data set expires on its expiration date. The commands get the
+  #cmd("550") up to the day before it\; on that day and later FTPD opens the
+  data set. FTPD compares with the date of the local clock of the system.
+- *Several volumes.* FTPD reads the label on the first volume of the data set.
+  For #cmd("APPE"), which writes at the end, it reads the label on the last
+  volume that holds the data set as well.
 - *The label decides, not the session.* A session without
   #cmd("SITE RETPD") gets the same reply for a data set that another session
   or a job allocated with a retention period.
-- *A member.* The label of the partitioned data set decides, and the reply
-  names the partitioned data set, not the member. A partitioned data set that
+- *A member.* The label of the partitioned data set decides, for #cmd("STOR"),
+  #cmd("APPE"), #cmd("DELE") and #cmd("RNTO"), and the reply names the
+  partitioned data set, not the member. A partitioned data set that
   #cmd("MKD") created under #cmd("SITE RETPD") takes no member until it
   expires.
-- *The order of the checks.* The name and the security check come first. Then
-  come the #cmd("APPE") refusals for a member that exists and for a
-  partitioned data set without a member (_FTPD User's Guide_, "Appending, Renaming and Deleting").
-  The retention check follows them and runs before FTPD allocates or opens
-  anything.
-- *Not checked.* #cmd("DELE") and #cmd("RMD") do not look at the expiration
-  date. On the system where this was measured, both removed a retained data
-  set (#cmd("250 NAME deleted.")).
+- *The order of the checks.* The retention check is the last one before the
+  open. The name, the security checks, the #cmd("APPE") refusals for a member
+  that exists and for a partitioned data set without a member (_FTPD User's
+  Guide_, "Appending, Renaming and Deleting") and the allocation come before it.
+  A retained data set that the user may not open, that is on a volume that is
+  not mounted or that cannot be allocated gets the reply for that. A #cmd("DELE")
+  of a member that is not in the directory gets the #cmd("550") for the
+  retention, and so does an #cmd("RNTO") to a member name that is taken.
+- *Not checked.* #cmd("DELE") and #cmd("RMD") of a whole data set and the rename
+  of a whole data set do not look at the expiration date: they remove or rename
+  a retained data set (#cmd("250")).
 - *No label, no check.* When FTPD cannot read the label, it goes on as it
   does for a data set without retention.
 
 A server of FTPD 1.2.0 or earlier makes no such check. The system asks the
 operator with message #cmd("IEC507D") before it opens the data set, and the
-session waits for the answer.
+session waits for the answer. Up to FTPD 1.3.4 the same happens on #cmd("DELE")
+and #cmd("RNTO") of a member.

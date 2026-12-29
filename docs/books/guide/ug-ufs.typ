@@ -84,6 +84,12 @@ into the directories and list them, and every write is refused:
 
 #screen(raw(read("../ex/ug-ufs/f-perm.txt"), block: true))
 
+Each #cmd("put") is refused after the #cmd("150"). FTPD opens the data
+connection first and the file after it, so that a #cmd("put") that ends in
+#cmd("425") leaves a file as it was (@ug-data-cut). #cmd("tnftp") then also
+reports the bytes that it sent. None of them was stored: the #cmd("550") is the
+result of the command.
+
 The session of @ug-ufs-switch is the other case: #cmd("IBMUSER") has a line
 with the uid 1000, and the disk at #cmd("/u/ibmuser") belongs to that number.
 

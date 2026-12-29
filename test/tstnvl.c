@@ -6,6 +6,11 @@
 ** allocated without S99NOMNT.  A member rename names the volume, a data
 ** set rename works on the VTOC and the catalog, not IDCAMS ALTER.
 **
+** A data set rename takes the number of volumes from the JFCB of its DD
+** (#509).  Its cases use a real DD; for the count alone get_dsab() is
+** replaced, to give a JFCB that names more volumes than the test system has
+** to spare, or none.
+**
 ** The test compiles ftpd#mvs.c into this program with SVC 99, fopen(),
 ** idcams(), __renmemv() and __renamev() replaced, so it needs no volume
 ** that is not mounted: the replaced SVC 99 gives the answer MVS gives for
@@ -30,7 +35,8 @@
 ** "<name>.LIBA" and a generation data group "<name>.GDG" with three
 ** generations, and deletes them again.
 **
-** MVS only: the catalog, SVC 99, and the MVS headers ftpd#mvs.c needs.
+** MVS only: the catalog, SVC 99, the JFCB, and the MVS headers ftpd#mvs.c
+** needs.
 */
 #include <stdarg.h>
 #include <stdio.h>
@@ -41,6 +47,7 @@
 #include "ftpd#mvs.h"
 #include "ftpd#dat.h"
 #include "ftpd#aut.h"
+#include <mvs/dd.h>
 #include <mvs/dscb.h>
 #include <mvs/dynalloc.h>
 #include <mvs/idcams.h>
@@ -66,6 +73,10 @@ static int      utilities;          /* idcams() and __renmemv()         */
 static int      deletes_on_dd;      /* idcams() DELETE ... FILE(our DD) */
 static char     renmem_vol[7];      /* volume given to __renmemv()      */
 static char     renmem_dsn[45];     /* ... and the data set name        */
+static int      renmem_freed;       /* unallocations before __renmemv() */
+static int      real_dd;            /* SVC 99 is not replaced           */
+static int      jfcb_volumes;       /* volumes the JFCB of a DD names,
+                                       0 = the real JFCB, -1 = no JFCB  */
 static char     delete_cmd[128];    /* the last idcams() DELETE         */
 static int      alias_fails;        /* DEFINE ALIAS is to fail          */
 static int      defines;            /* DEFINE ALIAS                     */
@@ -81,6 +92,7 @@ static int      last_code;
 static char     last_text[256];
 
 static int tstnvl_svc99(void *rb);
+static DSAB *tstnvl_get_dsab(void *tcb, const char *ddname);
 
 int
 ftpd_session_reply(ftpd_session_t *s, int code, const char *fmt, ...)
@@ -166,6 +178,16 @@ tstnvl_idcams_sysprint(IDCAMS_SYSPRINT fn, void *arg, const char *fmt, ...)
     return idcams_sysprint(fn, arg, "%s", cmd);
 }
 
+/* The session's ACEE is a dummy, so RACF is not asked.  What it answers for
+** an OPEN is TSTOPN's case. */
+static int
+tstnvl_racf_auth(ACEE *acee, const char *classname, const char *resource,
+                 int attr)
+{
+    (void)acee; (void)classname; (void)resource; (void)attr;
+    return 0;
+}
+
 static void
 tstnvl_wto(const char *fmt, ...)
 {
@@ -186,6 +208,7 @@ tstnvl_renmemv(const char *dsn, const char *vol, const char *oldmem,
 {
     (void)oldmem; (void)newmem;
     utilities++;
+    renmem_freed = dd_freed;
     snprintf(renmem_dsn, sizeof(renmem_dsn), "%s", dsn);
     if (vol)
         snprintf(renmem_vol, sizeof(renmem_vol), "%s", vol);
@@ -208,22 +231,28 @@ tstnvl_renamev(const char *dsn, const char *vol, const char *newdsn)
 }
 
 #define __svc99     tstnvl_svc99
+#define get_dsab    tstnvl_get_dsab
 #define fopen       tstnvl_fopen
 #define idcams      tstnvl_idcams
 #define idcams_sysprint tstnvl_idcams_sysprint
 #define __renmemv   tstnvl_renmemv
 #define __renamev   tstnvl_renamev
 #define ftpd_log_wto    tstnvl_wto
+#define racf_auth   tstnvl_racf_auth
 #include "../src/ftpd#mvs.c"
 #undef __svc99
+#undef get_dsab
 #undef fopen
 #undef idcams
 #undef idcams_sysprint
 #undef __renmemv
 #undef __renamev
 #undef ftpd_log_wto
+#undef racf_auth
 
-/* The replaced SVC 99: count, and answer svc99_error. */
+/* The replaced SVC 99: count, and answer svc99_error.  With real_dd the
+** request is passed on: a member rename takes the name and the volume it
+** gives __renmemv() from the DD, so there has to be one. */
 static int
 tstnvl_svc99(void *p)
 {
@@ -231,7 +260,7 @@ tstnvl_svc99(void *p)
 
     if (rb->verb != 0x01) {
         dd_freed++;
-        return 0;
+        return real_dd ? __svc99(p) : 0;
     }
 
     allocations++;
@@ -242,6 +271,8 @@ tstnvl_svc99(void *p)
         rb->error = (short)svc99_error;
         return 4;
     }
+    if (real_dd)
+        return __svc99(p);
 
     {
         s99_tu_t **list = rb->txtptr;
@@ -258,6 +289,8 @@ fresh(int error)
 {
     static int acee;            /* any non-NULL ACEE: the stub ignores it */
 
+    real_dd = 0;
+    jfcb_volumes = 0;
     memset(&server, 0, sizeof(server));
     memset(&session, 0, sizeof(session));
     session.server = &server;
@@ -276,6 +309,7 @@ fresh(int error)
     deletes_on_dd = 0;
     renmem_vol[0] = '\0';
     renmem_dsn[0] = '\0';
+    renmem_freed = -1;
     delete_cmd[0] = '\0';
     alias_fails = 0;
     defines = 0;
@@ -364,6 +398,7 @@ rename_to(const char *from, const char *to)
 {
     char arg[FTPD_MAX_DSN_LEN + 32];
 
+    real_dd = 1;
     strcpy(session.rnfr_path, from);
     snprintf(arg, sizeof(arg), "'%s'", to);
     ftpd_mvs_rnto(&session, arg);
@@ -411,6 +446,79 @@ not_mounted(const char *label, command_t cmd, const char *arg)
     refused(label);
 }
 
+/* The address form of jfcbexad and JFCBXTTR: 16 bytes in front of the block */
+static void
+swa_address(void *field, const void *block)
+{
+    unsigned long at = (unsigned long)block - 16;
+    unsigned char *f = field;
+
+    f[0] = (unsigned char)(at >> 16);
+    f[1] = (unsigned char)(at >> 8);
+    f[2] = (unsigned char)at;
+}
+
+/* The DSAB of a DD.  With jfcb_volumes it is one whose JFCB names that many
+** volumes; nothing else of that JFCB is filled in. */
+static DSAB *
+tstnvl_get_dsab(void *tcb, const char *ddname)
+{
+    static DSAB dsab;
+    static TIOTDD dd;
+    static JFCB jfcb;
+
+    if (!jfcb_volumes)
+        return get_dsab(tcb, ddname);
+    if (jfcb_volumes < 0)
+        return NULL;
+
+    jfcb.jfcbnvol = jfcb_volumes;
+    swa_address(dd.TIOEJFCB, &jfcb);
+    dsab.dsabtiot = &dd;
+    return &dsab;
+}
+
+/* A JFCB with 36 volumes: five in the JFCB, then three extension blocks */
+static void
+volume_list(void)
+{
+    static JFCB jfcb;
+    static unsigned char ext[3][176];
+    static const int probe[] = { 0, 4, 5, 19, 20, 34, 35 };
+    char vol[7];
+    char want[8];
+    int right = 0;
+    int i;
+    int n;
+
+    for (i = 0; i < 36; i++) {
+        void *at;
+
+        if (i < 5)
+            at = jfcb.jfcbvols + i * 6;
+        else
+            at = ext[(i - 5) / 15] + 4 + (i - 5) % 15 * 6;
+        snprintf(want, sizeof(want), "V%05d", i);
+        memcpy(at, want, 6);
+    }
+    swa_address(jfcb.jfcbexad, ext[0]);
+    swa_address(ext[0], ext[1]);
+    swa_address(ext[1], ext[2]);
+    jfcb.jfcbnvol = 36;
+
+    for (n = 0; n < (int)(sizeof(probe) / sizeof(probe[0])); n++) {
+        snprintf(want, sizeof(want), "V%05d", probe[n]);
+        if (jfcb_volume(&jfcb, probe[n], vol) == 0 && strcmp(vol, want) == 0)
+            right++;
+    }
+    CHECK(right == n, "the volumes of a JFCB and its extension blocks");
+
+    memset(ext[0], 0, 3);           /* the chain ends after one block */
+    CHECK(jfcb_volume(&jfcb, 19, vol) == 0 &&
+          jfcb_volume(&jfcb, 20, vol) == -1,
+          "no volume behind the end of the chain");
+}
+
 int
 main(int argc, char **argv)
 {
@@ -430,6 +538,8 @@ main(int argc, char **argv)
     LOCWORK lw;
 
     printf("=== FTPD volume not mounted tests (#494) ===\n");
+
+    volume_list();
 
     memset(&lw, 0, sizeof(lw));
     if (__locate(dsn, &lw) == 0 ||
@@ -516,16 +626,20 @@ main(int argc, char **argv)
     ftpd_mvs_rmd(&session, q);
     CHECK(utilities == 1 && deletes_on_dd == 1, "RMD: DELETE with FILE()");
 
-    /* A member rename names the volume. */
+    /* A member rename names the volume, and holds its DD until it is done. */
     fresh(0);
+    real_dd = 1;
     snprintf(session.rnfr_path, sizeof(session.rnfr_path), "%s(A)", dsn);
     ftpd_mvs_rnto(&session, qm);
     CHECK(utilities == 1 && renmem_vol[0] != '\0',
           "RNTO member: __renmemv() with the volume");
+    CHECK(renmem_freed == 0 && dd_freed == 1 && session.cur_dd[0] == '\0',
+          "RNTO member: the DD is held over __renmemv(), then released");
 
     /* A data set rename that fails on the volume leaves the catalog as it
     ** was. */
     fresh(0);
+    real_dd = 1;
     renames_fail = 1;
     strcpy(session.rnfr_path, dsn);
     ftpd_mvs_rnto(&session, other);
@@ -538,6 +652,7 @@ main(int argc, char **argv)
 
     /* The real rename, and back. */
     fresh(0);
+    real_dd = 1;
     strcpy(session.rnfr_path, dsn);
     ftpd_mvs_rnto(&session, other);
     CHECK(last_code == FTP_250, "RNTO: 250");
@@ -548,12 +663,40 @@ main(int argc, char **argv)
     CHECK(utilities == 0, "RNTO: no IDCAMS");
 
     fresh(0);
+    real_dd = 1;
     strcpy(session.rnfr_path, newdsn);
     ftpd_mvs_rnto(&session, q);
     CHECK(last_code == FTP_250, "RNTO back: 250");
 
+    /* More volumes than one work area of __locate() holds (#509).  The
+    ** count of __locate() stops at 20 there, so the JFCB of the DD has to
+    ** tell.  Only its count is made up: the data set is on one volume, and
+    ** a rename that goes through does rename it, and is taken back. */
+    fresh(0);
+    real_dd = 1;
+    jfcb_volumes = 21;
+    rename_refused("RNTO, 21 volumes", dsn, newdsn, "is on too many volumes");
+    CHECK(session.cur_dd[0] == '\0', "... the DD is released");
+
+    fresh(0);
+    real_dd = 1;
+    jfcb_volumes = 20;
+    rename_to(dsn, newdsn);
+    CHECK(last_code == FTP_250 && present(newdsn) && !cataloged(dsn),
+          "RNTO, 20 volumes: 250");
+    fresh(0);
+    real_dd = 1;
+    rename_to(newdsn, dsn);
+    CHECK(last_code == FTP_250, "RNTO back after it: 250");
+
+    fresh(0);
+    real_dd = 1;
+    jfcb_volumes = -1;
+    rename_refused("RNTO, no JFCB", dsn, newdsn, "could not be allocated");
+
     /* The rollback cannot remove the new entry: it says so. */
     fresh(0);
+    real_dd = 1;
     renames_fail = 2;
     strcpy(session.rnfr_path, dsn);
     ftpd_mvs_rnto(&session, other);
@@ -582,6 +725,7 @@ main(int argc, char **argv)
           "DELE member through an alias: DELETE under the real name");
 
     fresh(0);
+    real_dd = 1;
     snprintf(session.rnfr_path, sizeof(session.rnfr_path), "%s(A)", liba);
     snprintf(qm, sizeof(qm), "'%s(B)'", liba);
     ftpd_mvs_rnto(&session, qm);
@@ -609,6 +753,7 @@ main(int argc, char **argv)
           "... DELE member through the alias: still under the real name");
 
     fresh(0);
+    real_dd = 1;
     snprintf(session.rnfr_path, sizeof(session.rnfr_path), "%s(A)", liba);
     snprintf(qm, sizeof(qm), "'%s(B)'", liba);
     ftpd_mvs_rnto(&session, qm);
@@ -616,6 +761,7 @@ main(int argc, char **argv)
           "... RNTO member through the alias: still under the real name");
 
     fresh(0);
+    real_dd = 1;
     strcpy(session.rnfr_path, dsna);
     ftpd_mvs_rnto(&session, other);
     memset(&lw, 0, sizeof(lw));
@@ -636,6 +782,7 @@ main(int argc, char **argv)
           "DELE of an alias: DELETE under the alias name");
 
     fresh(0);
+    real_dd = 1;
     strcpy(session.rnfr_path, dsn);
     ftpd_mvs_rnto(&session, other);
     memset(&lw, 0, sizeof(lw));
@@ -648,6 +795,7 @@ main(int argc, char **argv)
     free(cl);
 
     fresh(0);
+    real_dd = 1;
     alias_fails = 1;
     strcpy(session.rnfr_path, newdsn);
     ftpd_mvs_rnto(&session, q);
@@ -680,6 +828,7 @@ main(int argc, char **argv)
         }
 
         fresh(0);
+        real_dd = 1;
         snprintf(listed[0], sizeof(listed[0]), " NONVSAM ------- %s", dsn);
         snprintf(listed[1], sizeof(listed[1]), "     ALIAS----%s;X", dsna);
         strcpy(session.rnfr_path, dsn);
@@ -690,6 +839,7 @@ main(int argc, char **argv)
               "RNTO, listed alias not usable: no DEFINE, FTPD084W");
 
         fresh(0);
+        real_dd = 1;
         strcpy(session.rnfr_path, newdsn);
         ftpd_mvs_rnto(&session, q);
         CHECK(last_code == FTP_250, "RNTO back after it: 250");

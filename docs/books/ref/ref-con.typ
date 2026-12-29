@@ -49,7 +49,10 @@ FTPD". This chapter lists the syntax and every message that a command writes.
       entries in a ring buffer of 512 entries.],
     [#cmd("TRACE OFF")], [#cmd("FTPD081I TRACE DISABLED").],
     [#cmd("TRACE DUMP")], [FTPD writes the entries to the DD name #cmd("STDOUT")
-      and answers #cmd("FTPD082I TRACE DUMPED, n ENTRIES").],
+      and answers #cmd("FTPD082I TRACE DUMPED, n ENTRIES"). Since FTPD 1.4.0 a
+      command line that begins with #cmd("PASS"), in any case, reads
+      #cmd("PASS ********") in this output. A reply that repeats such a
+      command word reads #cmd("unknown command ********") there.],
     [#cmd("TRACE")], [With no word, or with a word other than #cmd("ON"),
       #cmd("OFF") and #cmd("DUMP"): #cmd("FTPD021E TRACE: SYNTAX: TRACE ON|OFF|DUMP").],
     [#cmd("HELP")], [#cmd("FTPD020I COMMANDS: STATS, SESSIONS, CONFIG, VERSION, TRACE, HELP, SHUTDOWN").],
@@ -112,9 +115,9 @@ A start that reads such a line writes #cmd("FTPD062W") (@apx-messages).
 #idx("shutdown", "incomplete")
 If a worker thread does not end, the last step is different. FTPD writes
 #cmd("FTPD096E") for each session that still runs, and then #cmd("FTPD097E")
-(@apx-messages-end). It does not write #cmd("FTPD099I"), and the return code is
-8. A worker is still running then, so the system can end the step with an abend
-instead.
+(@apx-messages-end). It does not write #cmd("FTPD099I"), and the return code
+is 8. A worker is still running then, so the system can end the step with an
+abend instead.
 
 #note[*A defect* (ftpd\#511): a session that waits for the client to open the
 passive data connection does not see the stop. It waits up to 30 seconds. FTPD
