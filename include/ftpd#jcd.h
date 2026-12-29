@@ -47,7 +47,8 @@ typedef struct ftpd_jcd {
     int depth;          /* open parentheses */
     int nheld;          /* cards HOLD or DONE returned so far */
     int has_notify;     /* a card of the statement contains NOTIFY */
-    int has_job;        /* JES2 has been given a JOB statement it takes */
+    int has_job;        /* a card fed is a JOB statement for JES2; one
+                        ** still held has not reached the reader */
     int indata;         /* before that: behind DD DATA, cards are data */
 } ftpd_jcd_t;
 
@@ -77,7 +78,9 @@ int ftpd_jcd_unfinished(const ftpd_jcd_t *st)               asm("FTPJCDUF");
 ** the submit made no job.  That rule is wider than ftpd_jcd_is_job(): the
 ** name field may hold anything or be empty, and a job with such a name has a
 ** number although FTPD added nothing to it.  A card behind DD DATA, before
-** any JOB statement, is data up to the delimiter and does not count. */
+** any JOB statement, is data up to the delimiter and does not count.
+** A held card counts too, although JES2 has not been given it: when a stream
+** is cut off, ask ftpd_jcd_unfinished() as well. */
 int ftpd_jcd_no_job(const ftpd_jcd_t *st)                   asm("FTPJCDNJ");
 
 #endif /* FTPD_JCD_H */

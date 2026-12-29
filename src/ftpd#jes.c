@@ -329,8 +329,10 @@ cut_off:
         what = rc < 0 ? "the job being received could not be purged and "
                         "may run"
                       : "the job being received was purged";
-        /* Without a JOB statement the jobid is another job's (#387). */
-        if (jesircl2(intrdr, jobid_raw) == 0 && !ftpd_jcd_no_job(&js.jcd)) {
+        /* Without a JOB statement the jobid is another job's (#387).  One
+        ** that is still held back has not reached the reader either. */
+        if (jesircl2(intrdr, jobid_raw) == 0 && !ftpd_jcd_no_job(&js.jcd) &&
+            !ftpd_jcd_unfinished(&js.jcd)) {
             memcpy(jobid, jobid_raw, 8);
             jobid[8] = '\0';
         }

@@ -358,6 +358,7 @@ test_no_job(void)
                                              "//J JOB (A)", NULL };
     static const char *const data_in_job[] = { "//J JOB (A)", "//X DD DATA",
                                                NULL };
+    static const char *const held[] = { "//* comment", "//J JOB (A),", NULL };
 
     CHECK(has_job(empty) == 0, "empty stream");
     CHECK(has_job(no_card) == 0, "stream without a JOB card");
@@ -389,6 +390,11 @@ test_no_job(void)
     CHECK(has_job(after) == 1, "JOB card behind the delimiter of DD DATA");
     CHECK(has_job(data_parm) == 1, "DD DATA with parameters hides nothing");
     CHECK(has_job(data_in_job) == 1, "DD DATA inside a job");
+
+    /* A stream cut off here has put the comment card only: the JOB card is
+    ** held, so no number may be named although the stream has one. */
+    CHECK(has_job(held) == 1, "a held JOB card counts");
+    CHECK(ftpd_jcd_unfinished(&st) == 1, "and has not reached the reader");
 }
 
 int
