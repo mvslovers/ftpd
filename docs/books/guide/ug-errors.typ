@@ -282,6 +282,11 @@ last column is the section with the session.
       pattern gets it too. The reply does not say which. Check the ID with
       #cmd("dir") and set the status back to #cmd("all").],
       [@ug-jes-output, @ug-jes-others],
+    [#cmd("550 No JOB statement found; job not submitted")],
+      [The file you stored in the JES view has no card that JES2 takes for a
+      JOB statement: it is empty, holds only comment or control cards, has no
+      JOB statement, or is ASCII JCL sent in binary mode. No job starts.
+      Correct the file and send it as text.], [@ug-jes-nojob],
     [#cmd("550 JOB statement cannot be continued with the credentials; job not submitted")],
       [The JOB statement of the job you stored has no room for the comma that
       binds #cmd("USER=") and #cmd("PASSWORD="): the card runs to column 71, a

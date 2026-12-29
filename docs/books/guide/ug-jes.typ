@@ -83,17 +83,19 @@ want to read.
 
 FTPD reads the JCL line by line. A line is one card of 80 columns. A line that
 is longer is cut at column 80, a shorter one is filled with blanks, and a
-carriage return at the end of a line is removed. FTPD converts the text to
-EBCDIC only in text mode (#cmd("ascii")). In binary mode it sends the bytes as
-they come and does not find the JOB statement, so it adds nothing to it. Send
-JCL as text.
+carriage return at the end of a line is removed. A byte #cmd("X'00'") reaches
+JES2 as a blank (FTPD 1.4.0). FTPD converts the text to EBCDIC only in text mode
+(#cmd("ascii")). In binary mode it sends the bytes as they come. JES2 finds no
+JOB statement in ASCII JCL that was sent this way, and no job starts
+(@ug-jes-nojob). Send JCL as text.
 
 FTPD looks for the JOB statement. It is the first card of the form
 #cmd("//name JOB"): two slashes, a name of one to eight letters, digits or
 #cmd("@"), #cmd("#") and #cmd("$"), one or more blanks, and the word JOB followed
 by a blank or the end of the card. A comment card, even one with the word JOB in
-it, is not a JOB statement. Cards before the JOB statement go to JES2 as they
-are. FTPD changes the statement in this way:
+it, is not a JOB statement. Cards before the JOB statement, such as comment cards
+and JES2 control cards like #cmd("/*JOBPARM"), go to JES2 as they are. FTPD
+changes the statement in this way:
 
 - At the end of the JOB statement, FTPD adds a comma and then up to
   three continuation cards.
@@ -131,6 +133,34 @@ A file can hold several jobs. A job whose successor's #cmd("JOB") statement JES2
 has already read is in the queue and runs. Look at the list of jobs before you
 send the file again. Up to FTPD 1.3.4 a failed data connection ended in
 #cmd("250"), and the front of the job was submitted.
+
+=== A File Without a JOB Statement <ug-jes-nojob>
+
+#idx("JOB statement", "missing")#idx("job", "not submitted")
+JES2 makes a job only of a stream that has a JOB statement. When the file has
+none, no job starts, and the reply at the end of the transfer is
+
+#screen(```
+550 No JOB statement found; job not submitted
+```)
+
+These are the usual causes:
+
+- The file is empty, or holds only comment cards.
+- The JOB statement is missing, for example in a file that holds only the steps.
+- The file holds only JES2 control cards. They have reached the internal reader,
+  so JES2 still reads a command card (#cmd("/*$")).
+- The file is ASCII JCL and was sent in binary mode. Switch to #cmd("ascii")
+  and send it again.
+- No card has #cmd("JOB") as its operation: the word is in lower case or
+  misspelled, or a tab character stands where a blank belongs.
+
+A file with a JOB statement is answered #cmd("250") with the number of its own
+job, also when comment cards or control cards stand before the statement. The
+reply #cmd("550") comes with FTPD 1.4.0. Up to 1.3.4 the reply was
+#cmd("250") with the number of an earlier job, and a program that took the job
+ID from the reply got the ID of another job. The exact test is in the _FTPD
+Reference_, "The 550 Reply for a Stream Without a JOB Statement".
 
 === Where the Credentials Go <ug-jes-credentials>
 

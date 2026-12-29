@@ -752,8 +752,12 @@ as before:
       that binds them directly behind its operand field.
       #cmd("550 JOB statement cannot be continued with the credentials; job not submitted")
       if the statement cannot take them, and then none of its cards reaches JES2
-      (@ref-reply-550-job). Since FTPD 1.3.3. A transfer that is cut off gets
-      #cmd("426"), and the job does not start (@ref-reply-426).],
+      (@ref-reply-550-job). Since FTPD 1.3.3. A stream without a JOB statement
+      is answered #cmd("550 No JOB statement found; job not submitted")
+      (@ref-reply-550-nojob), and a byte #cmd("X'00'") in a card reaches JES2
+      as a blank, in #cmd("TYPE A") and #cmd("TYPE I") (both FTPD 1.4.0). A
+      transfer that is cut off gets #cmd("426"), and the job does not start
+      (@ref-reply-426).],
     [#cmd("LIST"), #cmd("NLST")], [The list of jobs, filtered by the owner,
       the job name and the status of #cmd("SITE"). At most 200 entries.],
     [#cmd("LIST JOBnnnnn")], [The spool files of one job in the z/OS layout:

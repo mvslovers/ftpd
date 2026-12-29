@@ -177,6 +177,13 @@ book explains the subject:
       #cmd("426") as well. Before, an upload to a data set or a job got
       #cmd("250"), and a listing of data sets or UFS files got #cmd("226").],
       [@ug-data-cut, @ug-jes-submit],
+    [A #cmd("put") in the JES view of a file without a JOB statement is answered
+      #cmd("550 No JOB statement found; job not submitted"). Before, the reply
+      was #cmd("250") with the number of an earlier job.], [@ug-jes-nojob],
+    [A byte #cmd("X'00'") in submitted JCL reaches JES2 as a blank. Before, JES2
+      got the card only up to that byte, and a card with #cmd("X'00'") in
+      column 1 was answered
+      #cmd("451 Failed to submit JCL to internal reader").], [@ug-jes-submit],
     [A list of data sets holds every data set of the level. Before, FTPD read at
       most 1453 catalog entries of all types: a larger level was listed short
       with #cmd("226"), and a data set behind that point was answered
