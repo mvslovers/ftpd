@@ -260,8 +260,20 @@ of the catalog operation or of IDCAMS.
       waits for the thread that listens. It waits at most ten seconds.],
     [#cmd("FTPD095W SOCKET THREAD DID NOT TERMINATE")], [The wait ran out. FTPD
       goes on with the shutdown.],
+    [#idx("FTPD096E")#cmd("FTPD096E SESSION DID NOT END, USER=user DATA SET=name")], [At
+      a stop, a worker thread did not end. This line names the user of its
+      session and the data set or UNIX file of the transfer. A data set stands
+      in apostrophes. #cmd("USER=(NONE)") means that no user was logged in,
+      #cmd("DATA SET=(NONE)") that no data set or file was being transferred.
+      Check that data set or file. #cmd("FTPD097E") follows (@ref-con-stop).
+      Since FTPD 1.4.0.],
+    [#idx("FTPD097E")#cmd("FTPD097E SHUTDOWN INCOMPLETE, A WORKER DID NOT END")], [The
+      shutdown could not end all worker threads. FTPD does not write
+      #cmd("FTPD099I"), and the return code is 8. The system can still end the
+      step with an abend (@ref-con-stop). Since FTPD 1.4.0.],
     [#cmd("FTPD098I FTPD SHUTTING DOWN")], [The answer to #cmd("/P FTPD") and
       #cmd("SHUTDOWN").],
-    [#cmd("FTPD099I FTPD SHUTDOWN COMPLETE")], [The last message of FTPD.],
+    [#cmd("FTPD099I FTPD SHUTDOWN COMPLETE")], [The last message of FTPD. It is
+      not written after #cmd("FTPD097E").],
   )
 ]

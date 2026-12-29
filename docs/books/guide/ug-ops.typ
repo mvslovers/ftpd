@@ -67,9 +67,34 @@ product can read without the console:
       address space has no communication area (#cmd("FTPD090E")), FTPD
       could not listen (#cmd("FTPD056E")), or FTPD could not create its worker
       pool (the log at #cmd("STDOUT") says "failed to create thread
-      manager").],
+      manager"). Also a stop that could not end a worker thread
+      (#cmd("FTPD097E"), @ug-ops-stop).],
   )
 ]
+
+=== Stopping While Data Is Transferred <ug-ops-stop>
+
+#idx("shutdown", "during a transfer")#idx("P FTPD")
+You do not have to wait for the transfers to end. A #cmd("put"), a #cmd("get")
+or a listing that runs when the stop comes is ended. The client gets #cmd("426")
+with the words #cmd("FTPD is shutting down"), and FTPD closes the session. Then
+FTPD ends as usual, with #cmd("FTPD099I"). What a cut upload leaves behind is
+described in @ug-data-cut, and for a job in @ug-jes-submit.
+
+Since FTPD 1.4.0. Up to 1.3.4 a stop during a transfer could end FTPD with the
+system abend S0C1 or SA03, and the client got no reply.
+
+#idx("FTPD096E")#idx("FTPD097E")
+If a session does not end, FTPD names it in #cmd("FTPD096E"), with the user and
+the data set, and writes #cmd("FTPD097E SHUTDOWN INCOMPLETE, A WORKER DID NOT END"). It does not write #cmd("FTPD099I"), and the return code is 8. The system
+can still end the step with an abend. Check the data set that
+#cmd("FTPD096E") names.
+
+#note[*A defect* (ftpd\#511): a session that waits for the client to open the
+passive data connection does not see the stop. FTPD then ends after about 20
+seconds with #cmd("FTPD096E"), #cmd("FTPD097E") and the system abend SA03. A
+data set that the #cmd("put") had just created stays, empty. A target that
+existed has already been opened for writing: check it.]
 
 == Checking the Messages at Start <ug-ops-msgs>
 
