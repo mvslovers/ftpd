@@ -165,8 +165,9 @@ last column is the section with the session.
       shows #cmd("RAKF000A") with that catalog. Ask the administrator for an
       alias for the qualifier.], [@ug-security-dsn],
     [#cmd("550 NAME is retained until DATE ... and is not opened for writing before then.")],
-      [The data set has not reached its expiration date and is not overwritten.
-      Delete it, or store under another name.], [@ug-data-retained],
+      [The data set has not reached its expiration date and is not written into.
+      Delete the data set as a whole, or store under another name.],
+      [@ug-data-retained],
     [#cmd("550 APPE needs a sequential data set or a new member")],
       [#cmd("append") to a partitioned data set without a member. Name the
       member.], [@ug-data-manage],
@@ -186,6 +187,10 @@ last column is the section with the session.
       [#cmd("delete"), #cmd("rmdir") or #cmd("rename") of a data set that
       another job holds, as a rule. Try again when it is free.],
       [@ug-data-manage],
+    [#cmd("550 NAME is retained until DATE ... and is not opened for writing before then.")],
+      [#cmd("delete") or #cmd("rename") of a member in a partitioned data set
+      whose expiration date has not come. The member is unchanged. Wait for the
+      date, or delete the data set as a whole if its members are not needed.], [@ug-data-retained],
     [#cmd("550 Rename fails: NAME does not exist.")],
       [The data set is no longer cataloged, for example because it was deleted
       after the client named it. Check the name with #cmd("dir").],
