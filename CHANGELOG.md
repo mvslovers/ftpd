@@ -29,9 +29,12 @@ when it belongs to uid 0 with mode `0755`.
   `DELE` or `RNTO` of a member of that PDS, waits for it; after 10 seconds it
   is answered `450`, nothing is changed, and it can be sent again. The data
   set is taken from the start of the command, also while the first upload
-  waits for its data connection. Uploads into one data set over several
-  connections are no faster than over one, and large ones are better sent one
-  after the other. Uploads into different data sets and downloads do not wait.
+  waits for its data connection. Deleting or renaming a whole data set does
+  not wait: before the upload has the data set open such a command goes
+  through, and the upload then ends with `550`. Uploads into one data set
+  over several connections are no faster than over one, and large ones are
+  better sent one after the other. Uploads into different data sets and
+  downloads do not wait.
   Programs that write the same data set without FTPD, such as a TSO editor or
   a batch job, are not kept away; a program that wants to be can take the same
   ENQ: `MVSLDSW`, exclusive, `SCOPE=SYSTEM`, with the data set name (not an

@@ -20,6 +20,9 @@
 #define LCK_RC_BUSY     4       /* another task has it              */
 #define LCK_RC_OWN      8       /* this task has it already         */
 
+/* What DEQ RET=HAVE answers for an ENQ the task does not hold */
+#define LCK_DEQ_NOTHELD 8
+
 /* --------------------------------------------------------------------
 ** The line: sessions that wait for a data set lock, oldest first.  An entry
 ** is the session itself, named by sess->lock_rname.
@@ -76,6 +79,27 @@ queue_first(ftpd_session_t *sess)
     return first;
 }
 
+/* --------------------------------------------------------------------
+** DEQ of the name the session carries.
+**
+** An ENQ that cannot be released stays with the worker task, which lives
+** on: every later writer of the data set is answered 450 until FTPD is
+** restarted, so it is logged.  Not held is no error when the session was
+** still waiting for it, as after an ABEND there.
+** ----------------------------------------------------------------- */
+static void
+deq_lock(ftpd_session_t *sess)
+{
+    int rc;
+
+    rc = DEQ(FTPD_LCK_QNAME, sess->lock_rname, ENQ_SYSTEM | ENQ_HAVE);
+    if (rc != 0 && (sess->lock_held || rc != LCK_DEQ_NOTHELD))
+        ftpd_log(LOG_ERROR, "%s: DEQ for %.*s rc=%d, writers of it may be "
+                 "refused until FTPD is restarted", __func__,
+                 (int)strcspn(sess->lock_rname, " "), sess->lock_rname, rc);
+    sess->lock_held = 0;
+}
+
 int
 ftpd_lck_acquire(ftpd_session_t *sess, const char *dsn)
 {
@@ -106,12 +130,12 @@ ftpd_lck_acquire(ftpd_session_t *sess, const char *dsn)
             if (rc == LCK_RC_OWN)
                 ftpd_log(LOG_ERROR, "%s: '%s' was still held by this task",
                          __func__, dsn);
+            sess->lock_held = 1;
             /* A shutdown ends the upload that was holding the lock, so
             ** getting it can mean just that.  No new upload is started
             ** then: it would be cut off half way. */
             if (sess->server->flags & FTPD_QUIESCE) {
-                DEQ(FTPD_LCK_QNAME, sess->lock_rname,
-                    ENQ_SYSTEM | ENQ_HAVE);
+                deq_lock(sess);
                 result = FTPD_LCK_STOPPING;
                 break;
             }
@@ -153,6 +177,6 @@ ftpd_lck_release(ftpd_session_t *sess)
     unlock(&sess->server->lck_qlock, LOCK_EXC);
     queue_leave(sess);
 
-    DEQ(FTPD_LCK_QNAME, sess->lock_rname, ENQ_SYSTEM | ENQ_HAVE);
+    deq_lock(sess);
     sess->lock_rname[0] = '\0';
 }

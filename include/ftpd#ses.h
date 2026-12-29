@@ -109,6 +109,8 @@ struct ftpd_session {
                                     ** session holds (ftpd#lck.h), ""
                                     ** otherwise.  Recovery releases it
                                     ** last, after the scratch.          */
+    int             lock_held;      /* the ENQ of lock_rname is had; 0
+                                    ** while the session waits for it   */
     ftpd_session_t  *lck_next;      /* next in server->lck_queue        */
     struct libufs_file *cur_ufs_file; /* open UFSD file during a UFS
                                     ** RETR/STOR transfer; NULL else.

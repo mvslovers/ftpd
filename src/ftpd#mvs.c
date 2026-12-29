@@ -4162,8 +4162,12 @@ ftpd_mvs_dele(ftpd_session_t *sess, const char *arg)
         return 0;
     }
 
-    /* A member goes out of a directory an upload may be writing.  A whole
-    ** data set needs no lock: it cannot be allocated while one holds it. */
+    /* A member goes out of a directory an upload may be writing, so it takes
+    ** the lock.  A whole data set does not.  Once an upload has it open,
+    ** the allocation here is refused (550).  Before that, while the upload
+    ** waits for its data connection with nothing allocated, DELE, RMD and a
+    ** rename go through, and the upload then ends in 550.  No 250 is wrong
+    ** either way. */
     if (member[0] && lock_dataset(sess, dsn) != 0)
         return 0;
 

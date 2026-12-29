@@ -4982,7 +4982,7 @@ else
     SL_OUT="$TMPDIR/storelock.out"
     PYTHONDONTWRITEBYTECODE=1 python3 "$SL_PY" --host "$HOST" --port "$PORT" \
         --user "$USER" --pass "$PASS" --iterations 5 \
-        --only pds,pdsappe,alias,member,seq,appeseq,newseq,wait,abort,full \
+        --only pds,pdsappe,alias,member,seq,appeseq,newseq,wait,pending,abort,full \
         > "$SL_OUT" 2>&1
     SL_RC=$?
     SL_ROWS=0

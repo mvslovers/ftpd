@@ -18,6 +18,9 @@ instances and shutdown):
     newseq   two STOR to a sequential data set that does not exist yet
     wait     the second writer gets 450 after 10 s and changes nothing;
              other targets and RETR do not wait; DELE and RNTO of a member
+    pending  DELE, RNTO, RMD and MKD of a whole data set while an upload
+             waits for its data connection: they go through, the upload
+             ends 550
     abort    a client that goes away mid-upload leaves no lock behind
     full     SB14 in a PDS with a full directory leaves no lock behind
     abend    a STOR that ABENDs, also with a recovery that ABENDs, leaves no
@@ -157,6 +160,28 @@ class Upload:
             s.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER,
                          struct.pack("ii", 1, 0))
             s.close()
+
+
+class Pending:
+    """An upload that is answered 125 and has not made its data connection."""
+
+    def __init__(self, a, target, verb="STOR"):
+        self.f = connect(a)
+        if "(" not in target:
+            seq_site(self.f)
+        self.addr = self.f.makepasv()
+        self.f.putcmd("%s %s" % (verb, target))
+        self.first = reply(self.f.getresp)
+
+    def finish(self, lines):
+        try:
+            sock = socket.create_connection(self.addr, TIMEOUT)
+            # a refused upload closes the connection under the sender
+            quiet(sock.sendall, wire(lines))
+            quiet(sock.close)
+            return reply(self.f.getresp)
+        finally:
+            quiet(self.f.quit)
 
 
 def timed(fn, *args):
@@ -606,6 +631,68 @@ def case_wait(a):
     drop(a, pds, other, ps, name(a, "WTN"))
 
 
+def case_pending(a):
+    """A whole data set takes no lock.  Until the upload has it open, a
+    command against it goes through and the upload is the one that fails."""
+    ps, moved = name(a, "PN"), name(a, "PNM")
+    pds, other = name(a, "PNP"), name(a, "PNO")
+    old, new = lines_of("OLD", 30), lines_of("NEW", 40)
+    drop(a, moved)
+    f = connect(a)
+
+    def rename(src, dst):
+        quiet(f.sendcmd, "RNFR '%s'" % src)
+        return reply(f.voidcmd, "RNTO '%s'" % dst)
+
+    def held(target, what, run, verb="STOR"):
+        up = Pending(a, target, verb)
+        r, took = timed(run)
+        end = up.finish(new)
+        print("    %s: 125=%s command=%s after %.1f s, upload=%s" %
+              (what, up.first, r, took, end))
+        return up.first == "125" and took < WAIT - 1, r, end
+
+    make_ps(a, ps, old)
+    ok, r, end = held("'%s'" % ps, "DELE under STOR",
+                      lambda: reply(f.voidcmd, "DELE '%s'" % ps))
+    got = read(a, "'%s'" % ps)
+    check(ok and r == "250" and end == "550" and str(got).startswith("550"),
+          "DELE of the data set goes through, the STOR ends 550")
+
+    make_ps(a, ps, old)
+    ok, r, end = held("'%s'" % ps, "RNTO under APPE",
+                      lambda: rename(ps, moved), "APPE")
+    check(ok and r == "250" and end == "550" and
+          read(a, "'%s'" % moved) == old,
+          "RNTO of the data set goes through, the APPE ends 550, the old "
+          "content has the new name")
+
+    # a rename onto the name a STOR is about to create
+    drop(a, ps)
+    ok, r, end = held("'%s'" % ps, "RNTO onto a new data set",
+                      lambda: rename(moved, ps))
+    check(ok and r == "250" and end == "550" and read(a, "'%s'" % ps) == old,
+          "RNTO onto a new name goes through, the STOR ends 550, the renamed "
+          "content is intact")
+
+    make_pds(a, pds)
+    ok, r, end = held("'%s(M)'" % pds, "RMD under a member STOR",
+                      lambda: reply(f.voidcmd, "RMD '%s'" % pds))
+    got = read(a, "'%s(M)'" % pds)
+    check(ok and r == "250" and end == "550" and str(got).startswith("550"),
+          "RMD of the PDS goes through, the member STOR ends 550")
+
+    drop(a, other)
+    ok, r, end = held("'%s'" % other, "MKD of the name of a new data set",
+                      lambda: reply(f.voidcmd, "MKD '%s'" % other))
+    r2 = put(f, "'%s(M)'" % other, old)
+    check(ok and r == "257" and end == "550" and r2 == "250" and
+          read(a, "'%s(M)'" % other) == old,
+          "MKD of the name goes through, the STOR ends 550, the PDS stays")
+    quiet(f.quit)
+    drop(a, ps, moved, pds, other)
+
+
 def case_abort(a):
     pds, ps = name(a, "AB"), name(a, "ABS")
     make_pds(a, pds)
@@ -760,7 +847,7 @@ def case_shutdown(a):
 
 
 CASES = ["pds", "pdsappe", "alias", "member", "seq", "appeseq", "newseq",
-         "wait", "abort", "full", "abend", "instances", "shutdown"]
+         "wait", "pending", "abort", "full", "abend", "instances", "shutdown"]
 NOT_BY_DEFAULT = ("full", "abend", "instances", "shutdown")
 
 
