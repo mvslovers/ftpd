@@ -36,17 +36,23 @@ void ftpd_data_close(ftpd_session_t *sess)                  asm("FTPDTCLS");
 
 /*
 ** Send data on data connection.
-** Returns bytes sent, or -1 on error.
+** Returns bytes sent, or -1 on error or when FTPD is shutting down.
 */
 int ftpd_data_send(ftpd_session_t *sess,
                    const void *buf, int len)                asm("FTPDTSND");
 
 /*
 ** Receive data from data connection.
-** Returns bytes received, 0 on EOF, or -1 on error.
+** Returns bytes received (as many as have arrived, up to len), 0 on EOF, or
+** -1 on error or when FTPD is shutting down.
 */
 int ftpd_data_recv(ftpd_session_t *sess,
                    void *buf, int len)                      asm("FTPDTRCV");
+
+/*
+** Why a -1 of the two above, as a few words for the reply.
+*/
+const char *ftpd_data_why(const ftpd_session_t *sess)       asm("FTPDTWHY");
 
 /*
 ** Send formatted string on data connection with EBCDIC->ASCII translation.
