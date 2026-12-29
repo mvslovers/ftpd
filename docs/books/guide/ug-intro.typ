@@ -175,6 +175,9 @@ book explains the subject:
       created is deleted, and a half job is purged. A cut listing is answered
       #cmd("426") as well. Before, FTPD answered #cmd("250") or #cmd("226").],
       [@ug-data-cut, @ug-jes-submit],
+    [The protocol trace no longer records the argument of #cmd("PASS"). In the
+      output of #cmd("TRACE DUMP") a #cmd("PASS") line reads
+      #cmd("PASS ********").], [@ug-ops-con],
   )
 ]
 
