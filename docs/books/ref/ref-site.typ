@@ -384,7 +384,7 @@ routine of the C library takes at most LRECL minus 8, so the first
 #cmd("451 Requested action aborted: local error in processing"), also for a
 file of 100 bytes, and the data set stayed empty. Since FTPD 1.3.4 the transfer
 is accepted. A spanned data set with a record length of 8 or less has no room
-for data, and the transfer is answered with #cmd("550 Dataset has zero record length").
+for data: nothing can be stored in it, as the next paragraph describes.
 
 #idx("550", "zero record length")#idx("550", "Memory allocation failed")
 *Nothing can be stored.* A #cmd("STOR") or #cmd("APPE") in #cmd("TYPE I") or
@@ -394,9 +394,9 @@ when FTPD has no storage for the record buffer. The reply is
 #cmd("550 Memory allocation failed"), after the #cmd("125"). A data set that the
 command created is deleted. A sequential data set that existed is not deleted,
 but after a #cmd("STOR") it is empty, because FTPD opens it for output first.
-FTPD 1.3.4 answered #cmd("250 Transfer completed successfully.") in
-#cmd("TYPE E") in both cases, and in #cmd("TYPE I") it left a data set that it
-had created behind, empty.
+In #cmd("TYPE E") these replies come since FTPD 1.4.0. FTPD 1.3.4 answered
+#cmd("250 Transfer completed successfully.") there in both cases, and in both
+types it left a data set that it had created behind, empty.
 
 In a text transfer, if the data set reports no length at all (the record length
 is zero, or the block size is zero for format U), the limit is 32767 bytes, the size of the

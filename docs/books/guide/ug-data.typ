@@ -426,8 +426,8 @@ no usable record length, for example a spanned data set with a record length of
 #cmd("550 Memory allocation failed"). A data set that the command created is
 deleted again. A sequential data set that existed stays, but after a
 #cmd("put") it is empty: FTPD has already opened it for output. In FTPD 1.3.4,
-#cmd("TYPE E") answered #cmd("250") here, and binary left a new data set
-behind, empty.
+#cmd("TYPE E") answered #cmd("250") here, and in both types a new data set
+stayed behind, empty.
 
 #idx("allocation")
 A data set that #cmd("put") creates is a sequential data set. FTPD allocates it
