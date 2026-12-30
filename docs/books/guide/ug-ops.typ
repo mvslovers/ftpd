@@ -548,6 +548,18 @@ A #cmd("STOR") into a partitioned data set with a full directory (ABEND SB14)
 can write #cmd("FTPD076W") after #cmd("FTPD070E"), when the cleanup of the
 file ends in an ABEND again (@ug-data-dirfull).
 
+#idx("RAKF000A")#idx("IEC331I")
+When a #cmd("STOR") or #cmd("APPE") into a member ends in an ABEND, the console
+can also show #cmd("RAKF000A") for the user of the started task, with the name
+of the data set, and #cmd("IEC331I 056-006"). The recovery releases the data
+set under the identity of the started task, not under that of the logged-in
+user, and MVS checks the access to the catalog at that point. The message
+appears where the user of the started task may not access the data set. The
+usual case is a full directory. It needs no action of its own: deal with the
+ABEND. Do not give the started task access to the data set because of it. An
+upload that does not end in an ABEND does not cause the message since FTPD
+1.4.0\; in earlier releases every #cmd("STOR") into a member could.
+
 If a session ends in an ABEND three times in a row, with no good command in
 between, FTPD gives up on that session. It writes #cmd("FTPD071E SESSION SOCKET=3 CLOSED AFTER 3 CONSECUTIVE ABENDS") and closes the connection. Other
 sessions go on.

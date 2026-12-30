@@ -238,6 +238,11 @@ book explains the subject:
       each other and were answered #cmd("250").], [@ug-data-busy],
     [An upload that sends nothing for 60 seconds is given up with
       #cmd("426"). Before, FTPD waited without a limit.], [@ug-data-cut],
+    [A #cmd("put") or #cmd("append") into a member no longer puts
+      #cmd("RAKF000A") and #cmd("IEC331I 056-006") for the user of the started
+      task on the console. Before, it could, although the member was stored.
+      One case remains: an upload that ends in an abend, usually on a full
+      directory.], [@ug-ops-abend],
   )
 ]
 

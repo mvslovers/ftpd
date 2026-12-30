@@ -642,6 +642,14 @@ so nothing FTPD does outside a user's session is checked.
 > privileged**. Give it broad authority — which is exactly what `STC/STCGROUP`
 > is — and the same check becomes **fail-open**.
 
+**`RAKF000A` for the started task after a failed member upload.** When a `STOR`
+or `APPE` into a PDS member ends in an ABEND, FTPD's recovery releases the data
+set under the identity of the started task. Where that identity may not access
+the data set, the console shows `RAKF000A` for it and `IEC331I 056-006`. The
+usual case is a full PDS directory (`552`). The message needs no action of its
+own, and it is no reason to give the started task access to the data set. Since
+FTPD 1.4.0 an upload that does not end in an ABEND does not cause it.
+
 ---
 
 ## 6. Verify

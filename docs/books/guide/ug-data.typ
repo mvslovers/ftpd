@@ -809,7 +809,8 @@ but not the reason code that goes with it. Every SB14 during a #cmd("put") or
 #cmd("append") gets this reply. The reason code is in the message
 #cmd("IEC217I") on the console, which shows #cmd("B14-0C") for a full
 directory. The console shows #cmd("FTPD070E ABEND SB14 RECOVERED CMD=STOR") as
-well (@ug-ops-abend).
+well (@ug-ops-abend). It can also show #cmd("RAKF000A") for the user of the
+started task\; this belongs to the same failure (@ug-ops-abend).
 
 The code is #cmd("552") for the reason given in @ug-data-space: a retry meets
 the same full directory. The member that failed is not in the data set (the
