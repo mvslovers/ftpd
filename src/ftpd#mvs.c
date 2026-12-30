@@ -573,7 +573,7 @@ alloc_for_open(ftpd_session_t *sess, const char *dsn, char status, int opts,
 ** Helper: hand the DD in sess->cur_dd over to the FILE opened on it.
 ** Every close of the FILE -- and recovery's -- then releases the DD; the
 ** one exception is store_close(), for a member that was written.
-** Relies on libc370 2.29.2 internals (FILE flags, __fpfree): re-check on a
+** Relies on libc370 2.30.5 internals (FILE flags, __fpfree): re-check on a
 ** libc370 bump.
 **
 ** The open handle is tracked so ABEND recovery can release it (DCB + DD)

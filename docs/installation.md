@@ -210,7 +210,7 @@ generation:
 
 | FTPD | `libufs` in the load module | UFSD needed for the UFS view |
 |---|---|---|
-| 1.4.0 and later | UFSD 2.0 | 2.0 or later |
+| 1.4.0 and later | UFSD 2.0.0 | 2.0.0 or later |
 | 1.3.1 to 1.3.4 | UFSD 1.5.2 | 1.5.2, or a later 1.5.x |
 | 1.3.0 | UFSD 1.4.0 | 1.5.2, or a later 1.5.x |
 
@@ -829,7 +829,7 @@ install for 1.3.4. This section is for a later release, from 1.4.0.
   `SYS2.SYSINLIB(FTPDPRM0)` with the sample: it holds the settings of TK5, such
   as `DEFVOLUME=TSO001`.
 - **The UFS view needs a newer UFSD.** Both systems come with UFSD 1.5.2, and
-  FTPD 1.4.0 needs UFSD 2.0. With UFSD 1.5.2 the UFS commands answer
+  FTPD 1.4.0 needs UFSD 2.0.0 or later. With UFSD 1.5.2 the UFS commands answer
   `550 UFS service not available`; data sets and JES work. See *UFSD is
   optional* in step 2.
 - **Lists get shorter.** See *From 1.4.0: lists show only what the user may
@@ -1590,7 +1590,7 @@ Three namespaces, selected per session:
   spool output. Needs nothing in the procedure: see *JES mode needs no DDs* in step 7.
 - **UFS** — the UFSD filesystem, reached by `cd` to a UFS path. Needs the UFSD
   started task to be *running*, not just installed; without it those commands
-  answer `550 UFS service not available`. FTPD 1.4.0 and later need UFSD 2.0 or
+  answer `550 UFS service not available`. FTPD 1.4.0 and later need UFSD 2.0.0 or
   later (see *UFSD is optional*).
 
 The command set and the `SITE` keywords are documented in
