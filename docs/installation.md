@@ -1426,7 +1426,7 @@ patterns, RAKFCL equivalents and the reasoning behind the invariant — is
 /S FTPD,D='MY.PARMLIB'        alternate PARMLIB, see step 7
 ```
 
-A healthy start ends in `FTPD001I … READY`:
+A healthy start ends in `FTPD001I … READY`. The example is a start of FTPD 1.3.4:
 
 ```
 FTPD000I FTPD 1.3.4 (B079CED) STARTING

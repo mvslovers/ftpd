@@ -94,14 +94,16 @@ FTPD runs on MVS 3.8j with these parts:
 - *RAKF* (or another security product with the same interface) for the
   logon and the data set checks (@ug-security).
 - *JES2*, if the JES view is used.
-- *UFSD*, if the UFS view is used: UFSD 2.0 or later for FTPD 1.4.0 and later
+- *UFSD*, if the UFS view is used: UFSD 2.0.0 or later for FTPD 1.4.0 and later
   (@ug-install-ufsd). UFSD is a soft requirement: when UFSD
   does not answer (it is stopped, or of another release), every UFS request is
   answered with #cmd("550 UFS service not available").
 
 FTPD 1.3.4 is built against LIBC/370 2.29.2, FTPD 1.3.0 to 1.3.3 against
 2.25.1. The load module is link-edited authorized (AC(1)). FTPD 1.3.1 to 1.3.4
-carry the client library of UFSD 1.5.2 (@ug-install-ufsd). Which libraries to install, how to
+carry the client library of UFSD 1.5.2. FTPD 1.4.0 is built against LIBC/370
+2.30.5 and carries the client library of UFSD 2.0.0 (@ug-install-ufsd). Which
+libraries to install, how to
 authorize them and how to upgrade from an earlier release is the subject of
 @ug-install.
 
@@ -124,7 +126,7 @@ book explains the subject:
       upgrade with the shipped jobs needs no extra step. An SMP job of your own
       that deletes or restores the module needs an #cmd("//HMASMP.FTPLINK")
       statement.], [@ug-install-ftplink, @ug-remove],
-    [The UFS view needs UFSD 2.0 or later. With UFSD 1.5 it answers
+    [The UFS view needs UFSD 2.0.0 or later. With UFSD 1.5 it answers
       #cmd("550 UFS service not available")\; data sets and JES are not
       affected. Upgrade both together.], [@ug-install-ufsd],
     [UFSD 2.0 checks Unix permissions. The #cmd("OWNER()") of a mount alone no
