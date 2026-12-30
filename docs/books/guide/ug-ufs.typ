@@ -6,7 +6,7 @@
 UFS is the Unix-like file system of the UFSD (ufsd) address space. FTPD shows
 it to a client as a tree of directories and files, as an FTP server on Unix
 does. FTPD talks to UFSD for this. UFSD is optional: without it, FTPD works
-with data sets and JES. FTPD 1.4.0 and later need UFSD 2.0 or later
+with data sets and JES. FTPD 1.4.0 and later need UFSD 2.0.0 or later
 (@ug-install-ufsd). When UFSD does not answer (it is stopped, or of another
 release), the first UFS command of a session gets
 #cmd("550 UFS service not available"), and the session stays in the data set

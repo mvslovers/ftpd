@@ -156,7 +156,7 @@ FTPD, and it reaches only a UFSD of its own generation:
 #tab(caption: [The UFSD release that the UFS view needs])[
   #table(columns: (1.6in, 1fr),
     [FTPD], [UFSD],
-    [1.4.0 and later], [2.0 or later],
+    [1.4.0 and later], [2.0.0 or later],
     [1.3.0 to 1.3.4], [1.5.2, or a later release 1.5.x],
   )
 ]
@@ -301,7 +301,7 @@ your own out of it first. On TK5 do not replace
 such as #cmd("DEFVOLUME=TSO001").
 
 *The UFS view needs a newer UFSD.* Both systems come with UFSD 1.5.2, and FTPD
-1.4.0 needs UFSD 2.0. With UFSD 1.5.2 the UFS commands get
+1.4.0 needs UFSD 2.0.0. With UFSD 1.5.2 the UFS commands get
 #cmd("550 UFS service not available"), and data sets and JES work
 (@ug-install-ufsd).
 
@@ -963,7 +963,8 @@ Start FTPD from the console:
 /S FTPD,D='MY.PARMLIB'       another PARMLIB
 ```)
 
-A healthy start ends with #cmd("FTPD001I ... READY"):
+A healthy start ends with #cmd("FTPD001I ... READY"). The example is a start of
+FTPD 1.3.4:
 
 #screen(```
 FTPD000I FTPD 1.3.4 (B079CED) STARTING
