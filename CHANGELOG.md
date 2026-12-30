@@ -5,7 +5,7 @@ releases are on their [release pages](https://github.com/mvslovers/ftpd/releases
 
 ## 1.4.0 — not yet released
 
-**Read this first: the UFS view needs UFSD 2.0 or later.** FTPD 1.3.x works
+**Read this first: the UFS view needs UFSD 2.0.0 or later.** FTPD 1.3.x works
 with UFSD 1.5.x, FTPD 1.4.0 with UFSD 2.x, and neither reaches the other: UFS
 commands then answer `550 UFS service not available`. MVS data sets and JES are
 not affected. Upgrade FTPD and UFSD together.
@@ -129,6 +129,9 @@ when it belongs to uid 0 with mode `0755`.
 
 ### Changed
 
+- **FTPD is built with LIBC/370 2.30.5 and the client library of UFSD 2.0.0.**
+  Both are linked into the load module; nothing of them has to be installed on
+  MVS apart from the UFSD server for the UFS view.
 - **`LIST` and `NLST` show only the data sets the user may read.** Up to 1.3.4
   they showed every cataloged name of a level. Now FTPD asks the security system
   for `READ` in class `DATASET` for each name and leaves out the ones that are

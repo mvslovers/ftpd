@@ -36,9 +36,9 @@ register loaded from `=A(@Vn)` or into an X-var.
 
 ### Dependencies
 
-- **libc370 2.29.2** (required): the C runtime, from the cc370 sysroot (`[toolchain] libc370`) —
+- **libc370 2.30.5** (required): the C runtime, from the cc370 sysroot (`[toolchain] libc370`) —
   sockets, threads, JES2, RACF, dynalloc. Not a `[dependencies]` entry.
-- **ufsd** (soft/optional, `>=2.0.0-rc1, <3.0.0-dev` — a program linked with libufs 1.x does not reach a UFSD 2.0 server): UFS filesystem access via cross-address-space client library.
+- **ufsd** (soft/optional, `>=2.0.0, <3.0.0` — a program linked with libufs 1.x does not reach a UFSD 2.0 server): UFS filesystem access via cross-address-space client library.
   If UFSD does not answer (stopped, or another release), UFS commands return `550 UFS service not available`.
 
 ### Architecture Summary
