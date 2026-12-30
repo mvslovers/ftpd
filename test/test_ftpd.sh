@@ -69,6 +69,9 @@
 #   30. Several sessions writing one PDS or one sequential data set: every
 #       250 holds its own content, a second writer waits or gets 450 (#520,
 #       #526; runs test_store_lock.py, needs python3)
+#   31. STOR and APPE of a PDS member put no RAKF violation for the started
+#       task's user on the console (#123; needs FTPD_CONSOLE and
+#       FTPD_CONSOLE_LOG, see below)
 #
 # Test 13 reads the operator command F FTPD,STATS, which an FTP client cannot
 # reach.  Set FTPD_CONSOLE to a command that sends one operator command and
@@ -87,6 +90,16 @@
 # to be one the test user may delete and rename.  Nothing happens to it: the
 # commands that would are only sent after RETR has answered that the volume
 # is not mounted.  Without the variable Test 24 is reported as SKIPPED.
+#
+# Test 31 reads the console log, where RAKF writes its violations.  Set
+# FTPD_CONSOLE as for Test 13, and FTPD_CONSOLE_LOG to a command that prints
+# the whole log, for example in a throwaway container
+#     FTPD_CONSOLE_LOG='docker exec mvsce-NAME cat /logs/hercules.log'
+# (TK5: /tk5/log/hardcopy.log).  The log has to hold FTPD004I of the running
+# server.  The case can only fail where the started task has a user of its
+# own that may not change the test user's data sets: it is reported as
+# SKIPPED without the two variables, and when FTPD004I names the group
+# STCGROUP.
 #
 # After a FAIL the directory named at the start ("Temp:") is kept, also when
 # the run is cut off before the summary: it holds the client logs and the
@@ -5001,6 +5014,77 @@ else
         fail "test_store_lock.py ended with exit status $SL_RC and $SL_ROWS check(s)"
         tail -10 "$SL_OUT" | sed 's/^/    /'
     fi
+fi
+
+# ============================================================
+# Test 31: no RAKF violation for the started task on a member STOR (#123)
+#
+# The DD of a member that was written is released under the logged-in user;
+# under the started task's identity it ends in RAKF000A and IEC331I on the
+# console, while the client still gets 250.  So the reply says nothing, only
+# the console log does.  F FTPD,VERSION is the marker that the log read
+# afterwards is the live one.
+# ============================================================
+section "Test 31: Member STOR and the console log"
+
+# log_new <line count before>: the lines the console log has got since
+log_new() { $FTPD_CONSOLE_LOG 2>/dev/null | tail -n +$(($1 + 1)); }
+
+STC_ID=""
+if [ -n "$FTPD_CONSOLE" ] && [ -n "$FTPD_CONSOLE_LOG" ]; then
+    STC_ID=$($FTPD_CONSOLE_LOG 2>/dev/null \
+        | sed -n 's/.*FTPD004I STC RUNS AS \([^ /]*\/[^ /[:cntrl:]]*\).*/\1/p' \
+        | tail -1)
+fi
+
+if [ -z "$FTPD_CONSOLE" ] || [ -z "$FTPD_CONSOLE_LOG" ]; then
+    info "SKIPPED: FTPD_CONSOLE and FTPD_CONSOLE_LOG are not both set"
+elif [ -z "$STC_ID" ]; then
+    info "SKIPPED: no FTPD004I in the console log, the user of the started task is not known"
+elif [ "${STC_ID#*/}" = "STCGROUP" ]; then
+    info "SKIPPED: the started task runs as $STC_ID, which may change any data set"
+else
+    info "Started task runs as $STC_ID"
+    DSN_CAT="${HLQ}.TEST.MBRCAT"
+    printf 'LINE ONE\nLINE TWO\n' > "$TMPDIR/cat.in"
+
+    ftp_run "rmdir '$DSN_CAT'
+mkdir '$DSN_CAT'" "$TMPDIR/ftp_cat_mkd.log"
+
+    if ! grep -q "^257" "$TMPDIR/ftp_cat_mkd.log"; then
+        fail "MKD '$DSN_CAT' failed"
+    else
+        LOG_AT=$($FTPD_CONSOLE_LOG 2>/dev/null | wc -l)
+
+        ftp_run "type ascii
+put $TMPDIR/cat.in '$DSN_CAT(NEW)'
+put $TMPDIR/cat.in '$DSN_CAT(NEW)'
+append $TMPDIR/cat.in '$DSN_CAT(APPENDED)'
+get '$DSN_CAT(NEW)' $TMPDIR/cat.out" "$TMPDIR/ftp_cat_put.log"
+
+        STORED=$(ftp_replies "$TMPDIR/ftp_cat_put.log" \
+            | grep -c "^250 Transfer completed")
+        sleep 2
+        $FTPD_CONSOLE "F FTPD,VERSION" > /dev/null 2>&1
+        sleep 2
+
+        log_new "$LOG_AT" > "$TMPDIR/cat_console.log"
+
+        if [ "$STORED" -lt 3 ] || ! grep -q "LINE TWO" "$TMPDIR/cat.out" 2>/dev/null; then
+            fail "STOR, STOR over and APPE of a new member did not all succeed"
+        elif ! grep -q "FTPD016I" "$TMPDIR/cat_console.log"; then
+            fail "The console log did not grow: FTPD_CONSOLE_LOG does not show the live console"
+        else
+            VIOL=$(grep -c "RAKF000A  *${STC_ID%/*} *," "$TMPDIR/cat_console.log")
+            if [ "$VIOL" -eq 0 ]; then
+                pass "STOR and APPE of a member: no RAKF000A for ${STC_ID%/*}"
+            else
+                fail "STOR and APPE of a member: $VIOL RAKF000A for ${STC_ID%/*} on the console"
+                grep -E "RAKF000A|IEC331I" "$TMPDIR/cat_console.log" | sed 's/^/    /'
+            fi
+        fi
+    fi
+    ftp_run "rmdir '$DSN_CAT'" /dev/null
 fi
 
 # ============================================================
