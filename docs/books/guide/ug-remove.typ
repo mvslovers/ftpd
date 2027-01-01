@@ -13,17 +13,16 @@ in the wrong chapter: a release deletes the releases it replaces when it is
 installed (@ug-install-upgrade), and the last step below would scratch the
 libraries that the new release installs into.
 
-#note[*Did you install a development build of #cmd("main")?* A build of
-1.4.0-dev carries #cmd("TFTP140"), a build of 1.3.4-dev #cmd("TFTP134") and a
-build of 1.3.3-dev #cmd("TFTP133"). The steps below name all three, but the
-release should not be installed over one of them unseen. Start with
-@ug-remove-dev.]
+#note[*Did you install a development build of #cmd("main")?* Such a build is
+packaged under the FMID of a release. Read @ug-remove-dev before you install a
+release over it.]
 
 #note[*The removal instructions in older archives are wrong.* The file
 #cmd("README.md") in #cmd("ftpd-1.0.?-dist.zip") says to run #cmd("RESTORE")
 and then #cmd("REJECT"). Both are refused once the FMID has been accepted,
 which the install job of those archives does in the same run as the
-#cmd("APPLY") (from 1.3.4 the accept job does it, @ug-remove-why). From 1.1.0 the shipped README says so itself. The UCLIN job
+#cmd("APPLY") (from 1.3.4 the accept job does it, @ug-remove-why). From 1.1.0 the shipped
+README says so itself. The UCLIN job
 of the installation guide as it stood up to 1.2.0 had a second flaw: it ran
 both zones in one step, and on a system that never carried #cmd("TFTP100") the
 step ended early and left the ACDS untouched (@ug-remove-uclin). Use this
@@ -31,13 +30,13 @@ chapter instead.]
 
 == What FTPD Put on the System <ug-remove-what>
 
-#tab(caption: [What release 1.3.4 installed])[
+#tab(caption: [What release 1.4.0 installed])[
   #table(columns: (1.6in, 1fr),
     [Item], [Name],
-    [FMID], [#cmd("TFTP134")],
+    [FMID], [#cmd("TFTP140")],
     [Load module], [#cmd("FTPD")],
     [Target library], [#cmd("FTPD.LINKLIB")],
-    [DD name of the target library in SMP], [#cmd("LINKLIB")\; #cmd("FTPLINK") from 1.4.0],
+    [DD name of the target library in SMP], [#cmd("FTPLINK")\; #cmd("LINKLIB") up to 1.3.4],
     [Distribution library], [#cmd("FTPD.AFTPDLOD")],
     [Sample library], [#cmd("FTPD.SAMPLIB")],
   )
@@ -50,8 +49,8 @@ If you find data sets of this kind, add the qualifier to every name below. The
 jobs below have not been measured on such a system.
 
 The staging library #cmd("FTPD.FTPDLOAD") is on the list *until the accept job
-has run*. The accept job of 1.3.4 scratches it\; so did the install job of 1.3.3
-and earlier. A system that stopped after the install job of 1.3.4 still has it,
+has run*. The accept job scratches it\; so did the install job of 1.3.3 and
+earlier. A system that stopped after the install job still has it,
 and the removal has to scratch it by hand (step 5). Which of the two states your
 system is in decides what step 2 and step 5 show\; the section
 _Applied, Not Accepted_ (@ug-remove-applied) says what was measured in each.
@@ -59,11 +58,12 @@ _Applied, Not Accepted_ (@ug-remove-applied) says what was measured in each.
 *Earlier releases left their FMIDs behind.* Since 1.1.0 there is one FMID for
 each release: #cmd("TFTP110") is 1.1.0 and nothing else, #cmd("TFTP120") is
 1.2.0, #cmd("TFTP130") is 1.3.0, #cmd("TFTP131") is 1.3.1, #cmd("TFTP132")
-is 1.3.2, #cmd("TFTP133") is 1.3.3 and #cmd("TFTP134") is 1.3.4.
+is 1.3.2, #cmd("TFTP133") is 1.3.3, #cmd("TFTP134") is 1.3.4 and
+#cmd("TFTP140") is 1.4.0.
 #cmd("TFTP100") is the exception, from the policy that came before it: it
 covered 1.0.0, 1.0.1 and 1.0.2 alike. Each upgrade deletes the release before
-it (1.3.3 the three before it, 1.3.4 the four before it) and leaves its id in
-the inventory as a mark, in both zones:
+it (1.3.3 the three before it, 1.3.4 the four before it, 1.4.0 the five
+releases 1.3.x) and leaves its id in the inventory as a mark, in both zones:
 
 #screen(```
 TFTP131   TYPE            = FUNCTION
@@ -71,16 +71,19 @@ TFTP131   TYPE            = FUNCTION
 ```)
 
 A system that went from 1.0.x through 1.1.0, 1.2.0, 1.3.0, 1.3.1, 1.3.2 and
-1.3.3 to 1.3.4 carries one such mark for every step. (The 1.3.3 install deletes
+1.3.3 to 1.3.4 and 1.4.0 carries one such mark for every step. (The 1.3.3 install deletes
 #cmd("TFTP132"), #cmd("TFTP131") and #cmd("TFTP130") at once, so after it all
 three read #cmd("DELBY = TFTP133"), also on a system that never had one of
 them. The 1.3.4 install deletes #cmd("TFTP133"), #cmd("TFTP132"),
 #cmd("TFTP131") and #cmd("TFTP130") at once, and #cmd("TFTP133") then reads
-#cmd("DELBY = TFTP134").) Deleting the id of the current release and of its
+#cmd("DELBY = TFTP134"). The 1.4.0 install deletes #cmd("TFTP130") to
+#cmd("TFTP134")\; on a new installation all five read #cmd("DELBY = TFTP140"),
+after an upgrade from 1.3.4 #cmd("TFTP134") reads #cmd("DELBY = TFTP140") and
+the others keep #cmd("DELBY = TFTP134").) Deleting the id of the current release and of its
 predecessor clears only the newest of them. Both ways below therefore name
 every id that FTPD has ever used (#cmd("TFTP100"), #cmd("TFTP110"),
 #cmd("TFTP120"), #cmd("TFTP130"), #cmd("TFTP131"), #cmd("TFTP132"),
-#cmd("TFTP133"), #cmd("TFTP134") and #cmd("TFTP140"), the id of 1.4.0), and you
+#cmd("TFTP133"), #cmd("TFTP134") and #cmd("TFTP140")), and you
 need not know which releases the system has seen. The jobs are written for
 releases up to 1.4.0. A later release adds its own id to every list in this
 chapter.
@@ -199,8 +202,8 @@ and #cmd("HMA2461") names #cmd("TFTP134").
 
 *When the release is only applied, not accepted,* the apply ends with return
 code 00 and prints no #cmd("HMA2461"): the restore data set holds the entry.
-Everything else is the same. This was measured with 1.3.4, see _Applied, Not
-Accepted_ (@ug-remove-applied).
+Everything else is the same. This was measured with 1.3.4 and with 1.4.0, see
+_Applied, Not Accepted_ (@ug-remove-applied).
 
 The accept deletes the copy from the distribution library and ends with return
 code 00:
@@ -274,7 +277,10 @@ had received the install job of 1.3.3 on top of it, which copies nothing
 
 The job of step 2 as printed here also removed a new installation of 1.3.4 that
 was accepted without an upgrade before it, on an MVS/CE test container\; steps 3
-and 5 were not run there. A 1.4.0 that is applied and not accepted is in
+and 5 were not run there. It also removed a system with 1.2.0 on which the
+install job of 1.4.0 had run, which copies nothing (@ug-install-upgrade): steps
+3 and 5 followed, and 1.4.0 then installed as a new installation with every step
+ending with return code 00. A 1.4.0 that is applied and not accepted is in
 _Applied, Not Accepted_ (@ug-remove-applied).
 
 *Not measured:* a system with 1.4.0 applied over 1.3.4 and not accepted\; a
@@ -438,14 +444,9 @@ the step above the 04 that you expect. The job has twenty #cmd("LIST")
 statements, and all twenty must show the id as not found. A stanza that names
 #cmd("TYPE = FUNCTION") is an entry that is still there, whether it shows the
 status #cmd("REC APP ACC") or only a #cmd("DELBY") of its successor. This is
-what the statements #cmd("LIST CDS SYSMOD(TFTP132)") and
-#cmd("LIST CDS SYSMOD(TFTPDEL)") print after step 2, before step 3 has run.
-The screen was taken with release 1.3.2 and the dummy function of that release,
-which ended with #cmd("TFTP132")\; it was not taken again with 1.3.3 or 1.3.4.
-The stanzas have the same form, and with the job of this chapter the
-#cmd("DELETE") line of #cmd("TFTPDEL") ends with #cmd("TFTP140") (the stanzas
-of the #cmd("DELBY = TFTP134") marks of an installed 1.3.4 were seen in the
-install runs):
+what the statements #cmd("LIST CDS SYSMOD(TFTP140)") and
+#cmd("LIST CDS SYSMOD(TFTPDEL)") print after step 2, before step 3 has run,
+measured on an MVS/CE test container with 1.4.0:
 
 #screen(raw(read("../ex/ug-remove/list-present.txt")))
 
@@ -493,65 +494,51 @@ too, #cmd("DELETE FTPD.SAMPLIB NONVSAM SCRATCH PURGE") ended with
 == Applied, Not Accepted <ug-remove-applied>
 
 #idx("accept job")
-The install job of 1.3.4 ends after the #cmd("APPLY"), and the accept job is a
-job of its own (@ug-install-job). A system that has run the first and not the
-second holds #cmd("TFTP134") as applied (#cmd("REC APP") in the target zone,
-nothing in the distribution zone) and still has the staging library
-#cmd("FTPD.FTPDLOAD"). What the removal does there, measured with the published
-package of 1.3.4 on TK5 test containers, for a first install and for an upgrade
-over an accepted 1.3.3:
+The install job ends after the #cmd("APPLY"), and the accept job is a job of its
+own (@ug-install-job). A system that has run the first and not the second holds
+the release as applied (#cmd("REC APP") in the target zone, nothing in the
+distribution zone) and still has the staging library #cmd("FTPD.FTPDLOAD"). What
+the removal does there was measured with a package of 1.4.0 built from the source
+before its release, on TK5 for a first installation, and with the published
+package of 1.3.4, on TK5 for a first installation and for an upgrade over an
+accepted 1.3.3:
 
 - *The main way works unchanged* (steps 1 to 5). The job of step 2 ended with
-  condition code 0004 in both states, like in the accepted state, with two
-  differences: the #cmd("APPLY") ended with return code 00 and printed no
-  #cmd("HMA2461") (the restore data set holds the entry), and, on the first
-  install, the #cmd("ACCEPT") printed no #cmd("HMA2240") for the distribution
-  library, which was empty. Both libraries were empty afterwards. The jobs of
-  step 3 printed the same, and all eighteen #cmd("LIST") statements answered
-  "not found".
+  condition code 0004, like in the accepted state, with two differences: the
+  #cmd("APPLY") ended with return code 00 and printed no #cmd("HMA2461") (the
+  restore data set holds the entry), and, on a first installation, the
+  #cmd("ACCEPT") printed no #cmd("HMA2240") for the distribution library, which
+  was empty. Both libraries were empty afterwards. The jobs of step 3 ended with
+  return code 00, and every #cmd("LIST") statement answered "not found".
 - *The staging library has to be scratched by hand* (step 5): neither step 2 nor
   step 3 touches #cmd("FTPD.FTPDLOAD"), and the scratch job of step 5 does not
   name it.
-- *On a first install, a #cmd("RESTORE") takes the function out too.* Measured:
-  a job #cmd("RESTORE S(TFTP134)") with #cmd("HMASMP.LINKLIB") and
-  #cmd("HMASMP.AFTPDLOD") statements, return code 00,
-  #cmd("HMA2240 SUCCESSFULLY DELETED LMOD FTPD ON LINKLIB LIBRARY") and
-  #cmd("HMA2270"). The entry of #cmd("TFTP134") is gone from the target zone
-  afterwards, and the marks #cmd("DELBY = TFTP134") on #cmd("TFTP130") to
-  #cmd("TFTP133") stay. A #cmd("REJECT S(TFTP134)") after it ends with return
-  code 12 (#cmd("HMA2462 ** SYSMOD TFTP134 NOT FOUND ON SMPPTS LIBRARY")):
-  nothing is left to reject. The install job of the same package ran again with
-  every step ending with return code 00 afterwards. How to clear the four marks
-  was not run\; the fallback (@ug-remove-uclin) is the way that does not need
-  the function.
-- *With 1.4.0 the statement is #cmd("HMASMP.FTPLINK")* instead of
-  #cmd("HMASMP.LINKLIB"). On a first installation, #cmd("RESTORE S(TFTP140)")
-  with #cmd("HMASMP.FTPLINK") and #cmd("HMASMP.AFTPDLOD") statements ended with
-  return code 00 and
-  #cmd("HMA2240 SUCCESSFULLY DELETED LMOD FTPD ON FTPLINK LIBRARY"), and the
-  install job ran again with every step ending with return code 00. After the
-  upgrade from 1.3.4 it was refused like the one below, with #cmd("HMA2452") and
-  #cmd("TFTP140"), and changed nothing.
-- *The job of step 2 removes a 1.4.0 that is applied and not accepted.* Measured
-  on a TK5 test container with a first installation: the job ended with condition
-  code 0004, the #cmd("APPLY") with return code 00 without #cmd("HMA2461"), the
-  #cmd("ACCEPT") with 00 without an #cmd("HMA2240") for the distribution library,
-  and both libraries were empty afterwards. Steps 3 and 5 were not run there.
-- *After an upgrade, a #cmd("RESTORE") is refused.* Measured with the new module
-  in #cmd("FTPD.LINKLIB") and #cmd("TFTP133") accepted:
+- *On a first installation, a #cmd("RESTORE") takes the function out too.*
+  Measured on MVS/CE with 1.4.0: a job #cmd("RESTORE S(TFTP140)") with
+  #cmd("HMASMP.FTPLINK") and #cmd("HMASMP.AFTPDLOD") statements, return code 00,
+  #cmd("HMA2240 SUCCESSFULLY DELETED LMOD FTPD ON FTPLINK LIBRARY") and
+  #cmd("HMA2270"). The entry of #cmd("TFTP140") is gone from the target zone
+  afterwards\; the mark #cmd("DELBY = TFTP140") on #cmd("TFTP134") stays. A
+  #cmd("REJECT S(TFTP140)") after it ends with return code 12
+  (#cmd("HMA2462 ** SYSMOD TFTP140 NOT FOUND ON SMPPTS LIBRARY")): nothing is
+  left to reject. The install job of the same package ran again with every step
+  ending with return code 00 afterwards. How to clear the marks was not run\; the
+  fallback (@ug-remove-uclin) is the way that does not need the function. Up to
+  1.3.4 the DD statement is #cmd("HMASMP.LINKLIB") instead of
+  #cmd("HMASMP.FTPLINK").
+- *After an upgrade, a #cmd("RESTORE") is refused.* Measured on MVS/CE with the
+  new module in #cmd("FTPD.LINKLIB") and #cmd("TFTP134") accepted:
 
   #screen(raw(read("../ex/ug-remove/restore-refused.txt")))
 
-  The job ended with return code 12 and changed nothing. The jobs of 1.3.4 say
-  without a limit that a #cmd("RESTORE") can still take the function out until
-  the #cmd("ACCEPT"): that holds for the first install and not here. From 1.4.0
-  the comments of the install and accept jobs give this promise for a first
-  installation only. The main way is the way out.
-- *A received, not applied #cmd("TFTP134")* (the install job ended in a JCL error
+  The job ended with return code 12 and changed nothing. The comments of the
+  install and accept jobs promise a #cmd("RESTORE") for a first installation
+  only. The main way is the way out.
+- *A received, not applied #cmd("TFTP140")* (the install job ended in a JCL error
   at #cmd("APPLYCHK"), see the troubleshooting table in @ug-install-trouble) is
-  taken out with #cmd("REJECT S(TFTP134)"), return code 00 (measured). The accept
+  taken out with #cmd("REJECT S(TFTP140)"), return code 00 (measured). The accept
   job on such a system was not run.
-- *The accept job on a system where #cmd("TFTP134") is not applied*, for example
+- *The accept job on a system where #cmd("TFTP140") is not applied*, for example
   after the removal, ends with condition code 0008: #cmd("GUARD") return code
   04, #cmd("NOTAPPL") return code 08, no #cmd("ACCEPT"), no #cmd("CLEANUP"),
   nothing changed (measured after a removal). So the accept job cannot undo a
@@ -637,29 +624,23 @@ the ids your system never had; the statements after it are still processed. It
 is no sign that a line did what you wanted, and a step that ends with return
 code 08 can also hide a statement that failed for another reason. Read every
 message, and take the #cmd("LIST") as the only proof. This is the output of the
-step #cmd("UCLCDS") on a system with a new installation of release 1.3.2,
-with the job of that release, which named #cmd("TFTP132") where the job above
-names #cmd("TFTP140") and had no line for #cmd("TFTP133"), #cmd("TFTP134") or
-#cmd("TFTP140"). #cmd("TFTP131") is in the zone as the mark that the install
-left; #cmd("TFTP130"), #cmd("TFTP120"), #cmd("TFTP110") and #cmd("TFTP100")
-were never in it:
+step #cmd("UCLCDS") with the job above, on an MVS/CE test container with a new
+installation of 1.4.0, accepted. #cmd("TFTP130") to #cmd("TFTP134") are in the
+zone as the marks that the install left\; #cmd("TFTP120"), #cmd("TFTP110") and
+#cmd("TFTP100") were never in it:
 
 #screen(raw(read("../ex/ug-remove/uclcds.txt")))
 
 The step #cmd("UCLACDS") gives the same, without the #cmd("LMOD") statement.
-
-The fallback was not run with 1.3.3 or 1.3.4. It was run with the job above on
-an MVS/CE test container with 1.4.0 accepted: both #cmd("UCLIN") steps ended
-with return code 08 (#cmd("HMA2532") for #cmd("TFTP100"), #cmd("TFTP110") and
-#cmd("TFTP120"), which the system never had), and all twenty #cmd("LIST")
-statements answered "not found".
+Both steps ended with return code 08, and all twenty #cmd("LIST") statements
+answered "not found".
 
 *The two zones have a step each for a reason.* After a step has ended with
 return code 08, SMP does not execute the next #cmd("UCLIN") of the same
 step: it answers #cmd("HMA2293 ** CONTROL STATEMENT IGNORED DUE TO PREVIOUS ERROR") and does nothing. With both blocks in one step, the ids that the
 system never had would leave the ACDS untouched. Measured on a system with
 a new installation of 1.3.2 (not repeated with 1.3.3 or 1.3.4), with both
-blocks of the job above in one step: the #cmd("UCLIN CDS") block ended with return code 08 at
+blocks of the job of that release in one step: the #cmd("UCLIN CDS") block ended with return code 08 at
 #cmd("DEL SYSMOD(TFTP130)"), the #cmd("UCLIN ACDS") block that followed was
 ignored, the step ended with return code 12, and
 #cmd("LIST ACDS SYSMOD(TFTP132)") still showed the entry.
@@ -669,11 +650,11 @@ Then read the #cmd("LIST") as in step 4, here twenty statements without
 good, scratch the libraries as in step 5. #cmd("UCLIN") changes only the
 inventory: until you scratch them, the load module is still in the target
 library, and the copy that SMP accepted is in the distribution library. (If the
-accept job of 1.3.4 never ran, the distribution zone holds no entry for
-#cmd("TFTP134") and the distribution library no copy, and
-#cmd("FTPD.FTPDLOAD") is still there. The fallback was not run in that state, so
-expect the #cmd("UCLACDS") statements for #cmd("TFTP134") to find nothing, and
-take the #cmd("LIST") as the proof.)
+accept job never ran, the distribution zone holds no entry for #cmd("TFTP140")
+and the distribution library no copy, and #cmd("FTPD.FTPDLOAD") is still there.
+The fallback was not run in that state, so expect the #cmd("UCLACDS")
+statements for #cmd("TFTP140") to find nothing, and take the #cmd("LIST") as the
+proof.)
 
 == You Installed a Development Build <ug-remove-dev>
 
@@ -682,26 +663,14 @@ take the #cmd("LIST") as the proof.)
 #idx("TFTP134")
 #idx("TFTP133")
 A development build of #cmd("main") is packaged under the FMID of the release
-that #cmd("main") is heading for. A build of 1.3.4-dev carries #cmd("TFTP134"),
-the id of the released 1.3.4. A build packaged while #cmd("main") was 1.3.3-dev
-carries #cmd("TFTP133"), the id of the released 1.3.3. A build that was
-packaged before that was a build of 1.4.0-dev and carries #cmd("TFTP140"),
-although 1.4.0 is not released. If you installed such a package by SMP, the
-system holds an id that you have to deal with before you install a release.
-
-- #cmd("TFTP140"), #cmd("TFTP134") and #cmd("TFTP133") are named by the main
-  way, which therefore removes such a build. A release carries the same id as the
-  builds that were packaged on the way to it, so SMP cannot tell the development
-  build from the release; if the module on your system says #cmd("-DEV") in its
-  banner, it is the build. To install a release over it, clean the system up with
-  the steps below first. What SMP does with a release package when its id is
-  already installed has not been measured with FTPD, so remove the build first.
-- A build that was packaged before the DD name changed installed the module
-  through #cmd("LINKLIB"), a later one through #cmd("FTPLINK"). The jobs carry
-  both statements.
+that #cmd("main") is heading for, and SMP cannot tell it from that release. On
+the way to 1.4.0, #cmd("main") carried #cmd("TFTP133"), #cmd("TFTP134") and
+#cmd("TFTP140") at one time or another. The banner does not always name a
+development build: some print #cmd("-DEV"), others the number of a release. The
+commit hash in #cmd("FTPD000I") tells them apart from a release.
 
 Ask SMP which id the system carries, with this job under the SMP procedure of
-your system (it is the one of @ug-install-upgrade):
+your system:
 
 #screen(```
 //LIST    EXEC SMPAPP
@@ -710,159 +679,55 @@ your system (it is the one of @ug-install-upgrade):
 /*
 ```)
 
-If the banner of your server says #cmd("-DEV") and the #cmd("FMID") is
-#cmd("TFTP140"), #cmd("TFTP134") or #cmd("TFTP133"), you are in the right
-section. So you are with any #cmd("FMID") that the jobs of the main way do not
-name; put that id into them as described at the end of this section.
+#tab(caption: [A development build and the install of 1.4.0])[
+  #table(columns: (1in, 1fr),
+    [#cmd("FMID")], [What to do],
+    [#cmd("TFTP134") or #cmd("TFTP133")], [1.4.0 deletes both ids. The build is
+      replaced like a release: follow @ug-install-upgrade. This was run on TK5
+      with a build under #cmd("TFTP134"), installed and accepted: the install
+      job ended with CC 0004 (#cmd("HMA2461") named #cmd("TFTP134")) and the
+      accept job with CC 0000. #cmd("TFTP133") was not run.],
+    [#cmd("TFTP140")], [The build has the id of the release. Run the install job
+      and the accept job of 1.4.0 (see below).],
+    [another id], [Remove the build first, as described below, and put that id
+      into the lists of the jobs.],
+  )
+]
 
-The steps are those of the main way, with two differences: the release package is
-on the system before FTPD stops, and the libraries stay.
+*A build under #cmd("TFTP140") that is accepted:* the install job of 1.4.0 ended
+with every step at return code 00, copied the module (#cmd("HMA2380") with
+#cmd("LIBRARY=FTPLINK")), and the accept job ended with CC 0000. The server then
+started as 1.4.0. *A build that is applied and not accepted:* the install job
+ends with #cmd("COND CODE 0008") in #cmd("RECV") (#cmd("HMA3862")). Take the
+received SYSMOD out with #cmd("REJECT S(TFTP140)"), which ends with return code
+04 (#cmd("HMA4081")), and run the install job again\; it ended with every step at
+return code 00. Both were run on TK5 with a build made from the source of the
+release.
 
-=== Upload the Release Package First <ug-remove-dev-upload>
+*An older build under #cmd("TFTP140")*, which installed the module through
+#cmd("LINKLIB") (@ug-install-ftplink), was not run this way. Remove it first: stop
+FTPD, run the job of step 2 as it is and the job of step 3, and leave the
+libraries in place. Then run the install job of 1.4.0, without the allocation
+job, and the accept job. Send the two XMIT files to the host before you stop
+FTPD (@ug-install-upload). The removal of such a build was run on test containers
+of TK5 and MVS/CE, followed by the install of an earlier release\; with 1.4.0 it
+was not run. Check the result as after an upgrade: the member list, the
+#cmd("FMID") in #cmd("LIST CDS MOD(FTPD) .") and the banner.
 
-FTPD is the way the package gets onto the system, and you stop it in the next
-step. Upload both #cmd(".xmit") files of the release now, in binary, as
-described in @ug-install-upload, and edit the install job of the package for
-your data set names. Do not run it yet.
+#note[If the #cmd("RECEIVE") of the job of step 2 ends with return code 08, as it
+does with a one-line #cmd("++VER") card, the job removed nothing. Do not run step
+3 then: #cmd("UCLIN") changes only the inventory and leaves the load module where
+it is.]
 
-=== Stop the Server, Then Delete the Development Build <ug-remove-dev-dummy>
-
-Stop FTPD with #cmd("/P FTPD"). Then submit the job of step 2 as it is. The
-#cmd("APPLY") prints exactly one #cmd("HMA2461"), and it names the development
-id. The member lists are empty, as in step 2.
-
-*Check this step before you go on.* If the #cmd("RECEIVE") ended with 08, as
-it does with the one-line #cmd("++VER") card, the job removed nothing: the member lists of its
-last step still name #cmd("FTPD") in both libraries. Do not run the next step
-then, because #cmd("UCLIN") changes only the inventory and leaves the load
-module where it is. Fix the card and run this step again. Go on when the
-#cmd("APPLY") and the #cmd("ACCEPT") have printed their #cmd("HMA2240") lines
-and both member lists are empty.
-
-=== Free the Ids <ug-remove-dev-free>
-
-Submit the job of step 3 as it is, and read its #cmd("LIST") as in step 4.
-
-If you install a release next, do not scratch the libraries (step 5 of the
-main way). The release installs into #cmd("FTPD.LINKLIB") and
-#cmd("FTPD.AFTPDLOD"), which are empty now.
-
-*If you want FTPD gone and install no release,* you need no release package:
-leave out the first step of this section, and scratch the libraries as in
-@ug-remove-scratch after the step above. Then continue with @ug-remove-left.
-The steps from stopping the server to freeing the ids have been run, and step 5
-of the main way is the one that scratches the libraries. The combination of the
-two has not been run.
-
-=== Install the Release and Check the Result <ug-remove-dev-install>
-
-Run the install job of the release package that you prepared in the first
-step. *Do not run the allocation job.* It allocates both libraries #cmd("NEW"),
-and the libraries exist. This has not been run: the test runs skipped the
-allocation job after the development install. The steps and the checks are those of the
-upgrade (@ug-install-upgrade).
-
-The package of 1.3.4 has three jobs. Its install job ends after the
-#cmd("APPLY"), and the accept job does the #cmd("ACCEPT") (@ug-install-job)\; the
-flow of this section was not run with that package. The excerpts below are from
-the package of 1.3.2, whose install job also accepted: #cmd("RECEIVE"),
-#cmd("APPLY CHECK"), #cmd("APPLY") and #cmd("ACCEPT") all ended with return code
-00\. The #cmd("APPLY") printed no #cmd("HMA2461"). Both steps copy the module, and
-that is the line to look for (with the package of 1.3.4, the
-#cmd("LIBRARY=AFTPDLOD") line is in the accept job):
-
-#screen(raw(read("../ex/ug-remove/dev-apply-rc.txt")))
-
-Then list the members of #cmd("FTPD.LINKLIB") and #cmd("FTPD.AFTPDLOD"):
-#cmd("FTPD") must be in both (with the package of 1.3.4, #cmd("FTPD.AFTPDLOD") is
-filled by the accept job, not by the install job).
-
-#screen(raw(read("../ex/ug-remove/dev-members.txt")))
-
-#cmd("LIST CDS MOD(FTPD) .") and #cmd("LIST ACDS MOD(FTPD) .") must each answer
-with the release as #cmd("FMID") and #cmd("RMID").
-This is the answer of the CDS:
-
-#screen(raw(read("../ex/ug-remove/dev-listmod.txt")))
-
-Start FTPD and read the banner. It must name the release (the line
-#cmd("FTPD062W") depends on your parameter file):
-
-#screen(raw(read("../ex/ug-remove/dev-banner.txt")))
-
-After a development build that carries the id of the release, the #cmd("FMID")
-is the same either way. The banner tells them apart: it must not end in
-#cmd("-DEV").
-
-*A banner that says #cmd("1.4.0-DEV"), #cmd("1.3.4-DEV") or #cmd("1.3.3-DEV")
-after this means that the server was loaded from another library.* #cmd("mbt deploy") writes a development build to
-#cmd("FTPD.DEV.LINKLIB") by default, and a procedure whose #cmd("STEPLIB")
-names that library ahead of #cmd("FTPD.LINKLIB") loads the module from there.
-An SMP #cmd("DELETE") acts only on the libraries that the #cmd("HMASMP")
-statements of its own job name, and the release install
-writes to #cmd("FTPD.LINKLIB"). Neither touches #cmd("FTPD.DEV.LINKLIB"). So
+*If the server still announces the development build after all this*, it was
+loaded from another library. #cmd("mbt deploy") writes a development build to
+#cmd("FTPD.DEV.LINKLIB") by default, and a procedure whose #cmd("STEPLIB") names
+that library ahead of #cmd("FTPD.LINKLIB") loads the module from there. An SMP
+job acts only on the libraries that its own #cmd("HMASMP") statements name. So
 every check above can pass, #cmd("FTPD.LINKLIB") can hold the release, and the
 server that starts is still the development build. Read the #cmd("STEPLIB") of
-your started task procedure. If #cmd("FTPD.DEV.LINKLIB") is named there, take
-it out, or scratch the library if you do not need it any more, and start FTPD
-again. The behaviour of SMP was measured on an MVS/CE system with another
-product that is built and deployed the same way\; it has not been run with
-FTPD.
-
-*What has been measured.* The flow of this section was run, with the jobs as
-they were then (without the #cmd("FTPLINK") statements, and with #cmd("TFTP140")
-added to their lists for a build that had installed through #cmd("LINKLIB")), on
-a test system started from the TK5 image and on one started from the MVS/CE
-image, each with its own run for the steps above and for the check that follows. Both carried a
-development build of 1.4.0 (#cmd("TFTP140")) that was installed with its own
-install job, but they did not hold the same history. On the MVS/CE system there
-was no earlier FTPD in the inventory, and the #cmd("APPLY") of the development
-build ended with return code 00. On the TK5 system the image held an SMP
-installation of 1.2.0 (#cmd("TFTP120")) and the development build was
-installed over it: its #cmd("APPLY") ended with return code 04 and one
-#cmd("HMA2461 SYSMOD TFTP120 NOT FOUND ON SMPSCDS LIBRARY"). Both systems gave
-the same return codes and the same messages in every step of this section, with
-one difference in a report that this book does not quote: the status report of
-the #cmd("APPLY") in the second step lists #cmd("TFTP110") as
-#cmd("PREVIOUSLY DELETED") on the TK5 system and as
-#cmd("NOT PREVIOUSLY INSTALLED") on the MVS/CE system.
-
-Where this section speaks of release 1.3.2, the runs used the package of its
-release candidate. It carries the same FMID, #cmd("TFTP132"), and the source of
-the module did not change between the candidate and the release. The banner
-hash is that of the candidate, and the screen shows a placeholder for it.
-*This section was not run again for 1.3.3 or 1.3.4.* The screens of the release
-step and of the check after it are those of 1.3.2 with #cmd("TFTP132") in them;
-with 1.3.4 the same lines name #cmd("TFTP134") and 1.3.4. The case that the
-release #cmd("TFTP134") is installed over a development build of 1.3.4 that
-carries the same id was not measured at all, which is why this section tells you
-to remove the development build first.
-
-*The development id keeps the module.* The check was to install the 1.3.2
-package over the development build without this section. #cmd("RECEIVE"),
-#cmd("APPLY") and #cmd("ACCEPT") all end with return code 00, and the job
-prints no #cmd("HMA2380") line: SMP copies nothing. The summary of the
-#cmd("APPLY") and of the #cmd("ACCEPT") lists #cmd("MOD FTPD") as
-#cmd("NOT SEL"). #cmd("LIST CDS MOD(FTPD)") still names #cmd("TFTP140") as
-#cmd("FMID") and #cmd("RMID") in both zones, and the server that you start
-announces itself as 1.4.0-DEV. Only the member lists, the #cmd("LIST") and the
-banner show this. The return codes do not.
-
-*What has not been measured.* A system with a longer history than the TK5
-system, for example one that holds ids from earlier releases that SMP lost
-track of. A development build of 1.3.4-dev (#cmd("TFTP134")) or of 1.3.3-dev
-(#cmd("TFTP133")) has not been installed or removed with the steps of this
-section, and the release has not been installed over one. The packages of 1.3.3
-and 1.3.4 that were measured carry the same ids, but they are packages, not
-development builds: the ones of 1.3.3 and 1.3.4 were removed with the main way
-of this chapter (steps 1 to 5), not with the steps of this section. A
-second development build installed over the first has not been
-measured with FTPD either. A test with another product that is built the same
-way showed that installing the same development id again ends with return code
-0, and that a second, different development id deletes the first with one
-#cmd("HMA2461") for it. If your development build carries another id than
-#cmd("TFTP140"), #cmd("TFTP134") or #cmd("TFTP133"), put that id in the
-#cmd("DELETE") operand of the job of step 2 and in the lists of the job of step 3.
+your started task procedure. If #cmd("FTPD.DEV.LINKLIB") is named there, take it
+out, or scratch the library if you do not need it any more, and start FTPD again.
 
 == What Is Not Removed <ug-remove-left>
 
@@ -875,7 +740,7 @@ SMP never owned these, so you have to take care of them:
 - #cmd("FTPD.DEV.LINKLIB"), the library that #cmd("mbt deploy") writes a
   development build to, and its entry in the APF list, if you made one. SMP
   does not own it. Neither the steps above nor the install of a release clears
-  it (@ug-remove-dev-install);
+  it (@ug-remove-dev);
 - your RAKF definitions: the #cmd("FTPAUTH") profile, and any identity that you
   mapped the started task #cmd("FTPD") to (@ug-security-stc). Releases before
   1.3.0 switched to an #cmd("FTPD") user at startup.
@@ -883,16 +748,13 @@ SMP never owned these, so you have to take care of them:
 == Why RESTORE and REJECT Do Not Work <ug-remove-why>
 
 Once the FMID is accepted, both of the usual ways back are closed. The accept
-job of 1.3.4 does that\; the install job of 1.3.3 and earlier did it in the same
-run in which it applied the FMID:
+job does that\; the install job of 1.3.3 and earlier did it in the same run in
+which it applied the FMID:
 
 #screen(raw(read("../ex/ug-remove/restore-reject.txt")))
 
-This screen is from release 1.3.2 and names #cmd("TFTP132"). It was not taken
-again with 1.3.3 or 1.3.4 after an #cmd("ACCEPT")\; with 1.3.4 the same two
-lines are expected to name #cmd("TFTP134"), but that has not been measured. What
-was measured with 1.3.4 is the state before the accept job: see _Applied, Not
-Accepted_ (@ug-remove-applied).
+This was measured on MVS/CE with 1.4.0, after the accept job. For the state
+before the accept job see _Applied, Not Accepted_ (@ug-remove-applied).
 
 #cmd("RESTORE") refuses a SYSMOD that has been accepted
 (#cmd("HMA2452"), return code 12). #cmd("REJECT") then fails for a reason that

@@ -11,20 +11,17 @@
   edition: [
     #text(font: head-font, weight: "bold", size: 11pt)[First Edition (October 2026)]
 
-    This edition applies to Version 1 Release 3 of FTPD, the FTP server for
-    MVS 3.8j (ftpd 1.3.4), and to all subsequent releases and modifications
+    This edition applies to Version 1 Release 4 of FTPD, the FTP server for
+    MVS 3.8j (ftpd 1.4.0), and to all subsequent releases and modifications
     until otherwise indicated in new editions.
 
-    *What was measured.* The upgrade to 1.3.4 in the chapter on installing
-    FTPD was measured on a test system (a container) with the release
-    candidate of 1.3.4, built from the source of the release before it was
-    published; the published package differs from it in the version name and
-    the time stamps, not in the source. The start listing of that chapter
-    takes its first two lines from it. The other screens of the chapters on
-    installing and removing FTPD were not taken again with 1.3.4: they come
-    from the package of 1.3.3, and where the text says so from 1.3.2 or 1.3.1.
-    The chapters name the release for each of them. The sessions of the
-    data-transfer chapters were not run again.
+    *What was measured.* The chapters on installing and removing FTPD were
+    measured with a package of 1.4.0 built from the source before its release,
+    on test systems (containers) of MVS/CE and TK5. Its first two start lines
+    name the commit of that build; the released package prints its own. Where a
+    screen or a statement of these chapters comes from an earlier release, the
+    text names it. The sessions of the data-transfer chapters were not all run
+    again for 1.4.0.
 
     Comments on this book may be addressed to the issue tracker of the
     mvslovers/ftpd repository on GitHub.
@@ -53,7 +50,7 @@ command, reply code, parameter and message in full is the subject of the
 companion volume, the _FTPD Reference_. It also has the table of client
 commands and the protocol commands they send.
 
-The book describes FTPD 1.3: how to use it, how to install it, upgrade it and
+The book describes FTPD 1.4: how to use it, how to install it, upgrade it and
 take it off a system again, and how to run it.
 
 == How This Book Is Organized

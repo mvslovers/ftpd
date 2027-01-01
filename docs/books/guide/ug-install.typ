@@ -3,7 +3,7 @@
 = Installing FTPD <ug-install>
 
 #idx("installation")
-This chapter installs FTPD 1.3.4 on an MVS 3.8j system (TK4-, TK5, MVS/CE or
+This chapter installs FTPD 1.4.0 on an MVS 3.8j system (TK4-, TK5, MVS/CE or
 a Hercules build of your own) from the release package. The installation is
 done by SMP Release 4, the SMP that comes with MVS 3.8j, not SMP/E. SMP keeps
 a record of what was installed, and so there is a defined way to remove it
@@ -31,25 +31,25 @@ function in every case (@ug-remove-why). To take FTPD out of the system, follow
 == What Is in the Package <ug-install-files>
 
 #idx("package", "contents")
-The package #cmd("ftpd-1.3.4-dist.zip") (or #cmd("ftpd-1.3.4-dist.tar.gz")) has
-six files. In their names, 1.3.4 is the release.
+The package #cmd("ftpd-1.4.0-dist.zip") (or #cmd("ftpd-1.4.0-dist.tar.gz")) has
+six files. In their names, 1.4.0 is the release.
 
 #tab(caption: [The files of the installation package])[
   #table(columns: (2.7in, 1fr),
     [File], [What it is],
     [#cmd("README.md")], [The installation guide as a text file.],
-    [#cmd("ftpd-1.3.4-load.xmit")], [The load module, in a form that TSO
+    [#cmd("ftpd-1.4.0-load.xmit")], [The load module, in a form that TSO
       RECEIVE reads.],
-    [#cmd("ftpd-1.3.4-samplib.xmit")], [The sample library: the procedure of
+    [#cmd("ftpd-1.4.0-samplib.xmit")], [The sample library: the procedure of
       the started task and a configuration pattern.],
-    [#cmd("ftpd-1.3.4-alloc.jcl")], [Job #cmd("FTPDALC"): allocates the data
+    [#cmd("ftpd-1.4.0-alloc.jcl")], [Job #cmd("FTPDALC"): allocates the data
       sets SMP installs into. Run it once, for the first installation, not for
       an upgrade.],
-    [#cmd("ftpd-1.3.4-inst.jcl")], [Job #cmd("FTPDINS"): the steps
+    [#cmd("ftpd-1.4.0-inst.jcl")], [Job #cmd("FTPDINS"): the steps
       #cmd("DELOLD"), #cmd("RECV1"), #cmd("RECV2"), #cmd("RECV") (RECEIVE),
       #cmd("APPLYCHK") (APPLY CHECK) and #cmd("APPLY"). It ends after the
       #cmd("APPLY"): the function is applied, not accepted.],
-    [#cmd("ftpd-1.3.4-accept.jcl")], [Job #cmd("FTPDACC"): the steps
+    [#cmd("ftpd-1.4.0-accept.jcl")], [Job #cmd("FTPDACC"): the steps
       #cmd("GUARD"), #cmd("NOTAPPL"), #cmd("ACCEPT") and #cmd("CLEANUP"). Submit
       it when you have tried the product.],
   )
@@ -77,7 +77,7 @@ members: #cmd("FTPD") is the procedure of the started task and
 a way back: SMP refuses #cmd("RESTORE") and #cmd("REJECT") for an accepted FMID
 (@ug-remove-why). Until the ACCEPT, a #cmd("RESTORE") takes a first
 installation out again. After an upgrade a #cmd("RESTORE") is refused
-(@ug-install-upgrade)\; from 1.4.0 the header of the install job says so. So the
+(@ug-install-upgrade)\; the header of the install job says so. So the
 install job does not make the decision for you: try the product first, then
 submit #cmd("FTPDACC") (@ug-install-accept).
 
@@ -90,30 +90,30 @@ submit #cmd("FTPDACC") (@ug-install-accept).
       #cmd("APPLY") ends RC 04 (#cmd("HMA2461"), @ug-install-upgrade)],
       [CC 0000: #cmd("GUARD"), #cmd("ACCEPT"), #cmd("CLEANUP") end RC 00,
       #cmd("NOTAPPL") is not run],
-    [#cmd("TFTP134") in the target zone (CDS)], [#cmd("REC APP")],
+    [#cmd("TFTP140") in the target zone (CDS)], [#cmd("REC APP")],
       [#cmd("REC APP")], [#cmd("REC APP ACC")],
-    [#cmd("TFTP134") in the distribution zone (ACDS)], [not found],
+    [#cmd("TFTP140") in the distribution zone (ACDS)], [not found],
       [not found], [#cmd("REC APP ACC RGN")],
-    [#cmd("TFTP133") to #cmd("TFTP130")], [tombstones in the CDS
-      (#cmd("DELBY = TFTP134")), none in the ACDS], [#cmd("TFTP133"): tombstone
-      in the CDS, in the ACDS still #cmd("REC APP ACC RGN")], [tombstones
-      (#cmd("DELBY = TFTP134")) in both zones, no #cmd("RGN") in the ACDS],
+    [#cmd("TFTP134") to #cmd("TFTP130")], [tombstones in the CDS
+      (#cmd("DELBY = TFTP140")), none in the ACDS], [#cmd("TFTP134"): tombstone
+      in the CDS, in the ACDS still #cmd("REC APP ACC RGN")\; #cmd("TFTP133")
+      to #cmd("TFTP130"): tombstones (#cmd("DELBY = TFTP134")) in both zones],
+      [tombstones in both zones, no #cmd("RGN") in the ACDS],
     [#cmd("FTPD.LINKLIB")], [#cmd("FTPD")], [the new #cmd("FTPD")],
       [the new #cmd("FTPD")],
-    [#cmd("FTPD.AFTPDLOD")], [empty], [still the module of 1.3.3], [the new
+    [#cmd("FTPD.AFTPDLOD")], [empty], [still the module of 1.3.4], [the new
       #cmd("FTPD"), the same as in #cmd("FTPD.LINKLIB")],
     [#cmd("FTPD.FTPDLOAD") (staging)], [present], [present], [scratched],
   )
 ]
 
-This was measured on test containers (TK5 and MVS/CE) with the published package
-of 1.3.4, built by mbt 3.0.1. The first column is a first installation, the second
-an upgrade over an accepted 1.3.3. The tombstones appear on a first installation
-too: the SYSMOD names the four predecessors that it deletes, and SMP records them
-whether or not they were ever installed. The first installation was run on TK5 and
-on MVS/CE, the upgrade on TK5 (1.3.3, installed from its published package, to
-1.3.4), and the accept job on both (on MVS/CE after a first installation, on TK5
-after the upgrade). The last column is the same in every case.
+This was measured on test containers with a package of 1.4.0 built from the
+source before its release. The first column is a first installation, the second
+an upgrade over an accepted 1.3.4. The tombstones appear on a first installation
+too: the SYSMOD names the five predecessors that it deletes, and SMP records them
+whether or not they were ever installed. The return codes of the first
+installation were measured on MVS/CE and on TK5, those of the upgrade over 1.3.4
+on MVS/CE. The zone entries were listed on MVS/CE.
 
 == What You Need <ug-install-prereq>
 
@@ -191,7 +191,7 @@ verified by RAKF, and every data set access is checked against the RAKF class
 configuration option turns that off. @ug-install-rakfsetup says what to set
 up.
 
-FTPD 1.3.3 does not need RAKF 2.0.0 to run. On a RAKF without the class
+FTPD does not need RAKF 2.0.0 to run. On a RAKF without the class
 #cmd("JESSPOOL") (RAKF 1.2.x has none) it installs and starts, and in the JES
 view every user sees, reads and cancels only the own jobs. To let users see the
 jobs of others you need RAKF 2.0.0 or later, because the profiles of the class
@@ -217,7 +217,7 @@ releases, so it costs only that one. The start shows
 
 An APF entry on MVS 3.8j names the data set and the volume serial. An entry
 that is already there does not only permit a volume, it dictates one. The
-allocation job of 1.3.4 never lets #cmd("SYSDA") pick: it allocates
+allocation job never lets #cmd("SYSDA") pick: it allocates
 #cmd("FTPD.LINKLIB") on the volume that #cmd("TGTVOL") names and
 #cmd("FTPD.AFTPDLOD") on #cmd("DLBVOL"). The defaults are #cmd("MVSRES") and
 #cmd("SMP000"), the volumes of an MVS/CE system\; on TK5 it is
@@ -260,8 +260,8 @@ APF entry it must never store into its own module storage. It does not, since
 
 #idx("MVS/CE", "shipped FTPD")
 #idx("TK5", "shipped FTPD")
-Both systems come with FTPD 1.3.4, set up and ready to run. There is nothing to
-install for 1.3.4. This section is for a later release, from 1.4.0.
+Both systems come with FTPD 1.3.4, set up and ready to run. To get FTPD 1.4.0,
+install it as this section says.
 
 #tab(caption: [What the two systems ship])[
   #table(columns: (1.6in, 1fr, 1fr),
@@ -275,7 +275,7 @@ install for 1.3.4. This section is for a later release, from 1.4.0.
       [#cmd("SYS2.SYSINLIB(FTPDPRM0)")],
     [FTPD starts at the IPL], [no], [yes, from the standard start script
       #cmd("SYS1.PARMLIB(STARTSTD)")],
-    [For SMP, the next release is], [an upgrade], [a first installation],
+    [For SMP, FTPD 1.4.0 is], [an upgrade], [a first installation],
   )
 ]
 
@@ -407,8 +407,8 @@ An example with an FTPD that is already running:
 #screen(```
 ftp -P 2121 your-mvs-host
 > binary
-> put ftpd-1.3.4-load.xmit    'IBMUSER.FTPD.LOAD.XMIT'
-> put ftpd-1.3.4-samplib.xmit 'IBMUSER.FTPD.SAMP.XMIT'
+> put ftpd-1.4.0-load.xmit    'IBMUSER.FTPD.LOAD.XMIT'
+> put ftpd-1.4.0-samplib.xmit 'IBMUSER.FTPD.SAMP.XMIT'
 > quit
 ```)
 
@@ -418,7 +418,7 @@ library ends with an S106 abend (@ug-install-trouble).
 == Allocating the Product Data Sets <ug-install-alloc>
 
 #idx("alloc.jcl")
-Submit #cmd("ftpd-1.3.4-alloc.jcl") after you have set the two volumes. The job
+Submit #cmd("ftpd-1.4.0-alloc.jcl") after you have set the two volumes. The job
 allocates every library on a volume you name, never on whatever #cmd("SYSDA")
 picks:
 
@@ -505,7 +505,7 @@ where it is and is no longer used. For MVS/CE 4.1.2 and TK5 Update 6 see
 == Running the Install Job <ug-install-job>
 
 #idx("inst.jcl")
-Open #cmd("ftpd-1.3.4-inst.jcl") and replace the two placeholder data set
+Open #cmd("ftpd-1.4.0-inst.jcl") and replace the two placeholder data set
 names with the names you sent in @ug-install-upload:
 
 #screen(```
@@ -536,15 +536,13 @@ on #cmd("PUB000"), #cmd("FTPD.LINKLIB") on #cmd("MVSRES") and
 #cmd("FTPD.AFTPDLOD") on #cmd("SMP000") (the defaults of the allocation job).
 #cmd("FTPD.SAMPLIB") is the library that you keep, so check it with ISPF 3.4
 after the job and read the volume from the listing. Without the
-#cmd("VOLUME") lines the job was not run on MVS/CE with 1.3.4.
+#cmd("VOLUME") lines the job was not run on MVS/CE with 1.4.0.
 
 Submit the job. It has six steps and then ends. #cmd("DELOLD"), #cmd("RECV1")
 and #cmd("RECV2") carry no condition. #cmd("RECV") runs only if #cmd("RECV2")
 ended with RC 0, #cmd("APPLYCHK") only if #cmd("RECV2") and #cmd("RECV") did,
 and #cmd("APPLY") only if #cmd("RECV2"), #cmd("RECV") and #cmd("APPLYCHK") did.
-No step tests the return code of #cmd("RECV1"). The stop behind a failed
-#cmd("RECV2") comes with 1.4.0: in the job of 1.3.4 #cmd("RECV") is skipped, but
-#cmd("APPLYCHK") runs. The accept job is a job of its own. The SYSMOD is inline
+No step tests the return code of #cmd("RECV1"). The accept job is a job of its own. The SYSMOD is inline
 in the job; there is no third file to send.
 
 #tab(caption: [The steps of the install job])[
@@ -563,7 +561,7 @@ in the job; there is no third file to send.
 ]
 
 At the end of the job, a comment says that the function is applied, not accepted,
-and names #cmd("ftpd-1.3.4-accept.jcl") as the next job. Do not submit it yet.
+and names #cmd("ftpd-1.4.0-accept.jcl") as the next job. Do not submit it yet.
 Go on with @ug-install-proc to @ug-install-start, try the product, and then
 submit it (@ug-install-accept).
 
@@ -571,10 +569,10 @@ submit it (@ug-install-accept).
 
 On a new installation, every step ends with #cmd("COND CODE 0000"). The
 screens below are the SMP output of a new installation. They were measured with
-the published package of 1.3.4, installed the way this chapter describes (the
-allocation job, then the install job), on TK5 and on MVS/CE. All six steps of
-the install job ended with #cmd("COND CODE 0000"). The #cmd("RECV") step receives
-the SYSMOD:
+a package of 1.4.0 built from the source before its release, installed the way
+this chapter describes (the allocation job, then the install job), on MVS/CE. All
+six steps of the install job ended with #cmd("COND CODE 0000"), there and on
+TK5. The #cmd("RECV") step receives the SYSMOD:
 
 #screen(raw(read("../ex/ug-install/receive.txt")))
 
@@ -597,31 +595,31 @@ superseded:
 
 #screen(raw(read("../ex/ug-install/apply-upgrade.txt")))
 
-The screen is the upgrade from 1.3.3 to 1.3.4, measured with the published
-package of 1.3.4 on a TK5 test container with 1.3.3 installed from its own
-published package. The install job ended with the return codes #cmd("DELOLD") 0,
-#cmd("RECV1") 0, #cmd("RECV2") 0, #cmd("RECV") 0, #cmd("APPLYCHK") 0 and
-#cmd("APPLY") 4. The line #cmd("HMA2240") is the old module being deleted from
-#cmd("FTPD.LINKLIB") before the new one is copied. #cmd("HMA2270") is the line
-that says the #cmd("APPLY") worked\; the return code is not. On the upgrades from
-1.3.2, 1.3.1 and 1.3.0 to 1.3.3 (measured with the published package of 1.3.3,
-which was one job) the #cmd("APPLY") also ended with #cmd("COND CODE 0004"), and
-#cmd("HMA2461") named #cmd("TFTP132"), #cmd("TFTP131") and #cmd("TFTP130").
+The screen is the upgrade from 1.3.4 to 1.4.0, measured on an MVS/CE test
+container over the accepted 1.3.4 that it ships. The install job ended with the
+return codes #cmd("DELOLD") 0, #cmd("RECV1") 0, #cmd("RECV2") 0, #cmd("RECV") 0,
+#cmd("APPLYCHK") 0 and #cmd("APPLY") 4. The line #cmd("HMA2240") is the old
+module being deleted before the new one is copied. It names #cmd("LINKLIB") and
+#cmd("HMA2380") names #cmd("FTPLINK"), two DD names for the same library
+(@ug-install-ftplink). #cmd("HMA2270") is the line that says the #cmd("APPLY")
+worked\; the return code is not. On an upgrade from 1.3.0 to 1.4.0, on TK5, the
+#cmd("APPLY") also ended with #cmd("COND CODE 0004"), and #cmd("HMA2461") named
+#cmd("TFTP130").
 
-The accept job expects the 0004: its #cmd("GUARD") step looks for #cmd("TFTP134")
+The accept job expects the 0004: its #cmd("GUARD") step looks for #cmd("TFTP140")
 in the target zone and not at the return code of the install job, so the accept
 job runs through after CC 0004 (it was run that way). A new installation has
-nothing to delete and ends with 00 (measured with the 1.3.4 package on TK5 and
-on MVS/CE). On an upgrade, a #cmd("RESTORE") does not take the new level back
+nothing to delete and ends with 00 (measured on TK5 and on MVS/CE). On an
+upgrade, a #cmd("RESTORE") does not take the new level back
 (@ug-install-upgrade).
 
 SMP copies the module and does not link it again, so the link attributes
 (among them AC(1)) are exactly those of the build.
 
-#note[*Development builds.* A build made from #cmd("main") between two releases
-carries a development name and prints it in the banner, for example
-#cmd("1.3.4-DEV") for a build made on the way to release 1.3.4. The package of
-release 1.3.4 prints #cmd("1.3.4").]
+#note[*Development builds.* A build made from #cmd("main") is not a release.
+It may print a development name in the banner, such as #cmd("1.4.0-DEV"), or the
+number of a release. The commit hash in #cmd("FTPD000I") tells the builds apart
+(@ug-remove-dev).]
 
 === List the Members <ug-install-verify>
 
@@ -642,11 +640,13 @@ MOD    FTPD      NOT SEL
 Nothing is copied, and every other line still says success. An installation like
 that ends with RC 00 in every step and an empty library. The line for the target
 library is in the #cmd("APPLY") step of #cmd("FTPDINS"). It says
-#cmd("LIBRARY=LINKLIB") up to 1.3.4 and #cmd("LIBRARY=FTPLINK") from 1.4.0
-(@ug-install-ftplink). The one
+#cmd("LIBRARY=FTPLINK") (@ug-install-ftplink). The one
 for #cmd("LIBRARY=AFTPDLOD") is in the #cmd("ACCEPT") step of #cmd("FTPDACC").
-(The #cmd("NOT SEL") case was run with the package of 1.3.2, whose install job
-also accepted (@ug-remove)\; not with this package.) So list the members, and take
+(This case was run with this package on a system with 1.2.0
+(@ug-install-upgrade).) The words #cmd("NOT SEL") alone do not mean it: on a good
+upgrade the report has them too, in a second line under #cmd("MOD FTPD APPLIED"),
+for the release that was deleted. It is a failure when the line that starts with
+#cmd("MOD    FTPD") says #cmd("NOT SEL"). So list the members, and take
 that as the result. ISPF 3.4 does it, or submit this job:
 
 #screen(```
@@ -674,9 +674,9 @@ run, and holds the member #cmd("FTPD") after it (@ug-install-accept).
 
 If the list is empty although the job said success, the #cmd("APPLY") did not
 print #cmd("HMA2380"). Another SYSMOD owns the module name in the SMP
-inventory. FTPD 1.3.4 deletes #cmd("TFTP133"), #cmd("TFTP132"),
-#cmd("TFTP131") and #cmd("TFTP130"), so the owner goes away with the
-installation only if you come from 1.3.0, 1.3.1, 1.3.2 or 1.3.3. The usual cause
+inventory. FTPD 1.4.0 deletes #cmd("TFTP134"), #cmd("TFTP133"),
+#cmd("TFTP132"), #cmd("TFTP131") and #cmd("TFTP130"), so the owner goes away
+with the installation only if you come from a release 1.3.x. The usual cause
 is an older release that was not installed first (@ug-install-upgrade). The
 command #cmd("LIST CDS MOD(FTPD) .") names the owner.
 
@@ -698,14 +698,15 @@ is no #cmd("ACCEPT") or #cmd("CLEANUP") in this job:
 
 #screen(raw(read("../ex/ug-install/ce-rerun.txt")))
 
-Take the received SYSMOD out first: #cmd("REJECT S(TFTP134)") (RC 0,
+Take the received SYSMOD out first: #cmd("REJECT S(TFTP140)") (RC 0,
 #cmd("HMA2270")). Then submit the install job again. It ends with CC 0000. This
-was measured on TK5 and on MVS/CE with the published package of 1.3.4, the first
+was measured on MVS/CE with a package of 1.4.0 built from the source before its
+release, the first
 run ending in the JCL error at #cmd("APPLYCHK") that the screen above shows. If
 you run the allocation job first, none of this happens.
 
 The same #cmd("HMA3862") ends a second run of the install job when
-#cmd("TFTP134") is already applied: CC 0008, nothing changed. The way out there is
+#cmd("TFTP140") is already applied: CC 0008, nothing changed. The way out there is
 a #cmd("RESTORE") (first installation only, @ug-install-upgrade) or the removal
 chapter (@ug-remove).
 
@@ -941,8 +942,8 @@ what is done then is checked against it. With a low identity such a check fails
 closed; with a broad one it would be fail-open (@ug-security-stc).]
 
 *Upgrading from 1.2.0 or earlier.* Those releases logged on as #cmd("FTPD") in
-the group #cmd("USER") at the start, whatever RAKF assigned. FTPD 1.3.3 does
-not. On a system whose RAKF has no mapping by the name of the started task,
+the group #cmd("USER") at the start, whatever RAKF assigned. FTPD 1.3.3 and
+later do not. On a system whose RAKF has no mapping by the name of the started task,
 such as TK5 before Update 6, the task now runs as #cmd("STC") in
 #cmd("STCGROUP") again, with Operations authority. The line for #cmd("FTPD")
 in the table of users is no longer used. On RAKF 2.0.0 the line is the
@@ -964,37 +965,37 @@ Start FTPD from the console:
 ```)
 
 A healthy start ends with #cmd("FTPD001I ... READY"). The example is a start of
-FTPD 1.3.4:
+FTPD 1.4.0:
 
 #screen(```
-FTPD000I FTPD 1.3.4 (B079CED) STARTING
-FTPD005I LIBC370 2.29.2 (70E450F)
+FTPD000I FTPD 1.4.0 (D32B20F) STARTING
+FTPD005I LIBC370 2.30.5 (4D858448)
 FTPD008I AUTHORIZED BY SVC (MODULE KEY 8)
 FTPD004I STC RUNS AS user/group
-RAKF0004 INVALID ATTEMPT TO ACCESS SYSTEM:  USER:?FTPDPRBO
+RAKF0004 INVALID ATTEMPT TO ACCESS SYSTEM:  USER:?FTPDPRB~
 FTPD054I LISTENING ON ANY PORT 2121
-FTPD001I FTPD 1.3.4 READY
+FTPD001I FTPD 1.4.0 READY
 ```)
 
-These lines were measured with the published package of 1.3.4 on MVS/CE, with
-FTPD started from the library of the install job, before the accept job. There
-the #cmd("FTPD004I") line read #cmd("FTPD/STARTED"), and the #cmd("RAKF0004") line
-carried one more character behind the name, as explained below. A start on TK5
-was not run with the published package. The version and the hash in the first
-line, and the LIBC/370 level and hash in the second, are those of the release you
-installed\; a later release prints its own. The identity in the fourth line is the
-one that RAKF gave your started task. The test system started by the SVC route, so
-#cmd("FTPD008I") says #cmd("SVC (MODULE KEY 8)")\; on a system with the load
-library in the APF list it says #cmd("LIBRARY (MODULE KEY 0)")
-(@ug-install-auth). If your parameter file still has settings that no longer
-have an effect, the start also prints #cmd("FTPD062W") before the line
-#cmd("FTPD054I").
+These lines were measured with a package of 1.4.0 built from the source before
+its release, on MVS/CE and on TK5, with FTPD started from the library of the
+install job, before the accept job. There the #cmd("FTPD004I") line read
+#cmd("FTPD/STARTED"), and the #cmd("RAKF0004") line carried one more character
+behind the name, as explained below. The version and the hash in the first line,
+and the LIBC/370 level and hash in the second, are those of the module you
+installed\; the released package prints the hash of the released source. The
+identity in the fourth line is the one that RAKF gave your started task. The
+test system started by the SVC route, so #cmd("FTPD008I") says
+#cmd("SVC (MODULE KEY 8)")\; on a system with the load library in the APF list
+it says #cmd("LIBRARY (MODULE KEY 0)") (@ug-install-auth). If your parameter
+file still has settings that no longer have an effect, the start also prints
+#cmd("FTPD062W") before the line #cmd("FTPD054I").
 
 *The #cmd("RAKF0004") line is expected.* It comes from RAKF and not from FTPD:
 FTPD logs in a user ID that cannot be valid, to see that RAKF refuses it, and
 RAKF reports the refusal. One such line per start is part of a healthy start
 (@ug-ops-check). The user ID is #cmd("?FTPDPRB"). RAKF may print one more
-character behind it (#cmd("?FTPDPRBO") above), so a rule that looks for the line
+character behind it (#cmd("?FTPDPRB~") above), so a rule that looks for the line
 has to match the prefix. If you see two lines #cmd("FTPD004E") in this place instead,
 the check has failed, and nobody can log in until the security tables are
 corrected and FTPD is started again (@ug-security-check).
@@ -1017,18 +1018,18 @@ fell back to a default shows there and nowhere else (@ug-ops-con).
 
 #idx("accept job")
 #idx("accept.jcl")
-Submit #cmd("ftpd-1.3.4-accept.jcl") (job #cmd("FTPDACC")) when you have tried the
+Submit #cmd("ftpd-1.4.0-accept.jcl") (job #cmd("FTPDACC")) when you have tried the
 product and want to keep this level. Nothing in it needs editing. It has four
 steps and ends with CC 0000 when the function is applied:
 
 #tab(caption: [The steps of the accept job])[
   #table(columns: (1.1in, 1fr),
     [Step], [What it does],
-    [#cmd("GUARD")], [#cmd("LIST CDS SYSMOD(TFTP134)"): is the function applied?
+    [#cmd("GUARD")], [#cmd("LIST CDS SYSMOD(TFTP140)"): is the function applied?
       RC 0 if it is, RC 4 if it is not.],
     [#cmd("NOTAPPL")], [Runs only when #cmd("GUARD") did not end with RC 0, and
       ends the job with RC 8.],
-    [#cmd("ACCEPT")], [#cmd("ACCEPT S(TFTP134)"): copies the module into
+    [#cmd("ACCEPT")], [#cmd("ACCEPT S(TFTP140)"): copies the module into
       #cmd("FTPD.AFTPDLOD"), the base that the #cmd("RESTORE") of a later PTF
       returns to.],
     [#cmd("CLEANUP")], [Scratches the staging library #cmd("FTPD.FTPDLOAD"),
@@ -1036,14 +1037,14 @@ steps and ends with CC 0000 when the function is applied:
   )
 ]
 
-*This is the point without a way back.* Once #cmd("TFTP134") is accepted, SMP
+*This is the point without a way back.* Once #cmd("TFTP140") is accepted, SMP
 refuses #cmd("RESTORE") and #cmd("REJECT") for it (@ug-remove-why). Until then, a
 first installation can still be taken out again with a #cmd("RESTORE")\; an
 upgrade cannot (@ug-install-upgrade).
 
 #cmd("ACCEPT") runs only when #cmd("GUARD") ended with RC 00, and
 #cmd("CLEANUP") scratches #cmd("FTPD.FTPDLOAD") only when #cmd("GUARD") and
-#cmd("ACCEPT") both ended with RC 00. The gate is the entry of #cmd("TFTP134") in
+#cmd("ACCEPT") both ended with RC 00. The gate is the entry of #cmd("TFTP140") in
 the target zone, not the return code of the install job: after an upgrade the
 install job ends with CC 0004, and the accept job still runs through. The header
 of the accept job says to submit it after an install job whose APPLY CHECK and
@@ -1056,23 +1057,24 @@ the messages to look for after a first installation:
 
 and the cleanup step prints #cmd("IDC0550I ENTRY (A) FTPD.FTPDLOAD DELETED").
 After an upgrade the #cmd("ACCEPT") also prints #cmd("HMA2240"): the module of
-1.3.3 that the new one replaces is deleted from #cmd("FTPD.AFTPDLOD"):
+1.3.4 that the new one replaces is deleted from #cmd("FTPD.AFTPDLOD"):
 
 #screen(raw(read("../ex/ug-install/accept-upgrade.txt")))
 
-Both screens were measured with the published package of 1.3.4. Then check three
+Both screens were measured with a package of 1.4.0 built from the source before
+its release. Then check three
 things: the member #cmd("FTPD") is in #cmd("FTPD.AFTPDLOD"), #cmd("FTPD.FTPDLOAD")
 is gone, and
 
 #screen(```
 //LIST    EXEC SMPAPP
 //SMPCNTL  DD  *
- LIST CDS  SYSMOD(TFTP134) .
- LIST ACDS SYSMOD(TFTP134) .
+ LIST CDS  SYSMOD(TFTP140) .
+ LIST ACDS SYSMOD(TFTP140) .
 /*
 ```)
 
-shows #cmd("TFTP134") as #cmd("REC APP ACC") in both zones. Verify by listing
+shows #cmd("TFTP140") as #cmd("REC APP ACC") in both zones. Verify by listing
 the members of #cmd("FTPD.LINKLIB") and #cmd("FTPD.AFTPDLOD"), never by the
 condition codes (@ug-install-verify).
 
@@ -1081,14 +1083,14 @@ condition codes (@ug-install-verify).
 the staging library. #cmd("GUARD") ends with RC 00 and no step after it runs, so
 the second run changes nothing.
 
-*Submitting it when #cmd("TFTP134") is not applied* (the install job never ran,
+*Submitting it when #cmd("TFTP140") is not applied* (the install job never ran,
 or the function was taken out again by a #cmd("RESTORE") or by the removal job)
 ends #cmd("GUARD") with RC 04, because the entry is not in the target zone.
 #cmd("NOTAPPL") then ends with RC 08, and #cmd("ACCEPT") and #cmd("CLEANUP") do
 not run. The job ends with CC 0008, and nothing is accepted or scratched. This was
 measured after a removal.
 
-*The accept job may run while FTPD is up.* This was measured on MVS/CE: FTPD 1.3.4
+*The accept job may run while FTPD is up.* This was measured on MVS/CE: FTPD 1.4.0
 was started from the applied-only #cmd("FTPD.LINKLIB"), the accept job ran through
 (CC 0000), and #cmd("F FTPD,STATS") afterwards answered
 #cmd("FTPD010I STATUS: ACTIVE"). The accept job does not write
@@ -1112,22 +1114,23 @@ step deletes #cmd("FTPD.FTPDLOAD") and #cmd("FTPD.SAMPLIB") itself.
 
 *Not measured:* the accept job after an #cmd("APPLY") that printed
 #cmd("NOT SEL")\; a system where #cmd("PURGE=NO") is set in the PTS options\; an
-upgrade from 1.3.0, 1.3.1 or 1.3.2 straight to 1.3.4 (only 1.3.3 to 1.3.4 was
-run)\; and the accept job on a system where #cmd("TFTP134") is received but not
-applied.
+upgrade from 1.3.1, 1.3.2 or 1.3.3 straight to 1.4.0 (run were 1.3.4 to 1.4.0
+and 1.3.0 to 1.4.0)\; and the accept job on a system where #cmd("TFTP140") is
+received but not applied.
 
 == Upgrading from an Earlier Release <ug-install-upgrade>
 
 #idx("upgrade")
-FTPD 1.3.4 deletes #cmd("TFTP133"), #cmd("TFTP132"), #cmd("TFTP131") and
-#cmd("TFTP130"), so a system on any of 1.3.0, 1.3.1, 1.3.2 and 1.3.3 upgrades
-in one step.
+FTPD 1.4.0 deletes #cmd("TFTP134"), #cmd("TFTP133"), #cmd("TFTP132"),
+#cmd("TFTP131") and #cmd("TFTP130"), so a system on any release 1.3.x upgrades
+in one step. The UFS view of FTPD 1.4.0 needs UFSD 2.0.0 or later
+(@ug-install-ufsd).
 
 #idx("upgrade", "copy before")
 *Take a copy before you upgrade.* SMP refuses to #cmd("RESTORE") an upgrade,
 also before the accept job has run. Before you submit the install job, take a
-copy of the libraries of FTPD and of the SMP data sets, together. From 1.4.0 the
-header of the install job asks for this.
+copy of the libraries of FTPD and of the SMP data sets, together. The header of
+the install job asks for this.
 
 Ask SMP first which FMID owns the module. Run this under the SMP procedure:
 
@@ -1142,26 +1145,19 @@ Ask SMP first which FMID owns the module. Run this under the SMP procedure:
 #tab(caption: [What the owner of MOD(FTPD) tells you])[
   #table(columns: (1in, 1fr),
     [Owner], [What to do],
-    [#cmd("TFTP133"), #cmd("TFTP132"), #cmd("TFTP131") or #cmd("TFTP130")], [An
-      upgrade from 1.3.3, 1.3.2, 1.3.1 or 1.3.0. Stop FTPD, skip the allocation job (the data sets
-      exist), run the install job, start FTPD, try the product, then run the accept job. The data sets, the procedure,
-      the APF entry and the member of the configuration stay. On 1.3.0 note
-      that the client library of UFSD changes (FTPD 1.3.4 needs UFSD 1.5.2
-      or a later release 1.5.x for the UFS view, @ug-install-ufsd).],
+    [#cmd("TFTP134"), #cmd("TFTP133"), #cmd("TFTP132"), #cmd("TFTP131") or #cmd("TFTP130")], [An
+      upgrade from a release 1.3.x. Stop FTPD, skip the allocation job (the data
+      sets exist), run the install job, start FTPD, try the product, then run the
+      accept job. The data sets, the procedure, the APF entry and the member of
+      the configuration stay. On MVS/CE 4.1.2, which ships #cmd("TFTP134"), see
+      @ug-install-shipped-ce.],
     [#cmd("TFTP120")], [1.2.0. Upgrade to 1.3.0 first, with the 1.3.0 package
-      from the releases page, then come back here. FTPD 1.3.4 does not delete
-      #cmd("TFTP120"), so on a system where #cmd("TFTP120") owns the module the
-      install copies nothing and still ends with RC 00: the #cmd("APPLY")
-      prints no #cmd("HMA2380"), and its report lists the module as
-      #cmd("NOT SEL"). This was measured with #cmd("TFTP120") as the owner of
-      the module and the SYSMOD of 1.3.1, of 1.3.2 and of 1.3.3; it was not
-      measured with the SYSMOD of 1.3.4.],
+      from the releases page, then come back here. *Do not run the install job
+      of 1.4.0 before that* (see the note below).],
     [#cmd("TFTP110")], [1.1.0. Upgrade to 1.2.0 first, then to 1.3.0, each with
       its package from the releases page, then come back here.],
     [#cmd("TFTP100")], [1.0.x. Upgrade to 1.1.0 first (@ug-install-from10),
       then to 1.2.0 and 1.3.0, then come back here.],
-    [#cmd("TFTP134")], [1.3.4, as MVS/CE 4.1.2 ships it. Upgrade with a later
-      release, from 1.4.0 (@ug-install-shipped-ce).],
     [none], [FTPD is not installed through SMP on this system. This chapter is
       a new installation, allocation job included. On TK5 Update 6, which ships
       #cmd("FTPD.LINKLIB") without an SMP entry, see
@@ -1169,69 +1165,74 @@ Ask SMP first which FMID owns the module. Run this under the SMP procedure:
   )
 ]
 
-#cmd("TFTP130"), #cmd("TFTP131"), #cmd("TFTP132") and #cmd("TFTP133") stay in
-the SMP zones after the install as entries that only say
-#cmd("DELBY = TFTP134") or #cmd("DELBY = TFTP133"), also the ones your system
-never had. That is how SMP records a deleted id. They are not an install, and
-nothing needs to be done about them.
+#idx("NOT SEL")
+#note[*The install job of 1.4.0 on 1.2.0 installs nothing and blocks the way
+through 1.3.0.* FTPD 1.4.0 does not delete #cmd("TFTP120"). Every step of the job
+ends with RC 0, but the #cmd("APPLY") prints no #cmd("HMA2380") and lists the
+module as #cmd("NOT SEL"). SMP still records #cmd("TFTP130") to #cmd("TFTP134")
+as deleted. The job of 1.3.0 then cannot be applied: its #cmd("APPLYCHK") ends
+with RC 12 and #cmd("HMA3792 ** SYSMOD TFTP130 SELECTED FOR APPLY IS DELETED"),
+and its #cmd("ACCEPT") step runs all the same and puts the module of 1.3.0 into
+#cmd("FTPD.AFTPDLOD")\; the job ends with CC 0012. The way out is to remove FTPD
+(@ug-remove) and to install 1.4.0 as a new installation. This was run on TK5 with
+1.2.0 from its published package.]
 
-For an upgrade from 1.3.0, 1.3.1, 1.3.2 or 1.3.3 there are five steps:
+#cmd("TFTP130") to #cmd("TFTP134") stay in the SMP zones after the install as
+entries that only say #cmd("DELBY = TFTP140") or #cmd("DELBY = TFTP134"), also
+the ones your system never had. That is how SMP records a deleted id. They are
+not an install, and nothing needs to be done about them.
+
+For an upgrade from a release 1.3.x there are five steps:
 
 + Stop FTPD (@ug-install-stop).
 + Skip the allocation job, if #cmd("FTPD.LINKLIB") and #cmd("FTPD.AFTPDLOD")
-  exist, which they do after an SMP install of 1.3.0, 1.3.1, 1.3.2 or 1.3.3.
-  The job allocates them new: its #cmd("CHECK") step looks in the catalog first
-  and ends with RC 8 on an existing library, so nothing is allocated twice
-  (@ug-install-alloc). #cmd("LISTCAT LEVEL(FTPD)")\; or ISPF 3.4 on
-  #cmd("FTPD.*") tells which case you are in.
+  exist, which they do after an SMP install of 1.3.x. The job allocates them
+  new: its #cmd("CHECK") step looks in the catalog first and ends with RC 8 on an
+  existing library, so nothing is allocated twice (@ug-install-alloc).
+  #cmd("LISTCAT LEVEL(FTPD)") or ISPF 3.4 on #cmd("FTPD.*") tells which case you
+  are in.
 + Run the install job (@ug-install-job). It ends with #cmd("COND CODE 0004"):
   the #cmd("APPLY") ends with #cmd("COND CODE 0004") on
   #cmd("HMA2461 SYSMOD TFTP13x NOT FOUND ON SMPSCDS LIBRARY"), where
-  #cmd("TFTP13x") is the id that was installed (#cmd("TFTP130"),
-  #cmd("TFTP131"), #cmd("TFTP132") or #cmd("TFTP133")). That is the expected
-  result of a replacement (@ug-install-good). The job stops after the
-  #cmd("APPLY"): the new module is in #cmd("FTPD.LINKLIB"), and
-  #cmd("FTPD.AFTPDLOD") still holds the old one.
+  #cmd("TFTP13x") is the id that was installed (#cmd("TFTP130") to
+  #cmd("TFTP134")). That is the expected result of a replacement
+  (@ug-install-good). The job stops after the #cmd("APPLY"): the new module is in
+  #cmd("FTPD.LINKLIB"), and #cmd("FTPD.AFTPDLOD") still holds the old one.
 + Start FTPD (@ug-install-start) and read the banner. It must name the new
-  release: #cmd("FTPD000I FTPD 1.3.4"). #cmd("FTPD 1.3.0"), #cmd("1.3.1"),
-  #cmd("1.3.2") or #cmd("1.3.3") on the first line means that the started task
-  still runs the old load module. Check the member list of
+  release: #cmd("FTPD000I FTPD 1.4.0"). A release 1.3.x on the first line means
+  that the started task still runs the old load module. Check the member list of
   #cmd("FTPD.LINKLIB") and look for #cmd("HMA2380") in the job log, not at the
   condition codes alone.
 + Try the product, then run the accept job (@ug-install-accept). It ends with
   #cmd("COND CODE 0000"), scratches #cmd("FTPD.FTPDLOAD") and makes
-  #cmd("TFTP134") the base for any later #cmd("RESTORE"). It does not need FTPD
+  #cmd("TFTP140") the base for any later #cmd("RESTORE"). It does not need FTPD
   to be stopped (measured on MVS/CE with FTPD running). Until it has run, the
-  system holds #cmd("TFTP134") as applied and #cmd("TFTP133") as the accepted
+  system holds #cmd("TFTP140") as applied and the old release as the accepted
   level in the distribution zone.
 
-The upgrade to 1.3.4 was measured on a TK5 test container that went through the
-upgrade chain 1.2.0, 1.3.0, 1.3.3 and 1.3.4, each package installed through
-SMP, the last one with the published package of 1.3.4. The install job ended
-with #cmd("COND CODE 0004"): #cmd("DELOLD"), #cmd("RECV1"), #cmd("RECV2"),
-#cmd("RECV") and #cmd("APPLYCHK") ended with RC 0, and #cmd("APPLY") with RC 4
-and #cmd("HMA2461 SYSMOD TFTP133 NOT FOUND ON SMPSCDS LIBRARY"). The accept job
-then ended with #cmd("COND CODE 0000"): #cmd("GUARD"), #cmd("ACCEPT") and
-#cmd("CLEANUP") with RC 0, and #cmd("NOTAPPL") not run. The upgrade from 1.3.0,
-1.3.1 and 1.3.2 directly to 1.3.4 was not measured\; the SYSMOD of 1.3.4 names
-those ids in its delete list all the same.
+The upgrade was measured with a package of 1.4.0 built from the source before its
+release: from the accepted 1.3.4 on MVS/CE, and from 1.3.0 on a TK5 test
+container that went from 1.2.0 to 1.3.0 with their published packages. Both
+install jobs ended with #cmd("COND CODE 0004"): #cmd("DELOLD"), #cmd("RECV1"),
+#cmd("RECV2"), #cmd("RECV") and #cmd("APPLYCHK") with RC 0, and #cmd("APPLY")
+with RC 4 and #cmd("HMA2461"). Both accept jobs then ended with
+#cmd("COND CODE 0000"). The upgrade from 1.3.1, 1.3.2 and 1.3.3 directly to
+1.4.0 was not measured\; the SYSMOD of 1.4.0 names those ids in its delete list
+all the same.
 
 *Until the accept job has run, a #cmd("RESTORE") does not take the upgrade
-back.* The jobs of 1.3.4 say without a limit that a #cmd("RESTORE") can still
-take the function out until the #cmd("ACCEPT")\; after an upgrade over an
-accepted #cmd("TFTP133") that is not so. From 1.4.0 the comments of the jobs
-give this promise for a first installation only. Measured with
-#cmd("RESTORE S(TFTP134)") after the install job of the upgrade above, with the
-new module still in #cmd("FTPD.LINKLIB"):
+back.* The comments of the jobs give that promise for a first installation only.
+Measured with #cmd("RESTORE S(TFTP140)") after the install job of the upgrade
+from 1.3.4, with the new module still in #cmd("FTPD.LINKLIB"):
 
 #screen(```
-HMA2452 ** SYSMOD TFTP134 SELECTED FOR RESTORE DELETES SYSMODS
-HMA3703 ** RESTORE PROCESSING TERMINATED BECAUSE FUNCTION SYSMOD TFTP134 FAILED
+HMA2452 ** SYSMOD TFTP140 SELECTED FOR RESTORE DELETES SYSMODS
+HMA3703 ** RESTORE PROCESSING TERMINATED BECAUSE FUNCTION SYSMOD TFTP140 FAILED
 ```)
 
 The #cmd("RESTORE") ended with RC 12 and changed nothing. So the way back from
-an applied #cmd("TFTP134") over #cmd("TFTP133") is not a #cmd("RESTORE").
-Either keep #cmd("TFTP134") and accept it, or remove FTPD as the removal
+an applied #cmd("TFTP140") over an earlier release is not a #cmd("RESTORE").
+Either keep #cmd("TFTP140") and accept it, or remove FTPD as the removal
 chapter describes (@ug-remove)\; installing the old release afterwards was not
 run. On a first install, where nothing was deleted, a #cmd("RESTORE") does take
 the function out (measured: RC 0, #cmd("HMA2240") deleted the load module from
@@ -1268,11 +1269,8 @@ return codes and the same #cmd("HMA2240") line, but the delete goes to
 #cmd("SYS1.LINKLIB"): measured with a test member named #cmd("FTPD") there, which
 was gone after the job.
 
-The #cmd("APPLY") step of the upgrade from 1.3.4 prints both names:
-
-#screen(raw(read("../ex/ug-install/apply-upgrade-ftplink.txt")))
-
-The new module is in #cmd("FTPD.LINKLIB") afterwards, and
+The #cmd("APPLY") step of the upgrade from 1.3.4 prints both names (the screen in
+@ug-install-good). The new module is in #cmd("FTPD.LINKLIB") afterwards, and
 #cmd("LIST CDS LMOD(FTPD) .") shows #cmd("SYSTEM LIBRARY = FTPLINK"). A
 #cmd("RESTORE") does not take this upgrade back: it ends with #cmd("HMA2452") and
 changes nothing.
@@ -1349,25 +1347,25 @@ libraries are the way back until the banner says that the new release runs:
       exist: the allocation job was skipped. Run the allocation job and submit
       the install job again (@ug-install-ce-skip).],
     [After the allocation job, the install job ends with #cmd("COND CODE 0008")
-      in #cmd("RECV"): #cmd("HMA3862 SYSMOD TFTP134 ALREADY RECEIVED")], [The
+      in #cmd("RECV"): #cmd("HMA3862 SYSMOD TFTP140 ALREADY RECEIVED")], [The
       first run had already received the SYSMOD before it stopped at
       #cmd("APPLYCHK"). The run ends with RC 8 in #cmd("RECV") (#cmd("HMA3862"),
       #cmd("HMA3902"), #cmd("HMA3920"), #cmd("HMA2481")). #cmd("APPLYCHK") and
       #cmd("APPLY") are not run (#cmd("IEF202I")\; and #cmd("IEF272I")), and
       nothing is installed. There is no #cmd("ACCEPT") or #cmd("CLEANUP") in this
-      job. Take the received SYSMOD out first with #cmd("REJECT S(TFTP134)")
+      job. Take the received SYSMOD out first with #cmd("REJECT S(TFTP140)")
       (RC 0, #cmd("HMA2270")), then submit the install job again\; it ends with
       #cmd("COND CODE 0000") (@ug-install-ce-skip). The same #cmd("HMA3862")
-      ends a second run of the install job when #cmd("TFTP134") is already
+      ends a second run of the install job when #cmd("TFTP140") is already
       applied: #cmd("COND CODE 0008"), nothing changed. The way out there is a
       #cmd("RESTORE") (first install only, @ug-install-upgrade) or the removal
       chapter (@ug-remove).],
     [The accept job ends in a JCL error: #cmd("IEF212I") #cmd("FTPDLOAD - DATA SET NOT FOUND")], [The staging library is not there: an earlier accept job
       scratched it. #cmd("GUARD") ended with RC 0 and no step ran, so nothing
-      changed (@ug-install-accept). Check with #cmd("LIST CDS SYSMOD(TFTP134)")
+      changed (@ug-install-accept). Check with #cmd("LIST CDS SYSMOD(TFTP140)")
       that #cmd("REC APP ACC") is there.],
     [The accept job ends with #cmd("COND CODE 0008") in #cmd("NOTAPPL")],
-      [#cmd("GUARD") did not find #cmd("TFTP134") in the target zone (it ended
+      [#cmd("GUARD") did not find #cmd("TFTP140") in the target zone (it ended
       with RC 4): the install job never ran, ended with RC 8 or 12 before the
       #cmd("APPLY"), or the function was taken out again. #cmd("ACCEPT") and
       #cmd("CLEANUP") did not run\; nothing is accepted or scratched. Measured
@@ -1380,6 +1378,9 @@ libraries are the way back until the banner says that the new release runs:
     [#cmd("APPLYCHK") ends non-zero, #cmd("APPLY") is skipped], [Read the SMP
       output. The check exists to stop before anything is written. A missing DD
       statement is the usual cause.],
+    [On a system with FTPD 1.2.0 or earlier the install job ends with
+      #cmd("COND CODE 0000"), and FTPD still shows the old release], [The old
+      FMID still owns the module (@ug-install-upgrade).],
     [SMP reports success, but the module is not where you expected], [A ddname
       says nothing about the data set behind it. Check the JCL, then look at
       the library itself (@ug-install-verify).],
