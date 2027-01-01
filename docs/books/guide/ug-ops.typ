@@ -94,9 +94,9 @@ can still end the step with an abend. Check the data set that
 
 #note[*A defect* (ftpd\#511): a session that waits for the client to open the
 passive data connection does not see the stop. FTPD then ends after about 20
-seconds with #cmd("FTPD096E"), #cmd("FTPD097E") and the system abend SA03. A
-data set that the #cmd("put") had just created stays, empty. A target that
-existed has already been opened for writing: check it.]
+seconds with #cmd("FTPD096E"), #cmd("FTPD097E") and the system abend SA03.
+Nothing has been written at that point: a target that exists stays unchanged,
+and a new data set is not created.]
 
 == Checking the Messages at Start <ug-ops-msgs>
 
