@@ -5,6 +5,9 @@ releases are on their [release pages](https://github.com/mvslovers/ftpd/releases
 
 ## 1.4.0 — not yet released
 
+SMP FMID `TFTP140`, which deletes `TFTP134`, `TFTP133`, `TFTP132`, `TFTP131`
+and `TFTP130`.
+
 **Read this first: the UFS view needs UFSD 2.0.0 or later.** FTPD 1.3.x works
 with UFSD 1.5.x, FTPD 1.4.0 with UFSD 2.x, and neither reaches the other: UFS
 commands then answer `550 UFS service not available`. MVS data sets and JES are
@@ -126,6 +129,53 @@ when it belongs to uid 0 with mode `0755`.
   a copy of the product's libraries and the SMP data sets before you upgrade.
   `APPLYCHK` and `APPLY` of the installation job are now also skipped when
   `RECV2`, the step that receives the sample library, fails.
+- **A data set on a volume that is not mounted is answered `550` at once**
+  (`550 <dsn> is on a volume that is not mounted.`). Before, FTPD asked the
+  operator to mount the volume (`IEF238D`) and the client got no reply until the
+  request was answered. **Volumes needed for a transfer now have to be mounted
+  beforehand.** This applies to `RETR`, `STOR`, `APPE`, `DELE`, `RMD`, `RNFR`
+  and `RNTO`, and to listing a partitioned data set whose volume is taken away
+  after the `CWD` into it. `LIST 'DSN(*)'` for a data set on a volume that is
+  not mounted answers `550 No data sets found.`, as before.
+- **A data set renamed to another high level qualifier is found under its new
+  name.** Before, the new name could be entered in the catalog of the old one,
+  where nothing looked for it.
+- **`DELE` and `RNTO` of a member in a partitioned data set with an unexpired
+  expiration date are answered `550` at once**, with the reply that `STOR`
+  gives for such a data set
+  (`550 <dsn> is retained until <date> and is not opened for writing before then.`).
+  The data set is not changed. Before, the system asked the operator
+  (`IEC507D`) and the client got no reply until the request was answered.
+  Deleting or renaming the whole data set works as before.
+- **Creating a data set without ALTER is refused with
+  `550 Access denied to <dsn>`.** This applies to `STOR` and `APPE` to a new
+  name and to `MKD`, both when a profile refuses ALTER and when no profile covers
+  the name. Before, on TK5 the command ended in abend S130 with `451` (`MKD`
+  did so only for a name without a profile), and on MVS/CE the client got
+  `550 Cannot allocate dataset` or `550 Cannot create`. On TK5, every creation
+  refused with that abend left storage allocated in FTPD until the next restart.
+  Replacing or extending an existing data set still needs only UPDATE.
+- **A data set that is RACF indicated and that no profile covers is refused with
+  `550 Access denied to <dsn>` where FTPD has to open it.** This applies to
+  `RETR`, `STOR`, `APPE`, to listing the members of a partitioned data set, and
+  to `DELE`, `RNFR` and `RNTO` of a member. Before, `RETR`, `STOR`, `APPE`, the
+  member list and `RNFR` of a member ended in abend S913 with `451`. **The
+  owner is not affected:** a user still reaches a data set whose first qualifier
+  is their own userid, because RAKF permits it without a profile. Everyone else
+  is refused, administrators included. Data sets that a profile covers, and
+  data sets without the RACF indicator, behave as before, and so do `DELE`,
+  `RMD` and `RNTO` of a whole data set. The data sets of a standard system
+  carry the indicator, so to give other users such a data set over FTP, define
+  a profile for it. The profiles that MVS/CE and TK5 ship cover every name
+  (`DATASET *`), so nothing changes while that line is there.
+- **UFS access is refused when UFSD does not take the user ID of the session**
+  (`550 UFS access refused`). Before, FTPD ignored the failure and went on.
+- **A UFS path of 256 characters or more is refused** with `550 Invalid path`.
+  Before, an absolute path was cut to 255 characters, and the command acted on
+  whatever entry had that name.
+- **A command line of more than 510 bytes is discarded** and answered with
+  `500 Command line too long`. Before, FTPD cut it, ran the front as a command
+  and read the rest as the next one.
 
 ### Changed
 
@@ -190,56 +240,6 @@ when it belongs to uid 0 with mode `0755`.
 - A data set in the master catalog can be renamed to the user's own high level
   qualifier in a user catalog with only READ on the master catalog. Before, the
   reply was `550`.
-
-### Fixed
-
-- **A data set on a volume that is not mounted is answered `550` at once**
-  (`550 <dsn> is on a volume that is not mounted.`). Before, FTPD asked the
-  operator to mount the volume (`IEF238D`) and the client got no reply until the
-  request was answered. **Volumes needed for a transfer now have to be mounted
-  beforehand.** This applies to `RETR`, `STOR`, `APPE`, `DELE`, `RMD`, `RNFR`
-  and `RNTO`, and to listing a partitioned data set whose volume is taken away
-  after the `CWD` into it. `LIST 'DSN(*)'` for a data set on a volume that is
-  not mounted answers `550 No data sets found.`, as before.
-- **A data set renamed to another high level qualifier is found under its new
-  name.** Before, the new name could be entered in the catalog of the old one,
-  where nothing looked for it.
-- **`DELE` and `RNTO` of a member in a partitioned data set with an unexpired
-  expiration date are answered `550` at once**, with the reply that `STOR`
-  gives for such a data set
-  (`550 <dsn> is retained until <date> and is not opened for writing before then.`).
-  The data set is not changed. Before, the system asked the operator
-  (`IEC507D`) and the client got no reply until the request was answered.
-  Deleting or renaming the whole data set works as before.
-- **Creating a data set without ALTER is refused with
-  `550 Access denied to <dsn>`.** This applies to `STOR` and `APPE` to a new
-  name and to `MKD`, both when a profile refuses ALTER and when no profile covers
-  the name. Before, on TK5 the command ended in abend S130 with `451` (`MKD`
-  did so only for a name without a profile), and on MVS/CE the client got
-  `550 Cannot allocate dataset` or `550 Cannot create`. On TK5, every creation
-  refused with that abend left storage allocated in FTPD until the next restart.
-  Replacing or extending an existing data set still needs only UPDATE.
-- **A data set that is RACF indicated and that no profile covers is refused with
-  `550 Access denied to <dsn>` where FTPD has to open it.** This applies to
-  `RETR`, `STOR`, `APPE`, to listing the members of a partitioned data set, and
-  to `DELE`, `RNFR` and `RNTO` of a member. Before, `RETR`, `STOR`, `APPE`, the
-  member list and `RNFR` of a member ended in abend S913 with `451`. **The
-  owner is not affected:** a user still reaches a data set whose first qualifier
-  is their own userid, because RAKF permits it without a profile. Everyone else
-  is refused, administrators included. Data sets that a profile covers, and
-  data sets without the RACF indicator, behave as before, and so do `DELE`,
-  `RMD` and `RNTO` of a whole data set. The data sets of a standard system
-  carry the indicator, so to give other users such a data set over FTP, define
-  a profile for it. The profiles that MVS/CE and TK5 ship cover every name
-  (`DATASET *`), so nothing changes while that line is there.
-- **UFS access is refused when UFSD does not take the user ID of the session**
-  (`550 UFS access refused`). Before, FTPD ignored the failure and went on.
-- **A UFS path of 256 characters or more is refused** with `550 Invalid path`.
-  Before, an absolute path was cut to 255 characters, and the command acted on
-  whatever entry had that name.
-- **A command line of more than 510 bytes is discarded** and answered with
-  `500 Command line too long`. Before, FTPD cut it, ran the front as a command
-  and read the rest as the next one.
 
 ## 1.3.4 — 2026-11-08
 

@@ -65,45 +65,46 @@ ftpd 1.2.10 cannot be expressed and must not be released.
 
 Current: 1.3.0 (`TFTP130`, deleting `TFTP120`) and the patch releases 1.3.1
 (`TFTP131`, deleting `TFTP130` only), 1.3.2 (`TFTP132`, deleting `TFTP131`
-only) and 1.3.3 (`TFTP133`, deleting `TFTP132`, `TFTP131` and `TFTP130`) are
+only), 1.3.3 (`TFTP133`, deleting `TFTP132`, `TFTP131` and `TFTP130`) and 1.3.4
+(`TFTP134`, deleting `TFTP133`, `TFTP132`, `TFTP131` and `TFTP130`) are
 released. 1.3.1 and 1.3.2 were cut on the branch `release-1.3.x`;
 mbt derives the id from the minor version only, so `mbt.toml` carried an
-explicit `fmid` and `delete` in `[smp]` on that branch. From 1.3.3 on, releases
-are cut from `main`: the branch `release-1.3.x` is contained in `main` and is
-not used any more, and the tags `v1.3.0` to `v1.3.2` hold its history.
+explicit `fmid` and `delete` in `[smp]` on that branch. 1.3.3 and 1.3.4 were cut
+from `main`: the branch `release-1.3.x` is contained in `main` and is not used
+any more, and the tags `v1.3.0` to `v1.3.2` hold its history.
 Not yet checked on any stand: `TFTP132`, `TFTP133`, `TFTP134` and `TFTP140`.
 Because 1.3.2's `delete` named `TFTP131` only, a system that skipped 1.3.1
-had to install 1.3.1 first. 1.3.3 does not have that rule: it names all three
-earlier ids, and so does 1.3.4 (below).
+had to install 1.3.1 first. Since 1.3.3 that rule is gone: 1.3.3 names all three
+earlier ids, and 1.3.4 and 1.4.0 name every earlier 1.3.x id.
 
-`TFTP133` is spent: 1.3.3 was released under it on 2026-10-31 (tag `v1.3.3`).
-`main` is 1.3.4-dev, the next patch release, and carries the explicit
-`fmid = "TFTP134"` and
-`delete = ["TFTP133", "TFTP132", "TFTP131", "TFTP130"]` in `[smp]`; a patch
-release is not derived by mbt. The multi-id delete was measured on 2026-10-30
-(ftpd#373) for 1.3.3, with three ids, on a system carrying only 1.3.0, only
-1.3.1 or only 1.3.2: all three install cleanly, the APPLY ends RC 4 (`HMA2461`)
-and the ids stay as tombstones. The four-id form of 1.3.4 has not been run on
-SMP; `mbt package` renders it on one `++VER` card and the longest line of the
-install job is 71 columns. The multi-id delete does not lift the
-element-ownership wall: a system on `TFTP120` or older still installs 1.3.0
-first. `TFTP140` is reserved for 1.4.0. A development build of `main` packaged
-before `main` became 1.3.3-dev carries `TFTP140`, and one packaged while it was
-1.3.3-dev carries `TFTP133` (`docs/uninstall.md`). When 1.4.0 is cut, `[smp]`
-needs an explicit `delete` that names the id of the last 1.3.x release
-(`TFTP134` as things stand) and `TFTP133`, `TFTP132`, `TFTP131` and `TFTP130`
-for a system that skipped a patch, and the explicit `fmid` goes: the derived
-`TFTP140` is then right. A development build of `main` carries `TFTP134`, the
-id of the release 1.3.4: do not install it on a system that will take 1.3.4
-(the rule below about test installs).
+`TFTP134` is spent: 1.3.4 was released under it on 2026-11-08 (tag `v1.3.4`).
+`main` is 1.4.0. mbt derives `TFTP140` from the version, so `[smp]` carries no
+`fmid`, and `delete = ["TFTP134", "TFTP133", "TFTP132", "TFTP131", "TFTP130"]`
+is written out: the derivation would name `TFTP130` only. The multi-id delete
+was measured on 2026-10-30 (ftpd#373) for 1.3.3, with three ids, on a system
+carrying only 1.3.0, only 1.3.1 or only 1.3.2: all three install cleanly, the
+APPLY ends RC 4 (`HMA2461`) and the ids stay as tombstones. The four-id form of
+1.3.4 ran with the published package (first installation and upgrade from
+1.3.3, `docs/installation.md`). The five-id form of 1.4.0 has not run with a
+released or a CI-built package; it ran on 2026-12-27 in a test package of the
+ftpd#484 branch (cc370 1.6.5, libc370 2.30.0): first installation and upgrade
+from an accepted 1.3.4, on MVS/CE and TK5. A direct upgrade from 1.3.0 to 1.3.3
+was not run. The multi-id delete does not lift the element-ownership wall: a
+system on `TFTP120` or older still installs 1.3.0 first.
+
+A package built from `main` carries `TFTP140`, the id of the release 1.4.0: do
+not install it on a system that will take 1.4.0 (the rule below about test
+installs). Older development builds carry `TFTP140` (packaged before `main`
+became 1.3.3-dev), `TFTP133` (while it was 1.3.3-dev) or `TFTP134` (while it had
+the explicit `fmid` of 1.3.4), see `docs/uninstall.md`.
 
 `TFTP111` was assigned to a 1.1.1 that was never cut (the libc370 2.0 port made
 the next release 1.2.0) and is unspent and unassigned. Burned: `TFTP100`
 (1.0.0–1.0.2), `TFTP110` (1.1.0, released 2026-09-14), `TFTP120` (1.2.0,
 released 2026-10-13), `TFTP130` (1.3.0, released 2026-10-22), `TFTP131` (1.3.1,
-released 2026-10-27), `TFTP132` (1.3.2, released 2026-10-28) and `TFTP133`
-(1.3.3, released 2026-10-31); `TFTP120` and `TFTP130` were free on the
-maintainer's word, no `LIST` was run on any stand before they shipped.
+released 2026-10-27), `TFTP132` (1.3.2, released 2026-10-28), `TFTP133`
+(1.3.3, released 2026-10-31) and `TFTP134` (1.3.4, released 2026-11-08);
+`TFTP120` and `TFTP130` were free on the maintainer's word, no `LIST` was run on any stand before they shipped.
 `docs/uninstall.md` and `docs/books/guide/ug-remove.typ` name every spent id
 and already `TFTP140`; add each later id to both.
 
