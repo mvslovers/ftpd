@@ -169,7 +169,11 @@ book explains the subject:
       [@ug-data-volume, @ug-data-usercat],
     [A VSAM data set and a generation of a generation data group are not
       renamed. No data set is renamed to the name of a generation of an existing
-      group, or to such a name without a group.], [@ug-data-rename],
+      group, or to such a name without a group. A data set with more than 32
+      aliases is not renamed.], [@ug-data-rename],
+    [#cmd("delete"), #cmd("rmdir") and #cmd("rename") of a data set that another
+      job holds answer #cmd("550") with the words #cmd("could not be allocated")
+      and #cmd("may be in use").], [@ug-data-rename],
     [A renamed data set is found under its new name also when the high level
       qualifier changes. Its aliases stay, except across catalogs. An owner or
       expiration date in the old catalog entry is not carried over. A rename
@@ -178,7 +182,9 @@ book explains the subject:
       #cmd("delete") removes it.], [@ug-data-rename],
     [A stop with #cmd("/P FTPD") during a transfer ends the transfer with
       #cmd("426") and then FTPD. Before, FTPD could end with the abend S0C1 or
-      SA03. One case remains (ftpd\#511).], [@ug-ops-stop],
+      SA03. One case remains (ftpd\#511). A session that does not end is named
+      in #cmd("FTPD096E")\; FTPD then does not write #cmd("FTPD099I").],
+      [@ug-ops-stop],
     [An upload that is cut off is answered #cmd("426"). A data set that it
       created is deleted, and a half job is purged. A cut listing is answered
       #cmd("426") as well. Before, an upload to a data set or a job got

@@ -1,7 +1,7 @@
- LIST CDS  SYSMOD(TFTP132) .
+ LIST CDS  SYSMOD(TFTP140) .
 SMPCDS   SYSMOD ENTRIES
   NAME
-TFTP132   TYPE            = FUNCTION
+TFTP140   TYPE            = FUNCTION
           DELBY           = TFTPDEL
 
  LIST CDS  SYSMOD(TFTPDEL) .
@@ -10,7 +10,7 @@ SMPCDS   SYSMOD ENTRIES
 TFTPDEL   TYPE            = FUNCTION
           STATUS          = REC  APP  ACC
           FMID            = TFTPDEL
-          DATE/TIME REC   = 26.301  12:42:08
-                    APP   = 26.301  12:42:23
-                    ACC   = 26.301  12:42:37
-          DELETE VER(001) = TFTP100   TFTP110   TFTP120   TFTP130   TFTP131   TFTP132
+          DATE/TIME REC   = 27.001  06:14:50
+                    APP   = 27.001  06:15:03
+                    ACC   = 27.001  06:15:10
+          DELETE VER(001) = TFTP100   TFTP110   TFTP120   TFTP130   TFTP131   TFTP132   TFTP133   TFTP134   TFTP140

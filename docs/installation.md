@@ -75,35 +75,34 @@ FTPD.FTPDLOAD    the staging library the load module is received into;
 **The install job stops after the APPLY, on purpose.** ACCEPT is the point
 without a way back: SMP refuses RESTORE and REJECT for an accepted FMID
 (section 11). Until the ACCEPT, a RESTORE takes a first install out again.
-**After an upgrade a RESTORE is refused** (section 2a); from 1.4.0 the header of
-the install job says so. So the install job does not make the decision for you:
+**After an upgrade a RESTORE is refused** (section 2a); the header of the
+install job says so. So the install job does not make the decision for you:
 try the product first, then submit `FTPDACC`.
 
-What the jobs leave behind, measured on test containers (TK5 and MVS/CE) with the
-published package of 1.3.4 (built by mbt 3.0.1). The first column is a first
-install, the second an upgrade over an accepted 1.3.3:
+What the jobs leave behind, measured on test containers with a package of 1.4.0
+built from the source before its release. The first column is a first install,
+the second an upgrade over an accepted 1.3.4:
 
 | | After `FTPDINS`, first install | After `FTPDINS`, upgrade | After `FTPDACC` |
 |---|---|---|---|
-| Job end | CC 0000: every step RC 00 | CC 0004: `DELOLD`, `RECV1`, `RECV2`, `RECV`, `APPLYCHK` end RC 00, `APPLY` ends RC 04 (`HMA2461`, see [section 2a](#2a-upgrading-from-130-131-132-and-133)) | CC 0000: `GUARD`, `ACCEPT`, `CLEANUP` end RC 00, `NOTAPPL` is not run |
-| `TFTP134` in the target zone (CDS) | `REC APP` | `REC APP` | `REC APP ACC` |
-| `TFTP134` in the distribution zone (ACDS) | not found | not found | `REC APP ACC RGN` |
-| `TFTP133` to `TFTP130` | tombstones in the CDS (`DELBY = TFTP134`), none in the ACDS | `TFTP133`: tombstone in the CDS; in the ACDS still `REC APP ACC RGN` | tombstones (`DELBY = TFTP134`) in both zones, no `RGN` in the ACDS |
+| Job end | CC 0000: every step RC 00 | CC 0004: `DELOLD`, `RECV1`, `RECV2`, `RECV`, `APPLYCHK` end RC 00, `APPLY` ends RC 04 (`HMA2461`, see [section 2a](#2a-upgrading-from-13x)) | CC 0000: `GUARD`, `ACCEPT`, `CLEANUP` end RC 00, `NOTAPPL` is not run |
+| `TFTP140` in the target zone (CDS) | `REC APP` | `REC APP` | `REC APP ACC` |
+| `TFTP140` in the distribution zone (ACDS) | not found | not found | `REC APP ACC RGN` |
+| `TFTP134` to `TFTP130` | tombstones in the CDS (`DELBY = TFTP140`), none in the ACDS | `TFTP134`: tombstone in the CDS, in the ACDS still `REC APP ACC RGN`; `TFTP133` to `TFTP130`: tombstones (`DELBY = TFTP134`) in both zones | tombstones in both zones, no `RGN` in the ACDS |
 | `FTPD.LINKLIB` | `FTPD` | the new `FTPD` | the new `FTPD` |
-| `FTPD.AFTPDLOD` | empty | still the module of 1.3.3 | the new `FTPD`, the same as in `FTPD.LINKLIB` |
+| `FTPD.AFTPDLOD` | empty | still the module of 1.3.4 | the new `FTPD`, the same as in `FTPD.LINKLIB` |
 | `FTPD.FTPDLOAD` (staging) | present | present | scratched |
 
-The tombstones appear on a first install too: the SYSMOD names the four
+The tombstones appear on a first install too: the SYSMOD names the five
 predecessors it deletes, and SMP records them whether or not they were ever
-installed. The first install was run on TK5 and on MVS/CE, the upgrade on TK5
-(1.3.3, installed from its published package, to 1.3.4), and the accept job on both
-(on MVS/CE after a first install, on TK5 after the upgrade); the last column is the
-same in every case.
+installed. The return codes of the first install were measured on MVS/CE and on
+TK5, those of the upgrade over 1.3.4 on MVS/CE. The zone entries were listed on
+MVS/CE.
 
 **The accept job.** Nothing in it needs editing. `GUARD` runs
-`LIST CDS SYSMOD(TFTP134)`. Only when that ends RC 00 does `ACCEPT` run, and
+`LIST CDS SYSMOD(TFTP140)`. Only when that ends RC 00 does `ACCEPT` run, and
 `CLEANUP` scratches `FTPD.FTPDLOAD` only when `GUARD` and `ACCEPT` both ended RC
-00. The gate is the entry of `TFTP134` in the target zone, not the return code of
+00. The gate is the entry of `TFTP140` in the target zone, not the return code of
 the install job: after an upgrade the install job ends CC 0004, and the accept job
 still runs through. The header of the accept job says to submit it after an install
 job whose APPLY CHECK and APPLY ended RC 0, or RC 4 for `HMA2461` (a predecessor in
@@ -115,21 +114,21 @@ delete) or `HMA4441` alone, and not after RC 8 or 12. The `ACCEPT` step prints
 staging library. `GUARD` ends RC 00 and no step after it runs, so the second run
 changes nothing.
 
-**Submitting it when `TFTP134` is not applied** (the install job never ran, or
+**Submitting it when `TFTP140` is not applied** (the install job never ran, or
 the function was taken out again by a RESTORE or by the removal job): `GUARD` ends
 RC 04 (the entry is not in the target zone), `NOTAPPL` ends RC 08, and `ACCEPT`
 and `CLEANUP` do not run. The job ends CC 0008, and nothing is accepted or
 scratched. Measured after a removal.
 
-**The accept job may run while FTPD is up.** Measured on MVS/CE: FTPD 1.3.4 was
+**The accept job may run while FTPD is up.** Measured on MVS/CE: FTPD 1.4.0 was
 started from the applied-only `FTPD.LINKLIB`, the accept job ran through (CC
 0000), and `F FTPD,STATS` afterwards answered `FTPD010I STATUS: ACTIVE`. The
 accept job does not write `FTPD.LINKLIB`.
 
 **Not measured:** the accept job after an APPLY that printed `NOT SEL`; a system
-where `PURGE=NO` is set in the PTS options; an upgrade from 1.3.0, 1.3.1 or
-1.3.2 straight to 1.3.4 (only 1.3.3 to 1.3.4 was run); and the accept job on a
-system where `TFTP134` is received but not applied.
+where `PURGE=NO` is set in the PTS options; an upgrade from 1.3.1, 1.3.2 or
+1.3.3 straight to 1.4.0 (run were 1.3.4 to 1.4.0 and 1.3.0 to 1.4.0); and the
+accept job on a system where `TFTP140` is received but not applied.
 
 **Verify the install by listing the members of `FTPD.LINKLIB` (and, after the
 accept job, of `FTPD.AFTPDLOD`), never by the condition codes.** SMP keys element
@@ -149,9 +148,13 @@ HMA2380 COPY SUCCESSFUL - MOD=FTPD - LMOD=FTPD - LIBRARY=...
 ```
 
 If that line is not in the job log, nothing was copied. The line for the target
-library is in the `APPLY` step of `FTPDINS`. It says `LIBRARY=LINKLIB` up to
-1.3.4 and `LIBRARY=FTPLINK` from 1.4.0 (section 2a). The line for
-`LIBRARY=AFTPDLOD` is in the `ACCEPT` step of `FTPDACC`. (The `NOT SEL` case was run with the package of 1.3.2, whose install job also accepted, see the removal guide; not with this package.)
+library is in the `APPLY` step of `FTPDINS`. It says `LIBRARY=FTPLINK` (section
+2a). The line for `LIBRARY=AFTPDLOD` is in the `ACCEPT` step of `FTPDACC`. (The
+`NOT SEL` case was run with this package on a system with 1.2.0, section 2a.)
+The words `NOT SEL` alone do not mean it: on a good upgrade the report has them
+too, in a second line under `MOD FTPD APPLIED`, for the release that was
+deleted. It is a failure when the line that starts with `MOD    FTPD` says
+`NOT SEL`.
 
 After the accept job, check three more things: `FTPD.AFTPDLOD` holds the member
 `FTPD`, `FTPD.FTPDLOAD` is gone, and
@@ -159,12 +162,12 @@ After the accept job, check three more things: `FTPD.AFTPDLOD` holds the member
 ```
 //LIST    EXEC SMPAPP
 //SMPCNTL  DD  *
- LIST CDS  SYSMOD(TFTP134) .
- LIST ACDS SYSMOD(TFTP134) .
+ LIST CDS  SYSMOD(TFTP140) .
+ LIST ACDS SYSMOD(TFTP140) .
 /*
 ```
 
-shows `TFTP134` as `REC APP ACC` in both zones.
+shows `TFTP140` as `REC APP ACC` in both zones.
 
 ---
 
@@ -249,9 +252,9 @@ nobody can log in**, and no configuration option turns that off.
 
 The setup — the identity of the started task and the `FTPAUTH` FACILITY
 profile — is step 8, and the full reference is
-[FTPD_RAKF_SETUP.md](https://github.com/mvslovers/ftpd/blob/v1.3.4/docs/FTPD_RAKF_SETUP.md).
+[FTPD_RAKF_SETUP.md](https://github.com/mvslovers/ftpd/blob/v1.4.0/docs/FTPD_RAKF_SETUP.md).
 
-**FTPD 1.3.3 does not need RAKF 2.0.0 to run.** On a RAKF without the class
+**FTPD does not need RAKF 2.0.0 to run.** On a RAKF without the class
 `JESSPOOL` (RAKF 1.2.x has none) it installs and starts, and in the JES view
 every user sees, reads and cancels only the own jobs. **RAKF 2.0.0 or later is needed to let users see the
 jobs of other users:** that is done with profiles of the RAKF class
@@ -285,7 +288,7 @@ volume.
 **The same rule bites the other way round, and that is the direction that
 catches people.** If the entry is already there — added ahead of the install,
 or left from a previous release — it does not merely *permit* a volume, it
-**dictates** one. The allocation job of 1.3.4 never lets `SYSDA` pick: it
+**dictates** one. The allocation job never lets `SYSDA` pick: it
 allocates `FTPD.LINKLIB` on the volume `TGTVOL` names and `FTPD.AFTPDLOD` on
 `DLBVOL` (defaults `MVSRES` and `SMP000`, the volumes of an MVS/CE system; on TK5
 `TGTVOL=TK5RES,DLBVOL=TK5DLB`, see step 4). It does not read the APF list and does
@@ -357,16 +360,17 @@ that is not finished.
 
 ---
 
-## 2a. Upgrading from 1.3.0, 1.3.1, 1.3.2 and 1.3.3
+## 2a. Upgrading from 1.3.x
 
-A fresh install can skip this section. 1.3.4 deletes `TFTP133`, `TFTP132`,
-`TFTP131` and `TFTP130`, so a system on any of 1.3.0, 1.3.1, 1.3.2 and 1.3.3
-upgrades in one step.
+A fresh install can skip this section. 1.4.0 deletes `TFTP134`, `TFTP133`,
+`TFTP132`, `TFTP131` and `TFTP130`, so a system on any release 1.3.x upgrades in
+one step. The UFS view of 1.4.0 needs UFSD 2.0.0 or later (see *UFSD is
+optional* in step 2).
 
 **Take a copy before you upgrade.** SMP refuses to RESTORE an upgrade, also
 before the accept job has run. Before you submit the install job, take a copy of
-the libraries of FTPD and of the SMP data sets, together. From 1.4.0 the header
-of the install job asks for this.
+the libraries of FTPD and of the SMP data sets, together. The header of the
+install job asks for this.
 
 Ask SMP first which FMID owns the load module, under the SMP procedure of your
 system:
@@ -381,21 +385,31 @@ system:
 
 | Owner of `MOD(FTPD)` | What to do |
 |---|---|
-| `TFTP133`, `TFTP132`, `TFTP131` or `TFTP130` | 1.3.3, 1.3.2, 1.3.1 or 1.3.0. Upgrade with this package, as described below. If you use the UFS view, read the note on UFSD below. |
-| `TFTP120` | 1.2.0. Install 1.3.0 first, with the [1.3.0 package](https://github.com/mvslovers/ftpd/releases/tag/v1.3.0), then come back. The changes of 1.3.0 that need a decision are listed at the end of this section. |
+| `TFTP134`, `TFTP133`, `TFTP132`, `TFTP131` or `TFTP130` | A release 1.3.x. Upgrade with this package, as described below. On MVS/CE 4.1.2, which ships `TFTP134`, see section 2c. |
+| `TFTP120` | 1.2.0. Install 1.3.0 first, with the [1.3.0 package](https://github.com/mvslovers/ftpd/releases/tag/v1.3.0), then come back. **Do not run the install job of 1.4.0 before that** (see below). The changes of 1.3.0 that need a decision are listed at the end of this section. |
 | `TFTP110`, `TFTP100` | Upgrade release by release, see the end of this section. |
-| `TFTP134` | 1.3.4, as MVS/CE 4.1.2 ships it. Upgrade with a later release, from 1.4.0: section 2c. |
+| `TFTP140` | 1.4.0 itself. If you did not install the release 1.4.0 on this system, it is a development build of `main`: **remove it first**, then install, see [the removal guide](https://github.com/mvslovers/ftpd/blob/v1.4.0/docs/uninstall.md#you-installed-a-development-build-of-main). |
 | none | FTPD is not installed through SMP on this system. This is a fresh install. On TK5 Update 6, which ships `FTPD.LINKLIB` without an SMP entry, see section 2c. |
 
-On a system where an older id owns the load module (`TFTP120` and earlier), the
-1.3.4 install copies **nothing** and still ends `RC 00`: it deletes `TFTP133`,
-`TFTP132`, `TFTP131` and `TFTP130` and no other id, and SMP keys the ownership
-of the load module on the module name.
+> **The install job of 1.4.0 on 1.2.0 installs nothing and blocks the way
+> through 1.3.0.** 1.4.0 does not delete `TFTP120`. Every step of the job ends
+> RC 00, but the `APPLY` prints no `HMA2380` and lists the module as `NOT SEL`.
+> SMP still records `TFTP130` to `TFTP134` as deleted. The job of 1.3.0 then
+> cannot be applied: its `APPLYCHK` ends RC 12 with
+> `HMA3792 ** SYSMOD TFTP130 SELECTED FOR APPLY IS DELETED`, and its `ACCEPT`
+> step runs all the same and puts the module of 1.3.0 into `FTPD.AFTPDLOD`; the
+> job ends CC 0012. The way out is to remove FTPD (the removal guide) and to
+> install 1.4.0 as a new installation. This was run on TK5 with 1.2.0 from its
+> published package.
 
-`TFTP130`, `TFTP131`, `TFTP132` and `TFTP133` stay in the SMP zones after the
-install as entries that only say `DELBY = TFTP134` or `DELBY = TFTP133`, also
-the ones your system never had. That is how SMP records a deleted id; they are
-not an install, and nothing needs to be done about them.
+On a system with `TFTP110` or `TFTP100` the install of 1.4.0 copies nothing
+either: it deletes the five ids of 1.3.x and no other, and SMP keys the
+ownership of the load module on the module name.
+
+`TFTP130` to `TFTP134` stay in the SMP zones after the install as entries that
+only say `DELBY = TFTP140` or `DELBY = TFTP134`, also the ones your system never
+had. That is how SMP records a deleted id; they are not an install, and nothing
+needs to be done about them.
 
 ### From 1.4.0: SMP installs through the DD name `FTPLINK`
 
@@ -476,71 +490,60 @@ FTPD063I   LISTFILTER=YES
 
 For the details, see the _FTPD User's Guide_, "What a List of Data Sets Shows".
 
-### From 1.3.0, 1.3.1, 1.3.2 or 1.3.3
+### From a release 1.3.x
 
-The upgrade is a **drop-in** as far as SMP and the data sets go: 1.3.4
-installs into the same data sets, under the same started task procedure and
-APF entry, and reads the same `FTPDPRM0`. Nothing needs a decision from you
-before you install.
+The upgrade is a **drop-in** as far as SMP and the data sets go: 1.4.0 installs
+into the same data sets, under the same started task procedure and APF entry,
+and reads the same `FTPDPRM0`.
 
-| | 1.3.0, 1.3.1, 1.3.2, 1.3.3 | 1.3.4 |
+| | 1.3.0 to 1.3.4 | 1.4.0 |
 |---|---|---|
-| FMID | `TFTP130`, `TFTP131`, `TFTP132`, `TFTP133` | `TFTP134`, deletes `TFTP133`, `TFTP132`, `TFTP131` and `TFTP130` |
+| FMID | `TFTP130` to `TFTP134` | `TFTP140`, deletes `TFTP134`, `TFTP133`, `TFTP132`, `TFTP131` and `TFTP130` |
 | Libraries | `FTPD.LINKLIB`, … | unchanged |
-| C library | LIBC/370 2.25.1 | LIBC/370 2.29.2 |
-| `libufs` | UFSD 1.4.0 (1.3.0), UFSD 1.5.2 (1.3.1, 1.3.2, 1.3.3) | UFSD 1.5.2 |
+| DD name in SMP | `LINKLIB` | `FTPLINK` |
+| C library | LIBC/370 2.25.1 (1.3.0 to 1.3.3), 2.29.2 (1.3.4) | LIBC/370 2.30.5 |
+| `libufs` | UFSD 1.4.0 (1.3.0), UFSD 1.5.2 (1.3.1 to 1.3.4) | UFSD 2.0.0 |
 | RAKF | 1.2.x or 2.0.0 | unchanged |
 
-1.3.4 is a patch release and adds no function. What changes in behaviour is in
-the table *What Is New in FTPD 1.3.4* in the User's Guide (the book that comes
-with the release). For a system that comes from 1.3.2 or earlier, the tables for
-1.3.3, 1.3.2, 1.3.1 and 1.3.0 in the same chapter apply as well. Of 1.3.4, in
-short:
+**Read these before you upgrade**, because they change what a user or a script
+sees:
 
-- A text `put` into a spanned data set (`VBS`, or `VB` with a block size
-  smaller than the record length plus 4) stores every record. Up to 1.3.3, a
-  record that crossed a block boundary lost its tail, and FTPD still answered
-  `250`. A spanned data set that was received in text mode by 1.3.3 or an
-  earlier release may be incomplete; upload the file again.
-- The longest text line for a spanned data set is the record length minus 8
-  bytes; a longer line is refused with `451`, or cut with `SITE TRUNCATE`.
-- A binary or EBCDIC upload into a spanned data set is accepted.
-- In the JES view, `LIST JOBnnnnn` of a job with a procedure shows other
-  values in the columns `STEPNAME` and `PROCSTEP`.
-- The C library is LIBC/370 2.29.2, which the repair of the spanned data sets
-  needs; it has no effect on the installation.
+- **The UFS view needs UFSD 2.0.0 or later.** Upgrade FTPD and UFSD together.
+  UFSD 2.0 mounts disks of format 2 only and checks Unix permissions; how to
+  install and upgrade it is in its own guide
+  ([ufsd/docs/installation.md](https://github.com/mvslovers/ufsd/blob/main/docs/installation.md)).
+  FTPD without UFSD is not affected.
+- **Lists show only the data sets the user may read** (above).
+- **A data set on a volume that is not mounted is refused at once.** FTPD no
+  longer asks the operator to mount it (step 10).
+- **Creating a data set needs ALTER**, and a data set that is RACF indicated and
+  that no profile covers is refused where FTPD has to open it.
 
-**If you use the UFS view, FTPD 1.3.4 needs UFSD 1.5.2 or a later 1.5.x.** On 1.3.0 that is
-a change, because 1.3.0 carried the `libufs` of UFSD 1.4.0. UFSD 1.5.1
-and earlier can give one disk block to two files while writing, without an
-error, and a written file then holds foreign data. UFSD 1.5.2 stops this, but
-does not repair files that are already damaged. How to install and upgrade UFSD
-is in its own guide
-([ufsd/docs/installation.md](https://github.com/mvslovers/ufsd/blob/main/docs/installation.md)).
-FTPD without UFSD is not affected.
+Every change is in the table *What Is New in FTPD 1.4.0* in the User's Guide (the
+book that comes with the release). For a system that comes from 1.3.3 or
+earlier, the tables of the releases in between, in the same chapter, apply as
+well.
 
-The upgrade to 1.3.4 was measured on a TK5 test container that went through the
-upgrade chain 1.2.0, 1.3.0, 1.3.3 and 1.3.4, each package installed through
-SMP, the last one with the published package of 1.3.4. The install job ended CC
-0004: `DELOLD`, `RECV1`, `RECV2`, `RECV` and `APPLYCHK` RC 0, `APPLY` RC 4 with
-`HMA2461 SYSMOD TFTP133 NOT FOUND ON SMPSCDS LIBRARY`. The accept job then ended
-CC 0000: `GUARD`, `ACCEPT` and `CLEANUP` RC 0, `NOTAPPL` not run. The upgrade from
-1.3.0, 1.3.1 and 1.3.2 directly to 1.3.4 was not measured; the SYSMOD
-of 1.3.4 names those ids in its delete list all the same.
+The upgrade was measured with a package of 1.4.0 built from the source before its
+release: from the accepted 1.3.4 on MVS/CE, and from 1.3.0 on a TK5 test
+container that went from 1.2.0 to 1.3.0 with their published packages. Both
+install jobs ended CC 0004: `DELOLD`, `RECV1`, `RECV2`, `RECV` and `APPLYCHK`
+RC 0, `APPLY` RC 4 with `HMA2461`. Both accept jobs then ended CC 0000. The
+upgrade from 1.3.1, 1.3.2 and 1.3.3 directly to 1.4.0 was not measured; the
+SYSMOD of 1.4.0 names those ids in its delete list all the same.
 
 ### The steps
 
 1. **Stop FTPD** (`/P FTPD`, step 5).
 2. **Skip the allocation job** (step 4) — if `FTPD.LINKLIB` and
-   `FTPD.AFTPDLOD` exist, which they do after an SMP install of 1.3.0, 1.3.1,
-   1.3.2 or 1.3.3. The job allocates them `NEW`: its `CHECK` step looks in the
+   `FTPD.AFTPDLOD` exist, which they do after an SMP install of 1.3.x. The job allocates them `NEW`: its `CHECK` step looks in the
    catalog first and ends RC 8 on an existing library, so nothing is allocated
    twice (step 4). `LISTCAT LEVEL(FTPD)` (or ISPF 3.4 on `FTPD.*`) tells which
    case you are in.
 3. **Run the install job** (step 6). It ends CC 0004: the `APPLY` ends
    `COND CODE 0004` on `HMA2461 SYSMOD TFTP13x NOT FOUND ON SMPSCDS LIBRARY`,
-   where `TFTP13x` is the id that was installed (`TFTP130`, `TFTP131`, `TFTP132`
-   or `TFTP133`). That is the expected result of a replacement; see *One return
+   where `TFTP13x` is the id that was installed (`TFTP130` to `TFTP134`). That
+   is the expected result of a replacement; see *One return
    code that looks wrong and is not* in section 2b. The job **stops after the
    APPLY**: the new module is in `FTPD.LINKLIB`, and `FTPD.AFTPDLOD` still holds
    the old one.
@@ -548,44 +551,42 @@ of 1.3.4 names those ids in its delete list all the same.
    release:
 
    ```
-   FTPD000I FTPD 1.3.4 (xxxxxxx) STARTING
-   FTPD005I LIBC370 2.29.2 (xxxxxxx)
+   FTPD000I FTPD 1.4.0 (xxxxxxx) STARTING
+   FTPD005I LIBC370 2.30.5 (xxxxxxx)
    ```
 
-   `FTPD 1.3.0`, `1.3.1`, `1.3.2` or `1.3.3` on the first line means the
+   A release 1.3.x on the first line means the
    started task still runs the old load module. Check the member list of
    `FTPD.LINKLIB` and the job log for `HMA2380 COPY SUCCESSFUL` — not the
    condition codes.
 5. **Try the product, then run the accept job** (`FTPDACC`, section 1). It ends
-   CC 0000, scratches `FTPD.FTPDLOAD` and makes `TFTP134` the base for any later
+   CC 0000, scratches `FTPD.FTPDLOAD` and makes `TFTP140` the base for any later
    RESTORE. It does not need FTPD to be stopped (measured on MVS/CE with FTPD
-   running). Until it has run, the system holds `TFTP134` as applied and `TFTP133`
-   as the accepted level in the distribution zone.
+   running). Until it has run, the system holds `TFTP140` as applied and the old
+   release as the accepted level in the distribution zone.
 
 **Until the accept job has run, a RESTORE does not take the upgrade back.** The
-jobs of 1.3.4 say without a limit that a RESTORE can still take the function out
-until the ACCEPT; after an upgrade over an accepted `TFTP133` that is not so.
-From 1.4.0 the comments of the jobs give this promise for a first install only.
-Measured with `RESTORE S(TFTP134)` after the install job of the upgrade
-above, with the new module still in `FTPD.LINKLIB`:
+comments of the jobs give that promise for a first install only. Measured with
+`RESTORE S(TFTP140)` after the install job of the upgrade from 1.3.4, with the
+new module still in `FTPD.LINKLIB`:
 
 ```
-HMA2452 ** SYSMOD TFTP134 SELECTED FOR RESTORE DELETES SYSMODS
-HMA3703 ** RESTORE PROCESSING TERMINATED BECAUSE FUNCTION SYSMOD TFTP134 FAILED
+HMA2452 ** SYSMOD TFTP140 SELECTED FOR RESTORE DELETES SYSMODS
+HMA3703 ** RESTORE PROCESSING TERMINATED BECAUSE FUNCTION SYSMOD TFTP140 FAILED
 ```
 
 The RESTORE ended RC 12 and changed nothing. So the way back from an applied
-`TFTP134` over `TFTP133` is not a RESTORE. Either keep `TFTP134` and accept it,
-or remove FTPD as the removal guide describes (installing the old release
-afterwards was not run). On a first install, where nothing was deleted, a RESTORE does take the
-function out (measured: RC 0, `HMA2240` deleted the load module from
-`FTPD.LINKLIB`).
+`TFTP140` over an earlier release is not a RESTORE. Either keep `TFTP140` and
+accept it, or remove FTPD as the removal guide describes (installing the old
+release afterwards was not run). On a first install, where nothing was deleted, a
+RESTORE does take the function out (measured: RC 0, `HMA2240` deleted the load
+module from `FTPD.LINKLIB`).
 
 ### From 1.2.0: install 1.3.0 first
 
-1.3.4 deletes `TFTP133`, `TFTP132`, `TFTP131` and `TFTP130`, not `TFTP120`, so a
-system on `TFTP120` installs the 1.3.0 package first (the README of the package describes
-the steps; it deletes `TFTP120`), and then this one. Two changes of 1.3.0 need a decision from you **before** that install:
+1.4.0 deletes `TFTP130` to `TFTP134`, not `TFTP120`, so a system on `TFTP120`
+installs the 1.3.0 package first (the README of the package describes the steps;
+it deletes `TFTP120`), and then this one. Two changes of 1.3.0 need a decision from you **before** that install:
 
 1. **Create the `JESSPOOL` profiles you need.** In 1.2.0 every user could
    list, read and cancel the jobs of everybody through the JES view
@@ -596,7 +597,7 @@ the steps; it deletes `TFTP120`), and then this one. Two changes of 1.3.0 need a
    all jobs, create the profiles first, and update RAKF to 2.0.0 or later if it
    is older: a RAKF 1.2.x has no such class, the upgrade itself works, and
    every user sees only the own jobs. Section 7 of the
-   [RAKF setup guide](https://github.com/mvslovers/ftpd/blob/v1.3.4/docs/FTPD_RAKF_SETUP.md)
+   [RAKF setup guide](https://github.com/mvslovers/ftpd/blob/v1.4.0/docs/FTPD_RAKF_SETUP.md)
    has the profiles and examples.
 2. **Check the identity of the started task** (step 8). 1.2.0 logged on as
    `FTPD`/`USER` at startup. Since 1.3.0 FTPD keeps the identity RAKF gives the
@@ -762,41 +763,27 @@ SMP's `COPY`, so the library only needs to be APF-authorised.
 On an upgrade the `APPLY` step of the install job ends **`COND CODE 0004`**, not
 `0000`, and so does the job:
 
-```
-HMA2240    SUCCESSFULLY DELETED LMOD FTPD ON LINKLIB LIBRARY
-HMA4180    INLINE JCLIN PROCESSING SUCCESSFUL FOR SYSMOD=TFTP134
-HMA2380    COPY SUCCESSFUL - MOD=FTPD - LMOD=FTPD - LIBRARY=LINKLIB - SYSMOD=TFTP134 - RETURN CODE=00
-HMA2270    APPLY PROCESSING SUCCESSFULLY COMPLETED FOR SYSMOD TFTP134
-HMA2461    SYSMOD TFTP133 NOT FOUND ON SMPSCDS LIBRARY
-HMA2050    APPLY PROCESSING COMPLETED - HIGHEST RETURN CODE IS 04
-```
-
-The excerpt was measured on the upgrade from 1.3.3 to 1.3.4 with the published
-package of 1.3.4, on a TK5 test container with 1.3.3 installed from its own
-published package. The return codes of the install job were `DELOLD` 0, `RECV1`
-0, `RECV2` 0, `RECV` 0, `APPLYCHK` 0 and `APPLY` 4. The accept job that followed
-printed `HMA2380 COPY SUCCESSFUL ... LIBRARY=AFTPDLOD` for the `ACCEPT` and ended
-CC 0000. On the upgrades from 1.3.2, 1.3.1 and 1.3.0 to 1.3.3 (measured with the
-published package of 1.3.3, which was one job) the `APPLY` also ended with
-`COND CODE 0004`, and `HMA2461` named `TFTP132`, `TFTP131` and `TFTP130`.
-`HMA2240` is the old module being deleted from `FTPD.LINKLIB` before the new one
-is copied.
+On the upgrade from 1.3.4 to 1.4.0 the output is the one shown in section 2a,
+under the DD name `FTPLINK`: `HMA2270` says that the `APPLY` worked, and
+`HMA2461` names `TFTP134`. `HMA2240` is the old module being deleted before the
+new one is copied. On the upgrade from 1.3.0 to 1.4.0 the `APPLY` also ended with
+`COND CODE 0004`, and `HMA2461` named `TFTP130`.
 
 `HMA2461` is SMP noting that the deleted level has no backup entry to keep — it
 never will, because it was deleted rather than superseded. The `APPLY` itself
 succeeded, which `HMA2270` says. The accept job expects this: its `GUARD` looks for
-`TFTP134` in the target zone and not at the return code of the install job, so the
+`TFTP140` in the target zone and not at the return code of the install job, so the
 job runs through after CC 0004 (it was run that way). Its header names RC 4 for
 `HMA2461` as the normal end of an upgrade, and RC 8 or 12 as the reason not to
-submit it. A *fresh* install has nothing to delete and ends RC 00 (measured with the
-1.3.4 package on TK5 and on MVS/CE).
+submit it. A *fresh* install has nothing to delete and ends RC 00 (measured on
+TK5 and on MVS/CE).
 
 ---
 
 ## 2c. MVS/CE 4.1.2 and TK5 Update 6
 
-Both systems come with FTPD 1.3.4, set up and ready to run. There is nothing to
-install for 1.3.4. This section is for a later release, from 1.4.0.
+Both systems come with FTPD 1.3.4, set up and ready to run. To get FTPD 1.4.0,
+install it as this section says.
 
 | | MVS/CE 4.1.2 | TK5 Update 6 |
 |---|---|---|
@@ -805,7 +792,7 @@ install for 1.3.4. This section is for a later release, from 1.4.0.
 | Procedure | `SYS2.PROCLIB(FTPD)` | `SYS2.PROCLIB(FTPD)` |
 | Configuration | `SYS2.PARMLIB(FTPDPRM0)` | `SYS2.SYSINLIB(FTPDPRM0)` |
 | FTPD starts at IPL | no | yes, from the standard start script `SYS1.PARMLIB(STARTSTD)` |
-| For SMP, the next release is | an upgrade | a first install |
+| For SMP, FTPD 1.4.0 is | an upgrade | a first install |
 
 **On both systems:**
 
@@ -1064,14 +1051,12 @@ on MVS/CE with this edit: `FTPD.FTPDLOAD` and `FTPD.SAMPLIB` on `PUB000`,
 `FTPD.LINKLIB` on `MVSRES` and `FTPD.AFTPDLOD` on `SMP000` (the defaults of the
 allocation job). `FTPD.SAMPLIB` is the one you keep, so check it with ISPF 3.4
 after the job and read the volume from the listing. Without the `VOLUME` lines the
-job was not run on MVS/CE with 1.3.4.
+job was not run on MVS/CE with 1.4.0.
 
 **The job runs six steps and then ends.** `DELOLD`, `RECV1` and `RECV2` carry no
 condition. `RECV` runs only if `RECV2` ended with RC 0, `APPLYCHK` only if
 `RECV2` and `RECV` did, and `APPLY` only if `RECV2`, `RECV` and `APPLYCHK` did.
-No step tests the return code of `RECV1`. The stop behind a failed `RECV2` comes
-with 1.4.0: in the job of 1.3.4 `RECV` is skipped, but `APPLYCHK` runs. The
-accept job is a job of its own:
+No step tests the return code of `RECV1`. The accept job is a job of its own:
 
 | Step | What it does |
 |------|--------------|
@@ -1092,14 +1077,14 @@ the steps 7 to 9, try the product, then submit it (step 9a).
 0000`, and in the SMP output:
 
 ```
-HMA3930    SYSMOD TFTP134 SUCCESSFULLY RECEIVED
-HMA2380    COPY SUCCESSFUL - MOD=FTPD - LMOD=FTPD - LIBRARY=LINKLIB - SYSMOD=TFTP134 - RETURN CODE=00
+HMA3930    SYSMOD TFTP140 SUCCESSFULLY RECEIVED
+HMA2380    COPY SUCCESSFUL - MOD=FTPD - LMOD=FTPD - LIBRARY=FTPLINK - SYSMOD=TFTP140 - RETURN CODE=00
 HMA2050    APPLY PROCESSING COMPLETED - HIGHEST RETURN CODE IS 00
 ```
 
-These lines were measured with the published package of 1.3.4, installed the way
-this guide describes (the allocation job, then the install job), on TK5 and on
-MVS/CE. All six steps of the install job ended with `COND CODE 0000`.
+These lines were measured with a package of 1.4.0 built from the source before
+its release, installed the way this guide describes (the allocation job, then the
+install job), on MVS/CE and on TK5. All six steps of the install job ended with `COND CODE 0000`.
 
 **On an upgrade the `APPLY` ends `COND CODE 0004` instead, and that is
 correct** — `HMA2461` reporting that the deleted level has no backup entry.
@@ -1414,7 +1399,7 @@ On RAKF 2.0.0 that line is the mapping, and its group must be allowed SVC 244
 
 The complete reference — dataset access levels per FTP command, per-user HLQ
 patterns, RAKFCL equivalents and the reasoning behind the invariant — is
-[FTPD_RAKF_SETUP.md](https://github.com/mvslovers/ftpd/blob/v1.3.4/docs/FTPD_RAKF_SETUP.md).
+[FTPD_RAKF_SETUP.md](https://github.com/mvslovers/ftpd/blob/v1.4.0/docs/FTPD_RAKF_SETUP.md).
 
 ---
 
@@ -1426,28 +1411,27 @@ patterns, RAKFCL equivalents and the reasoning behind the invariant — is
 /S FTPD,D='MY.PARMLIB'        alternate PARMLIB, see step 7
 ```
 
-A healthy start ends in `FTPD001I … READY`. The example is a start of FTPD 1.3.4:
+A healthy start ends in `FTPD001I … READY`. The example is a start of FTPD 1.4.0:
 
 ```
-FTPD000I FTPD 1.3.4 (B079CED) STARTING
-FTPD005I LIBC370 2.29.2 (70E450F)
+FTPD000I FTPD 1.4.0 (D32B20F) STARTING
+FTPD005I LIBC370 2.30.5 (4D858448)
 FTPD008I AUTHORIZED BY SVC (MODULE KEY 8)
 FTPD004I STC RUNS AS <user>/<group>
-RAKF0004 INVALID ATTEMPT TO ACCESS SYSTEM:  USER:?FTPDPRBO
+RAKF0004 INVALID ATTEMPT TO ACCESS SYSTEM:  USER:?FTPDPRB~
 FTPD054I LISTENING ON ANY PORT 2121
-FTPD001I FTPD 1.3.4 READY
+FTPD001I FTPD 1.4.0 READY
 ```
 
-These lines were measured with the published package of 1.3.4 on MVS/CE, with FTPD
-started from the library of the install job, before the accept job. There the
-`FTPD004I` line read `FTPD/STARTED` and the `RAKF0004` line carried one more
-character behind the name, as explained below. A start on TK5 was not run
-with the published package. The version and the hash in the first line, and
-the libc370 level and hash in the second, are those of the release you installed: a
-later release prints its own. The identity in the fourth line is the one RAKF gave
-your started task. If your parameter
-file still has settings that no longer have an effect, `FTPD062W` appears before
-`FTPD054I`.
+These lines were measured with a package of 1.4.0 built from the source before
+its release, on MVS/CE and on TK5, with FTPD started from the library of the
+install job, before the accept job. There the `FTPD004I` line read `FTPD/STARTED`
+and the `RAKF0004` line carried one more character behind the name, as explained
+below. The version and the hash in the first line, and the libc370 level and hash
+in the second, are those of the module you installed: the released package prints
+the hash of the released source. The identity in the fourth line is the one RAKF
+gave your started task. If your parameter file still has settings that no longer
+have an effect, `FTPD062W` appears before `FTPD054I`.
 
 `FTPD004I` names the identity RAKF gave the started task: the one you mapped
 the name `FTPD` to, or `STC`/`STCGROUP` where RAKF has no mapping (step 8).
@@ -1458,7 +1442,7 @@ every start that RAKF really verifies a user ID: it tries to log in the user ID
 `?FTPDPRB` with a password that cannot be valid. The `?` is not a character of
 a user ID, so RAKF must refuse the login, and it reports the refusal with this
 line. The refusal is the answer FTPD expects. RAKF may print one more character
-behind the eight characters of the name (`?FTPDPRBO` above), so a rule that
+behind the eight characters of the name (`?FTPDPRB~` above), so a rule that
 looks for the line has to match the prefix `?FTPDPRB`. An automation that
 reacts to `RAKF0004` has to leave this user ID out. An FTPD that is not
 authorized (`FTPD003W`) makes no check and leaves no `RAKF0004` line.
@@ -1479,7 +1463,7 @@ measured case RAKF reported its tables as invalid or missing: it wrote
 `RAKF0001 USERID TABLE INVALID OR MISSING` and
 `RAKF0002 STC ACCESS ALLOWED: USER: ?FTPDPRBO` for the check user ID. Correct
 the tables (step 8, and
-[FTPD_RAKF_SETUP.md](https://github.com/mvslovers/ftpd/blob/v1.3.4/docs/FTPD_RAKF_SETUP.md),
+[FTPD_RAKF_SETUP.md](https://github.com/mvslovers/ftpd/blob/v1.4.0/docs/FTPD_RAKF_SETUP.md),
 section 6), then stop and start FTPD (`/P FTPD`, `/S FTPD`). The check is made
 only at the start. Correcting the tables alone changes nothing, and no console
 command repeats the check.
@@ -1526,12 +1510,12 @@ steps and ends CC 0000 when the function is applied:
 
 | Step | What it does |
 |------|--------------|
-| `GUARD` | `LIST CDS SYSMOD(TFTP134)`: is the function applied? RC 0 if it is, RC 4 if it is not |
+| `GUARD` | `LIST CDS SYSMOD(TFTP140)`: is the function applied? RC 0 if it is, RC 4 if it is not |
 | `NOTAPPL` | runs only when `GUARD` did not end RC 0, and ends the job with RC 8 |
-| `ACCEPT` | `ACCEPT S(TFTP134)`: copies the module into `FTPD.AFTPDLOD`, the base a later `RESTORE` of a PTF returns to |
+| `ACCEPT` | `ACCEPT S(TFTP140)`: copies the module into `FTPD.AFTPDLOD`, the base a later `RESTORE` of a PTF returns to |
 | `CLEANUP` | scratches the staging library `FTPD.FTPDLOAD`, which is now spent |
 
-**This is the point without a way back.** Once `TFTP134` is accepted, SMP refuses
+**This is the point without a way back.** Once `TFTP140` is accepted, SMP refuses
 `RESTORE` and `REJECT` for it (section 11). Until then, a first install can still
 be taken out again with a `RESTORE`; an upgrade cannot (section 2a).
 
@@ -1539,16 +1523,16 @@ What the job leaves behind, and what it prints in the failure cases, is in
 section 1. The messages to look for:
 
 ```
-HMA2380    COPY SUCCESSFUL - MOD=FTPD - LMOD=FTPD - LIBRARY=AFTPDLOD - SYSMOD=TFTP134 - RETURN CODE=00
-HMA2270    ACCEPT PROCESSING SUCCESSFULLY COMPLETED FOR SYSMOD TFTP134
+HMA2380    COPY SUCCESSFUL - MOD=FTPD - LMOD=FTPD - LIBRARY=AFTPDLOD - SYSMOD=TFTP140 - RETURN CODE=00
+HMA2270    ACCEPT PROCESSING SUCCESSFULLY COMPLETED FOR SYSMOD TFTP140
 IDC0550I ENTRY (A) FTPD.FTPDLOAD DELETED
 ```
 
-(measured with the published package of 1.3.4; after an upgrade the `ACCEPT` also
+(measured with a package of 1.4.0 built from the source before its release; after an upgrade the `ACCEPT` also
 prints `HMA2240 SUCCESSFULLY DELETED MODULE FTPD ON AFTPDLOD LIBRARY`, the module
-of 1.3.3 that the new one replaces.) Then check the three things at the end of
+of 1.3.4 that the new one replaces.) Then check the three things at the end of
 section 1: the member `FTPD` in `FTPD.AFTPDLOD`, no `FTPD.FTPDLOAD`, and `REC APP
-ACC` for `TFTP134` in both zones.
+ACC` for `TFTP140` in both zones.
 
 If the `ACCEPT` fails, `CLEANUP` does not run and nothing is scratched: fix the
 cause and submit the job again. (That case was not run.) If you decide not to
@@ -1594,9 +1578,9 @@ Three namespaces, selected per session:
   later (see *UFSD is optional*).
 
 The command set and the `SITE` keywords are documented in
-[ZOS_FTP_REFERENCE.md](https://github.com/mvslovers/ftpd/blob/v1.3.4/internals/ZOS_FTP_REFERENCE.md);
+[ZOS_FTP_REFERENCE.md](https://github.com/mvslovers/ftpd/blob/v1.4.0/internals/ZOS_FTP_REFERENCE.md);
 the architecture is in
-[FTPD_CONCEPT.md](https://github.com/mvslovers/ftpd/blob/v1.3.4/internals/FTPD_CONCEPT.md).
+[FTPD_CONCEPT.md](https://github.com/mvslovers/ftpd/blob/v1.4.0/internals/FTPD_CONCEPT.md).
 
 ---
 
@@ -1618,7 +1602,7 @@ with it. A short `UCLIN` job then frees the ids, and a `LIST` proves it. A way
 that uses `UCLIN` alone stays as the fallback.
 
 The full procedure, with the jobs to submit and the messages to check, is in
-[uninstall.md](https://github.com/mvslovers/ftpd/blob/v1.3.4/docs/uninstall.md).
+[uninstall.md](https://github.com/mvslovers/ftpd/blob/v1.4.0/docs/uninstall.md).
 
 **This is for removing FTPD, not for upgrading it.** An upgrade installs over
 the release before it — see sections 2a and 2b — and needs none of this.
@@ -1635,12 +1619,13 @@ in step 7, and your RAKF definitions. Those are yours to delete.
 | Allocation job fails, dataset already exists | It was already run, or `FTPD.*` exists from an SMP install of an earlier release, or this is TK5 Update 6, which ships `FTPD.LINKLIB` (section 2c). Do not force it — see the warning in step 4 |
 | A job does not start and the console shows `IEF099I ... WAITING FOR DATA SETS` | A running FTPD holds `FTPD.LINKLIB`. `P FTPD`; the job then goes on |
 | The install job ends in a JCL error at `APPLYCHK`: `IEF212I ... APPLYCHK LINKLIB - DATA SET NOT FOUND` | `FTPD.LINKLIB` does not exist: the allocation job (step 4) was skipped. Run the allocation job, then resubmit the install job — and read the next row |
-| After the allocation job, the resubmitted install job ends `COND CODE 0008` in `RECV`: `HMA3862 ** SYSMOD TFTP134 ALREADY RECEIVED` | The first run had already received the SYSMOD before it stopped at `APPLYCHK`. The rerun ends RC 8 in `RECV` (`HMA3862`, `HMA3902`, `HMA3920`, `HMA2481`); `APPLYCHK` and `APPLY` are not run (`IEF202I ... NOT RUN BECAUSE OF CONDITION CODES`, `IEF272I`), and **nothing is installed**. There is no `ACCEPT` or `CLEANUP` in this job. Take the received SYSMOD out first: `REJECT S(TFTP134)` (RC 0, `HMA2270`), then submit the install job again; it ends CC 0000 (measured on TK5 and on MVS/CE with the published package of 1.3.4, the first run ending in the JCL error at `APPLYCHK` described in the row above). The same `HMA3862` ends a second run of the install job when `TFTP134` is already applied: CC 0008, nothing changed. The way out there is a `RESTORE` (first install only, section 2a) or the removal guide |
-| The accept job ends in a JCL error: `IEF212I ... FTPDLOAD - DATA SET NOT FOUND` | The staging library is not there: a first accept job scratched it. `GUARD` ended RC 0 and no step ran, so nothing changed (step 9a). Check with `LIST CDS SYSMOD(TFTP134)` that `REC APP ACC` is there |
-| The accept job ends `COND CODE 0008` in `NOTAPPL` | `GUARD` did not find `TFTP134` in the target zone (it ended RC 4): the install job never ran, ended RC 8 or 12 before the `APPLY`, or the function was taken out again. `ACCEPT` and `CLEANUP` did not run; nothing is accepted or scratched. Measured after a removal |
+| After the allocation job, the resubmitted install job ends `COND CODE 0008` in `RECV`: `HMA3862 ** SYSMOD TFTP140 ALREADY RECEIVED` | The first run had already received the SYSMOD before it stopped at `APPLYCHK`. The rerun ends RC 8 in `RECV` (`HMA3862`, `HMA3902`, `HMA3920`, `HMA2481`); `APPLYCHK` and `APPLY` are not run (`IEF202I ... NOT RUN BECAUSE OF CONDITION CODES`, `IEF272I`), and **nothing is installed**. There is no `ACCEPT` or `CLEANUP` in this job. Take the received SYSMOD out first: `REJECT S(TFTP140)` (RC 0, `HMA2270`), then submit the install job again; it ends CC 0000 (measured on MVS/CE with a package of 1.4.0 built from the source before its release, the first run ending in the JCL error at `APPLYCHK` described in the row above). The same `HMA3862` ends a second run of the install job when `TFTP140` is already applied: CC 0008, nothing changed. The way out there is a `RESTORE` (first install only, section 2a) or the removal guide |
+| The accept job ends in a JCL error: `IEF212I ... FTPDLOAD - DATA SET NOT FOUND` | The staging library is not there: a first accept job scratched it. `GUARD` ended RC 0 and no step ran, so nothing changed (step 9a). Check with `LIST CDS SYSMOD(TFTP140)` that `REC APP ACC` is there |
+| The accept job ends `COND CODE 0008` in `NOTAPPL` | `GUARD` did not find `TFTP140` in the target zone (it ended RC 4): the install job never ran, ended RC 8 or 12 before the `APPLY`, or the function was taken out again. `ACCEPT` and `CLEANUP` did not run; nothing is accepted or scratched. Measured after a removal |
 | `IEC031I D37-04 ... SYS1.PARMLIB` (`ABEND SD37`) while copying `FTPDPRM0` — TK5 | `SYS1.PARMLIB` is full. Compress it or use a PARMLIB of your own — step 7 |
 | `RECV1`/`RECV2` fails, target exists | Something else allocated it. RECEIVE refuses to merge; scratch it and re-run |
 | `APPLYCHK` ends non-zero, `APPLY` skipped | Read the SMP output — the check exists to stop before anything is written. A missing DD is the usual cause |
+| On a system with FTPD 1.2.0 or earlier the install job ends CC 0000, and FTPD still shows the old release | The old FMID still owns the module — section 2a |
 | SMP reports success, but the module is not where you expected | A ddname says nothing about the dataset behind it. Check the JCL, then look at the library itself |
 | `HMA2832 ** FTPLINK DDCARD MISSING` or `HMA2833 ** FTPLINK DDCARD MISSING` | An SMP job without an `//HMASMP.FTPLINK` statement on a system that has, or had, FTPD 1.4.0 (section 2a). After `HMA2833` in the `APPLY` of a removal job, read "If the statement was missing" in the removal guide before you run anything else |
 | `S806` (module not found) at `/S FTPD` | `STEPLIB` in the procedure does not name the LINKLIB the APPLY wrote to |
@@ -1669,4 +1654,4 @@ in step 7, and your RAKF definitions. Those are yours to delete.
 | `S0C4` at start, JESMSGLG holds only the `IEF450I` — no `FTPD000I`, no banner | FTPD 1.0.0 started from an **APF-authorised** LINKLIB. The module is then key 0 and the first store into its own storage abends before the first WTO. Upgrade to 1.0.1, or take the APF entry back out and let SVC 244 authorise instead — step 2 |
 
 For the RAKF message reference, see
-[FTPD_RAKF_SETUP.md](https://github.com/mvslovers/ftpd/blob/v1.3.4/docs/FTPD_RAKF_SETUP.md).
+[FTPD_RAKF_SETUP.md](https://github.com/mvslovers/ftpd/blob/v1.4.0/docs/FTPD_RAKF_SETUP.md).
