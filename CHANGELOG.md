@@ -3,7 +3,7 @@
 Changes that matter to someone who installs or runs FTPD. The notes for earlier
 releases are on their [release pages](https://github.com/mvslovers/ftpd/releases).
 
-## 1.4.0
+## 1.4.0 — 2027-01-01
 
 SMP FMID `TFTP140`, which deletes `TFTP134`, `TFTP133`, `TFTP132`, `TFTP131`
 and `TFTP130`.
