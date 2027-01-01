@@ -1,0 +1,5 @@
+FACILITYSVC244                                              NONE
+FACILITYSVC244                                      ADMIN   READ
+FACILITYSVC244                                      FTPD    READ
+FACILITYSVC244                                      STARTED READ
+FACILITYSVC244                                      STCGROUPREAD

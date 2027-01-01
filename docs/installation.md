@@ -261,10 +261,13 @@ jobs of other users:** that is done with profiles of the RAKF class
 `JESSPOOL`, which RAKF 2.0.0 introduced. Section 7 of the RAKF setup guide
 explains the profiles, and what RAKF does on a system without the class.
 
-The identity that the started task `FTPD` runs under must be in a group that
-has READ on `FACILITY SVC244`, such as `STARTED` in the shipped `users.txt`.
-Otherwise FTPD cannot obtain APF authorization (`RAKF000A` for `FACILITY
-SVC244`, `FTPD003W APF SETUP FAILED RC=4`).
+Unless the library of FTPD is APF authorized, the identity that the started
+task `FTPD` runs under needs READ on `FACILITY SVC244`. Usually its group gives
+the access, such as `STARTED` in the shipped `users.txt`. A line for the userid
+in the profile takes precedence over the lines for the groups, and TK5 Update 6
+has one for `FTPD` (step 8). Without the access FTPD cannot obtain APF
+authorization (`RAKF000A` for `FACILITY SVC244`, `FTPD003W APF SETUP FAILED
+RC=4`).
 
 ### Authorisation
 
@@ -602,9 +605,10 @@ it deletes `TFTP120`), and then this one. Two changes of 1.3.0 need a decision f
 2. **Check the identity of the started task** (step 8). 1.2.0 logged on as
    `FTPD`/`USER` at startup. Since 1.3.0 FTPD keeps the identity RAKF gives the
    task and names it in `FTPD004I`. On RAKF 2.0.0, which maps by STC name, the
-   userid `FTPD` in `USERS` is that mapping, and its group needs READ on the
-   `FACILITY` profile `SVC244`. On a RAKF without such a mapping the task now
-   runs as `STC`/`STCGROUP`, with Operations authority.
+   userid `FTPD` in `USERS` is that mapping, and it needs READ on the
+   `FACILITY` profile `SVC244`, through a line for the userid or through its
+   groups (step 8). On a RAKF without such a mapping the task now runs as
+   `STC`/`STCGROUP`, with Operations authority.
 
 The `HASPCKPT` and `HASPACE1` statements of your procedure are optional since
 1.3.0: FTPD finds the JES2 checkpoint and the spool itself (step 7). The table
@@ -1336,16 +1340,32 @@ without it, FTPD starts and refuses every login. The short version:
    startup names the identity you got — see step 9.
 
    **RAKF 2.0.0 maps by STC name:** the mapping is a userid `FTPD` in
-   `SYS1.SECURE.CNTL(USERS)`, and its group has to be allowed `READ` on the
+   `SYS1.SECURE.CNTL(USERS)`, and that user has to be allowed `READ` on the
    `FACILITY` profile `SVC244`, or FTPD ends in `FTPD003W APF SETUP FAILED`
-   (FTPD asks for its authorization with SVC 244). Use a group that holds
-   nothing else, such as `STARTED` in the `PROFILES` that come with RAKF 2.0.0
+   (FTPD asks for its authorization with SVC 244). Give the user a group that
+   holds nothing else, such as `STARTED` in the `PROFILES` that come with RAKF 2.0.0
    — not `STCGROUP`, which has ALTER on all datasets there. Create the user
    with `ADDUSER FTPD PASSWORD(pw) DFLTGRP(STARTED)`; `ADDUSER` and `PERMIT`
    need the SPECIAL authority, which is column 30 of the `USERS` line (a `Y`),
    and a `USERS` table from an earlier RAKF has none. The user must also be
    connected to the group `RAKFADM`. The setup guide, sections 1 and 2, has the
    details.
+
+   **A line for the userid `FTPD` in the profile `SVC244` takes precedence over
+   the groups of the user** (RAKF 2.0.0, 2.1.0 and 2.1.1). TK5 Update 6 ships
+   such a line, MVS/CE 4.1.2 does not. With it, `FTPD` keeps SVC 244 also in a
+   group that has no line in the profile, for example `USER`. To let the groups
+   decide, delete the line with the TSO command `RDELETE` and reload:
+
+   ```
+   RDELETE SVC244 CLASS(FACILITY) ID(FTPD)
+   S RAKFPROF
+   ```
+
+   Always give `ID(FTPD)`: without `ID`, `RDELETE` deletes every line of the
+   profile. Then every group that the user is connected to counts, not only the
+   default group, and unless the library of FTPD is APF authorized one of them
+   needs READ.
 
 2. Define the `FTPAUTH` FACILITY profile, which controls who may use FTP at
    all, and let the group of your FTP users read it. If it is **not** defined,
@@ -1393,9 +1413,9 @@ at startup, so the started task ran under that identity whatever RAKF assigned.
 FTPD 1.3.0 and later do not. On a system whose RAKF has no mapping by STC name, such as
 TK5 before Update 6, the started task now runs as `STC`/`STCGROUP` again, with
 Operations authority, and the `FTPD` line in `USERS` is no longer used by FTPD.
-On RAKF 2.0.0 that line is the mapping, and its group must be allowed SVC 244
-(above). The group `USER` of the FTPD 1.2.0 guide is not one that the shipped
-`SVC244` profile allows.
+On RAKF 2.0.0 that line is the mapping, and the user must be allowed SVC 244
+(above). The group `USER` of the FTPD 1.2.0 guide is not one that the `SVC244`
+profile of RAKF allows.
 
 The complete reference — dataset access levels per FTP command, per-user HLQ
 patterns, RAKFCL equivalents and the reasoning behind the invariant — is

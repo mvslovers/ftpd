@@ -43,10 +43,13 @@ table contains `JESSPOOL`. On a RAKF 1.2.x FTPD installs and starts, and every
 user sees, reads and cancels only the own jobs; section 7 says what RAKF writes
 to the console in that case.
 
-The identity that the started task `FTPD` runs under must be in a group that
-has READ on `FACILITY SVC244`, such as `STARTED` in the shipped `users.txt`. Otherwise FTPD
-cannot obtain APF authorization (`RAKF000A` for `FACILITY SVC244`,
-`FTPD003W APF SETUP FAILED RC=4`). Section 2 says which identity the task gets.
+Unless the library of FTPD is APF authorized, the identity that the started
+task `FTPD` runs under needs READ on `FACILITY SVC244`. Usually its group gives
+the access, such as `STARTED` in the shipped `users.txt`. A line for the userid
+takes precedence over the lines for the groups (section 2). Without the access
+FTPD cannot obtain APF authorization (`RAKF000A` for `FACILITY SVC244`,
+`FTPD003W APF SETUP FAILED RC=4`). Section 2 also says which identity the task
+gets.
 
 > Some systems (MVS/CE) add a `RAKFCL` command processor that wraps table
 > editing in RACF-like syntax. It is a distribution extension, not part of RAKF,
@@ -162,8 +165,14 @@ DATASET SYS1.SECURE.*                               RAKFADM UPDATE
 |:-------:|-------|
 | 1 – 8 | class — `DATASET `, `FACILITY`, `DASDVOL `, `JESSPOOL` |
 | 9 – 52 | resource or data set name, generic `*` allowed |
-| 53 – 60 | group — **blank means universal access** |
+| 53 – 60 | group or userid — **blank means universal access** |
 | 61 – 68 | permission — `NONE`, `READ`, `UPDATE`, `CONTROL`, `ALTER` |
+
+**A line for a userid takes precedence over the lines for its groups.** RAKF
+2.0.0, 2.1.0 and 2.1.1 look for a line for the userid first. When there is one,
+the group lines do not count, whether the userid line grants enough access or
+not. Without one, RAKF looks at the lines for every group that the user is
+connected to.
 
 #### Three rules that are easy to miss — for a hand-written file
 
@@ -248,11 +257,12 @@ which release you are on before copying either form.
 
 After any change to the tables, `S RAKF`.
 
-> **RAKF 2.0.0: the group of the `FTPD` user has to be allowed SVC 244.** At
-> startup FTPD asks for its authorization with SVC 244, and it does so under
-> the identity of the started task. SVC 244 checks the
-> group of that identity against the `FACILITY` profile `SVC244`. If the group
-> is refused, FTPD starts and reports `FTPD003W APF SETUP FAILED`.
+> **RAKF 2.0.0: the `FTPD` user has to be allowed SVC 244.** Unless its library
+> is APF authorized, FTPD asks for its authorization with SVC 244 at startup,
+> under the identity of the started task. SVC 244 checks that identity against
+> the `FACILITY` profile `SVC244`: a line for the userid `FTPD` if there is one,
+> otherwise the lines for the groups of the user. If the access is refused, FTPD
+> starts and reports `FTPD003W APF SETUP FAILED`.
 >
 > - In the `PROFILES` that come with RAKF 2.0.0, `SVC244` has the universal
 >   entry `NONE` and READ for the groups `ADMIN`, `STARTED` and `STCGROUP`.
@@ -278,18 +288,47 @@ After any change to the tables, `S RAKF`.
 >   documentation).
 >   Both commands need the SPECIAL authority (section 1). Then `S RAKF`.
 
+> **A line for the userid `FTPD` takes precedence over its groups.** This holds
+> on RAKF 2.0.0, 2.1.0 and 2.1.1. TK5 Update 6 ships such a line:
+>
+> ```
+> FACILITYSVC244                                      FTPD    READ
+> ```
+>
+> There `FTPD` keeps SVC 244 also in a group that has no `SVC244` line, for
+> example `USER`. MVS/CE 4.1.2 does not ship the line; there the groups decide.
+> As TK5 comes, the user `FTPD` is in `STARTED`, which is allowed too, so the
+> line makes a difference only after you move the user.
+>
+> To let the groups decide, delete the line with the TSO command `RDELETE`, then
+> reload the profiles from the console:
+>
+> ```
+> RDELETE SVC244 CLASS(FACILITY) ID(FTPD)
+> S RAKFPROF
+> ```
+>
+> **Always give `ID(FTPD)`.** It limits the command to that one line. Without
+> `ID`, `RDELETE` deletes every line of the profile `SVC244`, the universal line
+> and those of all groups included.
+>
+> Then every group that the user is connected to counts, not only the default
+> group. `CONNECT` adds a group and keeps the others; `LISTUSER FTPD` shows them
+> all after a reload. Unless the library of FTPD is APF authorized, one of these
+> groups must have READ.
+
 > **Upgrading from FTPD 1.2.0 or earlier:** those releases logged on as
 > `FTPD`/`USER` themselves at startup. FTPD 1.3 does not. On a RAKF without a
 > mapping by STC name the started task now runs as `STC`/`STCGROUP` again, with
 > Operations authority; section 5 says what that means. On RAKF 2.0.0 the
-> `FTPD` line in `USERS` is used again, now as the mapping: its group decides
-> the identity of the started task and has to be allowed SVC 244 (the box
+> `FTPD` line in `USERS` is used again, now as the mapping: its group is the
+> group of the started task, and the task has to be allowed SVC 244 (the boxes
 > above). The documentation of FTPD 1.2.0 says `ADDUSER FTPD DFLTGRP(USER)`.
 > FTPD 1.2.0 asks for SVC 244 before it logs on as `FTPD`/`USER`, so on RAKF
-> 2.0.0 the group in the `FTPD` line of `USERS` is the group that is checked,
-> and `USER` is not one of the groups that the shipped `SVC244` profile allows.
-> Give the `FTPD` user a group that holds `SVC244`, such
-> as `STARTED`, also if you stay on 1.2.0.
+> 2.0.0 the identity of the `FTPD` line in `USERS` is the one that is checked,
+> and `USER` is not one of the groups that the `SVC244` profile of RAKF allows.
+> Give the `FTPD` user a group that holds `SVC244`, such as `STARTED`, also if
+> you stay on 1.2.0.
 
 ---
 
@@ -514,7 +553,7 @@ does not solve the case.
 > user works with. Give it to single users or to a small group of its own, never
 > to a group such as `USER`.
 
-RAKF gives access to groups. So connect the few users concerned to a group of
+Give this access through a group: connect the few users concerned to a group of
 their own in `USERS` (section 1), here `CATUPD`, and permit that group. The user
 keeps the line they have and gets a second line for `CATUPD` **without `*`**.
 
@@ -1111,7 +1150,7 @@ after `S RAKFPROF`.
 | `RAKF0004 INVALID ATTEMPT TO ACCESS SYSTEM:  USER:?FTPDPRB…` after `FTPD004I` | Not an error: the refusal of the check login FTPD makes at every start — section 6 |
 | `FTPD004E THE SECURITY SYSTEM ACCEPTS ANY USERID AND PASSWORD`; every `PASS` answers `530 Login not possible: the security check of this server is not working` | RAKF accepted the check login, so its tables do not work. Correct them (sections 1 and 2), then stop and start FTPD — section 6 |
 | `FTPD004W NO SECURITY ENVIRONMENT` | The address space has no ACEE. RAKF permits any access without one |
-| `FTPD003W APF SETUP FAILED RC=n` | No APF authorisation and no SVC 244. Nobody can log in: every `PASS` answers `530 Login not possible: FTPD is not APF authorized`. On RAKF 2.0.0 the group of the `FTPD` user may lack READ on `FACILITY` `SVC244` — section 2 |
+| `FTPD003W APF SETUP FAILED RC=n` | No APF authorisation and no SVC 244. Nobody can log in: every `PASS` answers `530 Login not possible: FTPD is not APF authorized`. On RAKF 2.0.0 the `FTPD` user may lack READ on `FACILITY` `SVC244`, in the line for the userid or, without one, in those for its groups — section 2 |
 | `ADDUSER`, `PERMIT` and the other RAKF commands refuse to run | The user lacks the SPECIAL authority (column 30 of `USERS`, RAKF 2.0.0) — section 1 |
 | `530 Login incorrect` for a valid user | Wrong password, or the user is not in `USERS`. A user added without `S RAKF` does not exist yet |
 | `530 Not authorized for FTP access` | `FTPAUTH` denies this user — check the group in columns 53–60 |
