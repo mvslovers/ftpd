@@ -1,0 +1,3 @@
+RDELETE SVC244 CLASS(FACILITY) ID(FTPD)
+RDELETE: ID=FTPD     profiles deleted: FACILITY/SVC244
+RDELETE: Run RAKFPROF to activate the changes

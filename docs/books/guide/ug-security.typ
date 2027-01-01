@@ -216,7 +216,7 @@ holds for the whole master catalog, not only for the names that the user works
 with. Give it to single users or to a small group of its own, never to a group
 such as #cmd("USER").]
 
-RAKF gives access to groups. So connect the few users concerned to a group of
+Give this access through a group: connect the few users concerned to a group of
 their own in the RAKF table of users, here #cmd("CATUPD"), and permit that
 group. The user keeps the line they have and gets a second line for
 #cmd("CATUPD") without #cmd("*"). The #cmd("*") marks the default group of the
@@ -347,7 +347,7 @@ What the message shows depends on the RAKF release:
   Operations authority. RAKF 2.0.0 does this: the identity is the user ID in
   the table of users that is named like the started procedure,
   #cmd("FTPD"), with the group and the Operations flag of its entry.
-  @ug-install-rakfsetup says what the group of that user needs.
+  @ug-install-rakfsetup says what that user needs.
 - *RAKF has no such mapping:* the message shows #cmd("STC/STCGROUP"), the
   identity that RAKF gives every started task. #cmd("STC") has Operations
   authority. This is the case on TK5 before Update 6 and on RAKF 1.2.x. On

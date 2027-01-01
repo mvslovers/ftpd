@@ -860,10 +860,10 @@ explains the two pieces; the short version for the installation:
   start names the identity that you got (@ug-security-stc).
 
   RAKF 2.0.0 assigns by that name. The mapping is a user ID #cmd("FTPD") in
-  #cmd("SYS1.SECURE.CNTL(USERS)"), and the group of that user must be allowed
-  READ on the profile #cmd("SVC244") in the class #cmd("FACILITY"). FTPD asks
-  for its authority with SVC 244 under the identity of the started task
-  (@ug-install-auth). If the group is not allowed, FTPD starts and reports
+  #cmd("SYS1.SECURE.CNTL(USERS)"), and that user must be allowed READ on the
+  profile #cmd("SVC244") in the class #cmd("FACILITY"). FTPD asks for its
+  authority with SVC 244 under the identity of the started task
+  (@ug-install-auth). If the user is not allowed, FTPD starts and reports
   #cmd("FTPD003W APF SETUP FAILED"). In the table of profiles that comes with
   RAKF 2.0.0 the groups #cmd("ADMIN"), #cmd("STARTED") and #cmd("STCGROUP")
   are allowed, and the seed files of RAKF put the user #cmd("FTPD") into
@@ -888,6 +888,36 @@ explains the two pieces; the short version for the installation:
   #cmd("S RAKF") and look for #cmd("RAKFUIDS4  USER TABLE UPDATED") before the
   next IPL. The commands cannot set it for you, because they need it.
   The administrator must also be connected to the group #cmd("RAKFADM").]
+
+  #idx("SVC244")#idx("RDELETE")#idx("user ID", "permission in a profile")#idx("TK5", "permission for FTPD")
+  *A line for the user ID comes before the groups.* On RAKF 2.0.0, 2.1.0 and
+  2.1.1 a line for the user ID in a profile takes precedence over the lines for
+  the groups of the user. When there is one, the group lines do not count,
+  whether it gives enough access or not. TK5 Update 6 ships such a line for
+  #cmd("FTPD"), the third line of its profile #cmd("SVC244"):
+
+  #screen(raw(read("../ex/ug-install/svc244-tk5.txt"), block: true))
+
+  There #cmd("FTPD") keeps SVC 244 also in a group that has no line in the
+  profile, for example #cmd("USER"). MVS/CE 4.1.2 does not ship the line. As
+  TK5 comes, the user #cmd("FTPD") is in #cmd("STARTED"), which is allowed too,
+  so the line makes a difference only after you move the user.
+
+  To let the groups decide, delete the line with the TSO command
+  #cmd("RDELETE"), which you run like the RAKF commands of the next step. Then
+  reload the profiles with #cmd("S RAKFPROF"). The command and its answer on
+  TK5 Update 6:
+
+  #screen(raw(read("../ex/ug-install/rdelete-svc244.txt"), block: true))
+
+  #note[*Always give #cmd("ID(FTPD)").* It limits the command to that one line.
+  Without #cmd("ID"), #cmd("RDELETE") deletes every line of the profile, the
+  universal line and those of all groups included.]
+
+  Then every group that the user is connected to counts, not only the default
+  group. #cmd("CONNECT") adds a group and keeps the others, and
+  #cmd("LISTUSER FTPD") shows them all after a reload. Unless the library of
+  FTPD is APF authorized, one of these groups must have READ.
 + Define the profile #cmd("FTPAUTH") in the class #cmd("FACILITY"). It
   controls who may use FTP at all (@ug-security-ftpauth). Use the RAKF
   commands #cmd("RDEFINE") and #cmd("PERMIT") in a TSO session or a TSO batch
@@ -907,7 +937,7 @@ explains the two pieces; the short version for the installation:
   already defined and changes nothing, and #cmd("PERMIT") adds the line for
   your group (#cmd("USER") for every ordinary user, or your own group):
 
-#screen(raw(read("../ex/ug-install/ftpauth-commands.txt"), block: true))
+  #screen(raw(read("../ex/ug-install/ftpauth-commands.txt"), block: true))
 
 + Reload the tables. #cmd("S RAKFPROF") reloads the profiles and
   #cmd("S RAKF") reloads the users and the profiles. After the reload the
@@ -916,7 +946,7 @@ explains the two pieces; the short version for the installation:
 The profile now has these lines in #cmd("SYS1.SECURE.CNTL(PROFILES)"). They
 are what the commands wrote, shown so that you can check the result. The lines
 are column-positioned: the class in columns 1 to 8, the resource from column 9,
-the group in columns 53 to 60 and the permission from column 61.
+the group or user ID in columns 53 to 60 and the permission from column 61.
 
 #screen(```
 FACILITYFTPAUTH                                             NONE
@@ -947,11 +977,12 @@ later do not. On a system whose RAKF has no mapping by the name of the started t
 such as TK5 before Update 6, the task now runs as #cmd("STC") in
 #cmd("STCGROUP") again, with Operations authority. The line for #cmd("FTPD")
 in the table of users is no longer used. On RAKF 2.0.0 the line is the
-mapping again, and its group decides the identity of the started task. The
-group #cmd("USER") of the FTPD 1.2.0 guide is not one that the profile
+mapping again, and its group is the group of the started task. The group
+#cmd("USER") of the FTPD 1.2.0 guide is not one that the profile
 #cmd("SVC244") allows in the table that comes with RAKF 2.0.0. FTPD 1.2.0
 asks for SVC 244 before it logs on as #cmd("FTPD") in #cmd("USER"), so the
-group of the line is the group that is checked there too.
+identity of that line is what RAKF checks there too. A permission for the user
+ID #cmd("FTPD") comes before its groups (@ug-install-rakfsetup).
 
 == Starting FTPD and Checking the Start <ug-install-start>
 
