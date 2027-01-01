@@ -19,8 +19,10 @@
     measured with a package of 1.4.0 built from the source before its release,
     on test systems (containers) of MVS/CE and TK5. Its first two start lines
     name the commit of that build; the released package prints its own. Where a
-    screen or a statement of these chapters comes from an earlier release, the
-    text names it. The sessions of the data-transfer chapters were not all run
+    screen or a statement of these chapters that depends on the release comes
+    from an earlier one, the text names it. Screens that show nothing specific to
+    a release, such as those of the PARMLIB and of the RAKF commands, were not all
+    taken again. The sessions of the data-transfer chapters were not all run
     again for 1.4.0.
 
     Comments on this book may be addressed to the issue tracker of the

@@ -1158,6 +1158,9 @@ Ask SMP first which FMID owns the module. Run this under the SMP procedure:
       its package from the releases page, then come back here.],
     [#cmd("TFTP100")], [1.0.x. Upgrade to 1.1.0 first (@ug-install-from10),
       then to 1.2.0 and 1.3.0, then come back here.],
+    [#cmd("TFTP140")], [1.4.0 itself. If you did not install the release 1.4.0
+      on this system, it is a development build of #cmd("main"): *remove it
+      first*, then install (@ug-remove-dev).],
     [none], [FTPD is not installed through SMP on this system. This chapter is
       a new installation, allocation job included. On TK5 Update 6, which ships
       #cmd("FTPD.LINKLIB") without an SMP entry, see

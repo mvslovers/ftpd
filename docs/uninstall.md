@@ -761,27 +761,47 @@ your system:
 | `FMID` | What to do before and during the install of 1.4.0 |
 |---|---|
 | `TFTP134` or `TFTP133` | 1.4.0 deletes both ids. The build is replaced like a release: follow the upgrade in [installation.md](installation.md). This was run on TK5 with a build under `TFTP134`, installed and accepted: the install job ended CC 0004 (`HMA2461` named `TFTP134`) and the accept job CC 0000. `TFTP133` was not run. |
-| `TFTP140` | The build has the id of the release. Run the install job and the accept job of 1.4.0 (see below). |
+| `TFTP140` | The build has the id of the release. **Remove the build first**, as described below, then install 1.4.0. |
 | another id | Remove the build first, as described below, and put that id into the lists of the jobs. |
 
-**A build under `TFTP140` that is accepted:** the install job of 1.4.0 ended with
-every step RC 00, copied the module (`HMA2380` with `LIBRARY=FTPLINK`), and the
-accept job ended CC 0000. The server then started as 1.4.0. **A build that is
-applied and not accepted:** the install job ends CC 0008 in `RECV`
-(`HMA3862`). Take the received SYSMOD out with `REJECT S(TFTP140)`, which ends RC
-04 (`HMA4081`), and run the install job again; it ended with every step RC 00.
-Both were run on TK5 with a build made from the source of the release.
+**A build under `TFTP140`: remove it first.** This holds for every such build,
+applied or accepted, and whichever DD name installed it. SMP cannot tell the
+build from the release, and for this way you need not tell one build from
+another.
 
-**An older build under `TFTP140`**, which installed the module through `LINKLIB`,
-was not run this way. Remove it first: stop FTPD, run the job of
-[step 2](#2-delete-the-release-with-the-dummy-function) as it is and the job of
-[step 3](#3-free-the-ids), and leave the libraries in place. Then run the install
-job of 1.4.0, without the allocation job, and the accept job. Send the two XMIT
-files to the host before you stop FTPD (step 3 of
-[installation.md](installation.md)). The removal of such a build was run on test
-containers of TK5 and MVS/CE, followed by the install of an earlier release; with
-1.4.0 it was not run. Check the result as after an upgrade: the member list, the
-`FMID` in `LIST CDS MOD(FTPD) .` and the banner.
+1. Send the two XMIT files of 1.4.0 to the host (step 3 of
+   [installation.md](installation.md)). If you send them with FTPD, do it while it
+   still runs.
+2. Stop FTPD ([step 1](#1-stop-the-server)).
+3. Run the job of [step 2](#2-delete-the-release-with-the-dummy-function) as it
+   is, then the job of [step 3](#3-free-the-ids), and read its `LIST`
+   ([step 4](#4-read-the-list--this-is-the-actual-result)). Leave the libraries in
+   place: do **not** run step 5.
+4. Submit the install job of 1.4.0 **without the allocation job**, and the accept
+   job when you have tried the server.
+5. Check the result: both libraries list the member `FTPD` (the distribution
+   library after the accept job), `LIST CDS MOD(FTPD) .` shows `FMID = TFTP140`,
+   and the server announces 1.4.0.
+
+This was run on an MVS/CE test container with a build of `main` that had installed
+the module through `LINKLIB`, applied and accepted. The job of step 2 ended CC
+0004 (`HMA2240 SUCCESSFULLY DELETED LMOD FTPD ON LINKLIB LIBRARY`, and `HMA2461`
+naming `TFTP140`), both libraries were empty afterwards, both `UCLIN` steps ended
+RC 00 and all twenty `LIST` statements answered "not found". The install job of
+1.4.0 then ended with every step RC 00 (`HMA2380` with `LIBRARY=FTPLINK`), the
+accept job ended CC 0000, `LIST CDS LMOD(FTPD) .` showed
+`SYSTEM LIBRARY = FTPLINK`, and the server started as 1.4.0. Such a build that is
+applied and not accepted was not run.
+
+**If the install job has already run over a build under `TFTP140`**, this is what
+was measured, on TK5, with builds made from the source of the release, which
+install through `FTPLINK`. It is not the recommended way. Over an accepted build
+every step of the install job ended RC 00, it copied the module, the accept job
+ended CC 0000 and the server started as 1.4.0. Over a build that was applied and
+not accepted the install job ended CC 0008 in `RECV` (`HMA3862`); after
+`REJECT S(TFTP140)`, which ended RC 04 (`HMA4081`), it ran again with every step
+RC 00. Over a build that had installed through `LINKLIB`, the install job was not
+run.
 
 > If the `RECEIVE` of the job of step 2 ends with return code 08, as it does with
 > a one-line `++VER` card, the job removed nothing. Do not run step 3 then:

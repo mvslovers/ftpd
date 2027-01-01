@@ -687,32 +687,52 @@ your system:
       with a build under #cmd("TFTP134"), installed and accepted: the install
       job ended with CC 0004 (#cmd("HMA2461") named #cmd("TFTP134")) and the
       accept job with CC 0000. #cmd("TFTP133") was not run.],
-    [#cmd("TFTP140")], [The build has the id of the release. Run the install job
-      and the accept job of 1.4.0 (see below).],
+    [#cmd("TFTP140")], [The build has the id of the release. *Remove the build
+      first*, as described below, then install 1.4.0.],
     [another id], [Remove the build first, as described below, and put that id
       into the lists of the jobs.],
   )
 ]
 
-*A build under #cmd("TFTP140") that is accepted:* the install job of 1.4.0 ended
-with every step at return code 00, copied the module (#cmd("HMA2380") with
-#cmd("LIBRARY=FTPLINK")), and the accept job ended with CC 0000. The server then
-started as 1.4.0. *A build that is applied and not accepted:* the install job
-ends with #cmd("COND CODE 0008") in #cmd("RECV") (#cmd("HMA3862")). Take the
-received SYSMOD out with #cmd("REJECT S(TFTP140)"), which ends with return code
-04 (#cmd("HMA4081")), and run the install job again\; it ended with every step at
-return code 00. Both were run on TK5 with a build made from the source of the
-release.
+*A build under #cmd("TFTP140"): remove it first.* This holds for every such
+build, applied or accepted, and whichever DD name installed it. SMP cannot tell
+the build from the release, and for this way you need not tell one build from
+another.
 
-*An older build under #cmd("TFTP140")*, which installed the module through
-#cmd("LINKLIB") (@ug-install-ftplink), was not run this way. Remove it first: stop
-FTPD, run the job of step 2 as it is and the job of step 3, and leave the
-libraries in place. Then run the install job of 1.4.0, without the allocation
-job, and the accept job. Send the two XMIT files to the host before you stop
-FTPD (@ug-install-upload). The removal of such a build was run on test containers
-of TK5 and MVS/CE, followed by the install of an earlier release\; with 1.4.0 it
-was not run. Check the result as after an upgrade: the member list, the
-#cmd("FMID") in #cmd("LIST CDS MOD(FTPD) .") and the banner.
++ Send the two XMIT files of 1.4.0 to the host (@ug-install-upload). If you send
+  them with FTPD, do it while it still runs.
++ Stop FTPD (step 1).
++ Run the job of step 2 as it is, then the job of step 3, and read its
+  #cmd("LIST") (step 4). Leave the libraries in place: do *not* run step 5.
++ Submit the install job of 1.4.0 *without the allocation job*, and the accept
+  job when you have tried the server.
++ Check the result: both libraries list the member #cmd("FTPD") (the
+  distribution library after the accept job),
+  #cmd("LIST CDS MOD(FTPD) .") shows #cmd("FMID = TFTP140"), and the server
+  announces 1.4.0.
+
+This was run on an MVS/CE test container with a build of #cmd("main") that had
+installed the module through #cmd("LINKLIB") (@ug-install-ftplink), applied and
+accepted. The job of step 2 ended with condition code 0004
+(#cmd("HMA2240 SUCCESSFULLY DELETED LMOD FTPD ON LINKLIB LIBRARY"), and
+#cmd("HMA2461") naming #cmd("TFTP140")), both libraries were empty afterwards,
+both #cmd("UCLIN") steps ended with return code 00 and all twenty #cmd("LIST")
+statements answered "not found". The install job of 1.4.0 then ended with every
+step at return code 00 (#cmd("HMA2380") with #cmd("LIBRARY=FTPLINK")), the
+accept job ended with CC 0000, #cmd("LIST CDS LMOD(FTPD) .") showed
+#cmd("SYSTEM LIBRARY = FTPLINK"), and the server started as 1.4.0. Such a build
+that is applied and not accepted was not run.
+
+*If the install job has already run over a build under #cmd("TFTP140")*, this is
+what was measured, on TK5, with builds made from the source of the release, which
+install through #cmd("FTPLINK"). It is not the recommended way. Over an accepted
+build every step of the install job ended with return code 00, it copied the
+module, the accept job ended with CC 0000 and the server started as 1.4.0. Over a
+build that was applied and not accepted the install job ended with
+#cmd("COND CODE 0008") in #cmd("RECV") (#cmd("HMA3862"))\; after
+#cmd("REJECT S(TFTP140)"), which ended with return code 04 (#cmd("HMA4081")), it
+ran again with every step at return code 00. Over a build that had installed
+through #cmd("LINKLIB"), the install job was not run.
 
 #note[If the #cmd("RECEIVE") of the job of step 2 ends with return code 08, as it
 does with a one-line #cmd("++VER") card, the job removed nothing. Do not run step

@@ -85,18 +85,22 @@ was measured on 2026-10-30 (ftpd#373) for 1.3.3, with three ids, on a system
 carrying only 1.3.0, only 1.3.1 or only 1.3.2: all three install cleanly, the
 APPLY ends RC 4 (`HMA2461`) and the ids stay as tombstones. The four-id form of
 1.3.4 ran with the published package (first installation and upgrade from
-1.3.3, `docs/installation.md`). The five-id form of 1.4.0 has not run with a
-released or a CI-built package; it ran on 2026-12-27 in a test package of the
-ftpd#484 branch (cc370 1.6.5, libc370 2.30.0): first installation and upgrade
-from an accepted 1.3.4, on MVS/CE and TK5. A direct upgrade from 1.3.0 to 1.3.3
-was not run. The multi-id delete does not lift the element-ownership wall: a
-system on `TFTP120` or older still installs 1.3.0 first.
+1.3.3, `docs/installation.md`). The five-id form of 1.4.0 ran with packages
+built locally: on 2026-12-27 from the ftpd#484 branch (cc370 1.6.5, libc370
+2.30.0) and on 2027-01-01 from `d32b20f` (ftpd#572), with first installations and
+upgrades from an accepted 1.3.4 and from 1.3.0. No CI-built or released package of
+1.4.0 has run. A direct upgrade from 1.3.1, 1.3.2 or 1.3.3 was not run. The
+multi-id delete does not lift the element-ownership wall: a system on `TFTP120`
+or older still installs 1.3.0 first, and the install job of 1.4.0 must not run on
+it before that (ftpd#575).
 
 A package built from `main` carries `TFTP140`, the id of the release 1.4.0: do
 not install it on a system that will take 1.4.0 (the rule below about test
 installs). Older development builds carry `TFTP140` (packaged before `main`
 became 1.3.3-dev), `TFTP133` (while it was 1.3.3-dev) or `TFTP134` (while it had
-the explicit `fmid` of 1.3.4), see `docs/uninstall.md`.
+the explicit `fmid` of 1.3.4), see `docs/uninstall.md`. A system with a build
+under `TFTP140` removes it first, then installs 1.4.0 (run on MVS/CE on
+2027-01-01 with a build from `393ac60`, which installed through `LINKLIB`).
 
 `TFTP111` was assigned to a 1.1.1 that was never cut (the libc370 2.0 port made
 the next release 1.2.0) and is unspent and unassigned. Burned: `TFTP100`
@@ -204,17 +208,16 @@ Before the tag:
    jobs: change them in the same commit, together with the FMID table, the
    file names (`ftpd-X.Y.Z-*`) and the captures under `docs/books/ex/ug-install/`
    and `docs/books/ex/ug-remove/`. The jobs and captures were last measured on
-   the package of 1.3.3 built before the release (the edition notice says so); run them once
+   a package of 1.4.0 built locally from `d32b20f` before the release (the edition
+   notice says so); run them once
    on a throwaway container with the release candidate installed from the SMP
    package, replace the captures with that output, compare it with the text,
    and name the release they were measured with in the notice. Where a screen
-   was not measured again, the text must say which release it comes from. The
-   1.3.3 run did not cover the LIST and NLST sessions
-   (`docs/books/ex/ug-data/`), the fallback `UCLIN` job, the development-build
-   section of `docs/uninstall.md` and `ug-remove`, the `RESTORE`/`REJECT`
-   refusal, or the two MVS/CE screens `ce-jclerr.txt` and `ce-rerun.txt` of
-   `ug-install` (job skipped, then rerun); they are still from 1.3.2 or earlier, and so are the "measured on
-   1.3.2" notes next to them. Re-run them when a release changes what they
+   was not measured again, the text must say which release it comes from, unless
+   it shows nothing specific to a release (the allocation wait, the member list,
+   the PARMLIB and RAKF screens). The 1.4.0 run did not cover the LIST and NLST
+   sessions (`docs/books/ex/ug-data/`) and the other data-transfer chapters; they
+   are still from earlier releases. Re-run them when a release changes what they
    show. Do the same for the inline captures of `docs/uninstall.md` and
    `docs/installation.md`.
 

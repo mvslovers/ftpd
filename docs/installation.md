@@ -388,6 +388,7 @@ system:
 | `TFTP134`, `TFTP133`, `TFTP132`, `TFTP131` or `TFTP130` | A release 1.3.x. Upgrade with this package, as described below. On MVS/CE 4.1.2, which ships `TFTP134`, see section 2c. |
 | `TFTP120` | 1.2.0. Install 1.3.0 first, with the [1.3.0 package](https://github.com/mvslovers/ftpd/releases/tag/v1.3.0), then come back. **Do not run the install job of 1.4.0 before that** (see below). The changes of 1.3.0 that need a decision are listed at the end of this section. |
 | `TFTP110`, `TFTP100` | Upgrade release by release, see the end of this section. |
+| `TFTP140` | 1.4.0 itself. If you did not install the release 1.4.0 on this system, it is a development build of `main`: **remove it first**, then install, see [the removal guide](https://github.com/mvslovers/ftpd/blob/v1.4.0/docs/uninstall.md#you-installed-a-development-build-of-main). |
 | none | FTPD is not installed through SMP on this system. This is a fresh install. On TK5 Update 6, which ships `FTPD.LINKLIB` without an SMP entry, see section 2c. |
 
 > **The install job of 1.4.0 on 1.2.0 installs nothing and blocks the way
